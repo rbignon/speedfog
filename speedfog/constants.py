@@ -24,7 +24,8 @@ from __future__ import annotations
 # 4.13: per-node unused_exits (exit fogs no edge takes), read by the racing mod
 # 4.14: race_items gains talismans, junk_weapons and hunter (Talisman Thief,
 #       Junk Weapon and Hunter items)
-GRAPH_JSON_VERSION = "4.14"
+# 4.15: optional relay (flag ids of the relay plugin, written when [plugin.relay] is enabled)
+GRAPH_JSON_VERSION = "4.15"
 
 # SpeedFog's dedicated flag base: 1050290000 (m60_50_29_00, unclaimed).
 # Saved flags (4xxx): zone tracking, finish event, death markers.
@@ -36,6 +37,11 @@ EVENT_FLAG_BUDGET = 1000
 PERSISTENT_FLAG_BASE = 1050290000
 # Offset 0: items_spawned_flag (racing mod runtime item spawn prevention)
 ITEMS_SPAWNED_FLAG = PERSISTENT_FLAG_BASE + 0
+# Relay plugin flags (mirrors SpeedFogIds.cs, pinned by tests/test_relay.py)
+RELAY_LOCK_FLAG = PERSISTENT_FLAG_BASE + 500
+RELAY_CHAPEL_WARP_FLAG = PERSISTENT_FLAG_BASE + 501
+RELAY_WARP_FLAG_BASE = PERSISTENT_FLAG_BASE + 510
+RELAY_WARP_FLAG_COUNT = 490
 # Offset 1: banner_shown_flag (C#-side only, see RunCompleteInjector.cs)
 
 # Cluster types the generator can place in intermediate layers (and that

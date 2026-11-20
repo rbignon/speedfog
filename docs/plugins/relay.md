@@ -26,6 +26,10 @@ them: they are driven from outside EMEVD.
 | 1050290501 (Chapel warp) | Raised: warps the player to the Chapel grace, then clears itself |
 | 1050290510 + n (connection warp) | Raised: warps the player to the entrance of connection n, then clears itself |
 
+The ids are published in `graph.json` under `relay` (`lock_flag`,
+`chapel_warp_flag`, `warp_flag_base`, `zone_flag_base`, `warp_flag_count`), and
+a driver reads them there instead of mirroring them.
+
 Flag 1050290502 is the plugin's own (the fast travel gate below): a driver
 never writes it.
 

@@ -21,6 +21,10 @@ from speedfog.constants import (
     EVENT_FLAG_BUDGET,
     GRAPH_JSON_VERSION,
     ITEMS_SPAWNED_FLAG,
+    RELAY_CHAPEL_WARP_FLAG,
+    RELAY_LOCK_FLAG,
+    RELAY_WARP_FLAG_BASE,
+    RELAY_WARP_FLAG_COUNT,
 )
 from speedfog.dag import Dag, DagNode, FogRef
 
@@ -319,6 +323,21 @@ def unused_exit_count(dag: Dag, node_id: str) -> int:
     return sum(
         1 for f in node.cluster.exit_fogs if (f["fog_id"], f["zone"]) not in used
     )
+
+
+def relay_block() -> dict[str, int]:
+    """Flag ids of the relay plugin, for the consumer that drives it.
+
+    The warp flag of a connection is warp_flag_base + (its zone flag -
+    zone_flag_base), valid for offsets below warp_flag_count.
+    """
+    return {
+        "lock_flag": RELAY_LOCK_FLAG,
+        "chapel_warp_flag": RELAY_CHAPEL_WARP_FLAG,
+        "warp_flag_base": RELAY_WARP_FLAG_BASE,
+        "zone_flag_base": EVENT_FLAG_BASE,
+        "warp_flag_count": RELAY_WARP_FLAG_COUNT,
+    }
 
 
 def dag_to_dict(
@@ -661,6 +680,10 @@ def dag_to_dict(
     if export.race_items is not None:
         result["race_items"] = export.race_items
 
+    # Relay plugin flag ids: only present when [plugin.relay] is enabled.
+    if export.plugins.get("relay", {}).get("enabled"):
+        result["relay"] = relay_block()
+
     # Tarnished Pack showcase fields: only present when the corresponding
     # draw ran (starting_loadout / unlock_torrent_skins), unlike care_package
     # which is always present (possibly empty).
@@ -716,6 +739,7 @@ _GRAPH_SCHEMA: dict[str, type] = {
 # present, but unlike _GRAPH_SCHEMA their absence is not a validation error.
 _GRAPH_OPTIONAL_SCHEMA: dict[str, type] = {
     "race_items": dict,
+    "relay": dict,
     "class_loadout": dict,
     "torrent_skins": dict,
 }

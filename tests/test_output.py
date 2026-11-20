@@ -2789,6 +2789,32 @@ class TestDagToDictPlugins:
         assert result["plugins"] == {}
 
 
+class TestDagToDictRelay:
+    def _export(self, plugins):
+        dag = make_test_dag()
+        clusters = ClusterPool(
+            clusters=[node.cluster for node in dag.nodes.values()],
+            zone_maps={},
+            zone_names={},
+        )
+        return dag_to_dict(dag, clusters, GraphExportOptions(plugins=plugins))
+
+    def test_relay_block_written_when_plugin_enabled(self):
+        result = self._export({"relay": {"enabled": True}})
+        assert result["relay"] == {
+            "lock_flag": 1050290500,
+            "chapel_warp_flag": 1050290501,
+            "warp_flag_base": 1050290510,
+            "zone_flag_base": 1050294000,
+            "warp_flag_count": 490,
+        }
+        validate_graph_dict(result)
+
+    @pytest.mark.parametrize("plugins", [{}, {"relay": {"enabled": False}}])
+    def test_relay_block_absent_when_plugin_off(self, plugins):
+        assert "relay" not in self._export(plugins)
+
+
 class TestDagToDictRaceItems:
     def _clusters(self, dag):
         return ClusterPool(
@@ -2824,7 +2850,7 @@ class TestDagToDictRaceItems:
             dag, self._clusters(dag), GraphExportOptions(race_items=catalog)
         )
         assert result["race_items"] == catalog
-        assert result["version"] == "4.14"
+        assert result["version"] == "4.15"
         validate_graph_dict(result)
 
     def test_dag_to_dict_omits_race_items_when_disabled(self):

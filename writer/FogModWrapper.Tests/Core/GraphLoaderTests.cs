@@ -177,6 +177,42 @@ public class GraphLoaderTests
     }
 
     [Fact]
+    public void Load_Version415WithRelayBlock_LoadsWithoutWarning()
+    {
+        var json = """
+            {
+                "version": "4.15",
+                "seed": 42,
+                "event_map": {},
+                "finish_event": 9000001,
+                "connections": [],
+                "relay": {
+                    "lock_flag": 1050290500,
+                    "chapel_warp_flag": 1050290501,
+                    "warp_flag_base": 1050290510,
+                    "zone_flag_base": 1050294000,
+                    "warp_flag_count": 490
+                }
+            }
+            """;
+
+        var original = Console.Out;
+        var captured = new StringWriter();
+        Console.SetOut(captured);
+        try
+        {
+            var data = GraphLoader.Parse(json);
+            Assert.Equal("4.15", data.Version);
+        }
+        finally
+        {
+            Console.SetOut(original);
+        }
+
+        Assert.DoesNotContain("Warning: Expected graph.json version", captured.ToString());
+    }
+
+    [Fact]
     public void Parse_V4_AcceptsVersion()
     {
         var json = """
