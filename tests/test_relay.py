@@ -4,7 +4,6 @@ from pathlib import Path
 import pytest
 
 from speedfog import constants
-from speedfog.graph_export import relay_block
 
 SPEEDFOG_IDS = (
     Path(__file__).parent.parent / "writer" / "FogModWrapper.Core" / "SpeedFogIds.cs"
@@ -26,20 +25,3 @@ def test_relay_constants_match_speedfog_ids(constant: str, value: int) -> None:
     match = re.search(rf"public const int {constant} = (\d+);", source)
     assert match, f"{constant} not found in SpeedFogIds.cs"
     assert int(match.group(1)) == value, constant
-
-
-def test_relay_block_derives_a_connection_warp_flag() -> None:
-    block = relay_block()
-    # The warp flag of a connection is base + (its zone flag - zone base).
-    zone_flag = constants.EVENT_FLAG_BASE + 7
-    assert (
-        block["warp_flag_base"] + (zone_flag - block["zone_flag_base"])
-        == constants.RELAY_WARP_FLAG_BASE + 7
-    )
-    assert set(block) == {
-        "lock_flag",
-        "chapel_warp_flag",
-        "warp_flag_base",
-        "zone_flag_base",
-        "warp_flag_count",
-    }

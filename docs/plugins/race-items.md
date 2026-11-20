@@ -266,7 +266,7 @@ or, for the Mushroom and the Rune Pouches, to the sender.
 
 ## graph.json `race_items`
 
-Present only when the plugin is enabled (`GRAPH_JSON_VERSION` 4.14; 4.11
+Present only when the plugin is enabled (`GRAPH_JSON_VERSION` 4.15; 4.11
 had one goods per item; 4.14 added `talismans`, `junk_weapons` and `hunter`). `goods` has one entry per goods key, `items` one per
 item key, each item naming its goods by key; `use_flag`, `effect_speffect`
 and `duration_ms` are `null` where the tables above say none. The real value
