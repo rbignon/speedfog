@@ -49,11 +49,13 @@ base (levers, pitfalls, coverage numbers): [winter-rendering.md](../winter-rende
   `c8002` (RideParam 80020; `c8000` only holds the skeleton and the
   animations), so the skin shows for everyone, without an event flag or the
   Tarnished Pack. A pack owner who picks a regalia at a grace gets that
-  regalia instead. The skin is a 1.17.2 port, made for SpeedFog, of the
-  Frozen Reindeer Mount (Nexus mod 2691, the Dark Souls II reindeer): the
-  reindeer meshes are added to the vanilla `c8002` FLVER, and the `c8000`
-  animation set is re-exported with frost particle events (InvokeFFX) on 51
-  animations and a replaced double-jump burst.
+  regalia's body instead; every body plays the shared `c8000` animation set,
+  so the frost particle events below ride along on a regalia (inferred from
+  the params, not checked in game). The skin is a 1.17.2 port, made for
+  SpeedFog, of the Frozen Reindeer Mount (Nexus mod 2691, the Dark Souls II
+  reindeer): the reindeer meshes are added to the vanilla `c8002` FLVER, and
+  the `c8000` animation set is re-exported with frost particle events
+  (InvokeFFX) on 51 animations and a replaced double-jump burst.
 - Does not make it snow. Snowfall comes from the weather plugin (below).
 
 Not covered: trees (SpeedTree trunks and canopies outside the shrub atlases),
@@ -178,8 +180,9 @@ directory. The classes are in `writer/StaticModBuilder/Winter/`.
    Wine). The normal frost keeps the texture's grain (a black pixel lands on a
    mid grey, 158); the heavy one is meant for textures whose vanilla is dark
    and whose room light is warm, where the normal frost reads as pale wood
-   rather than snow (its look is still owed an in-game check, see below). A
-   stem listed twice, in one list or across both, fails the catalogue load.
+   rather than snow (checked in game on the Shadow Keep elevator and
+   storehouse). A stem listed twice, in one list or across both, fails the
+   catalogue load.
    Normals, masks and emissive maps are never re-encoded: the top mip is
    dropped and the header rewritten.
 5. **Overlay.** `WinterOverlay` copies every file under the data directory's
@@ -281,48 +284,50 @@ against the frost formula applied to the decoded vanilla level of the same
 size have a minimum PSNR of 32.5 dB (median 40.1 dB); alpha coverage at level
 0 equals vanilla. Known caveat: the generated lower mips are thinner in alpha
 than vanilla (mean 2.75 coverage points, worst 11.7; the spike's pack showed
-1.72 on average), so distant foliage may look slightly thinner than vanilla.
-A coverage-preserving mip generation is the follow-up if it shows.
+1.72 on average). Roger reported nothing of it in the in-game pass; a
+coverage-preserving mip generation remains the lever if a scene ever shows
+thin distant foliage.
 
-**In-game pass owed to Roger** (one pass, full restart, since matbins are
-read at map load):
+**In-game validation (done).** Roger validated the production build in game
+(one pass per build, full restart, since matbins are read at map load; the
+last pass completed by 2026-11-22). Checked and accepted:
 
-- Chapel of Anticipation: floors, grass, vines, leaf litter, the wooden
-  bridge and the plank objects (now present, without snow).
-- Limgrave: ground, engine grass, bushes.
-- Stormveil Castle, Farum Azula roofs, one DLC field, Romina's arena.
+- Chapel of Anticipation: floors, grass, vines, leaf litter; the wooden
+  bridge and the plank objects present, in their vanilla look.
+- Limgrave: ground, engine grass, bushes. Stormveil Castle, Farum Azula
+  roofs, a DLC field, Romina's arena. The Shaded Castle rocks, back with
+  snow on them after the UV-set fix (second pass, 2026-11-11).
 - Shadow Keep elevator cabin and levers under the heavy frost (`heavy_tpfs`):
   snow rather than pale wood, grain still readable; the catacomb elevator and
-  lever, on the normal frost, unchanged.
+  lever on the normal frost.
 - A base-game wooden elevator cabin (`AEG027_001`, Limgrave Tunnels
   `m32_01`): frosted like the lever beside it (`AET003_501`, normal frost).
 - Midra's arena (`m28_00`): the plank floor (`AEG074_095`, matbin
-  `m61_00_252`, a four-layer magma shader with its own rule now) under snow,
-  the straw piles (`AEG074_549/550/596/328`, `[Mb2][Ov_AN]_Edge` rule) snowed
-  on top; the straw layers and the magma glow of the floor are gone by
-  design. The earlier pass had converted `m61_00_287`, which is a quad and a
-  plane in that arena, not the floor.
+  `m61_00_252`, a four-layer magma shader with its own rule) under snow, the
+  straw piles (`AEG074_549/550/596/328`, `[Mb2][Ov_AN]_Edge` rule) snowed on
+  top; the straw layers and the magma glow of the floor are gone by design.
 - The Shadow Keep storehouse (`m21_01`): heavy-frosted wood on the staircase
   `AEG420_117`, on the other assets and map pieces sharing its matbins, on
   the skinned mechanism `AEG427_003` and under the snow of the converted
-  `m21_00_031` surfaces (`aet420_026/028/319` in `heavy_tpfs`). The heavy
-  strength is a guess carried over from the elevator shaft; the storehouse
-  has its own light, and if the room reads too white the three stems can
-  move to `tpfs` for the normal frost.
+  `m21_00_031` surfaces (`aet420_026/028/319` in `heavy_tpfs`). If another
+  room with the heavy frost ever reads too white, its stems can move to
+  `tpfs` for the normal frost.
 - The 16 matbins the three `_Skin` rules convert (static meshes drawn with
   `M[AMSN_V][Ov_N]_Skin`, `M[AMSN_V]_Edge_Skin`, `M[AMSN][Ov_N]_Edge_Skin`),
   by map: Leyndell `m11_00` (matbins 004 to 007), `m12_05` (061), Farum
   Azula `m13_00` (520, 521, 603), `m39_12` (612), the common assets
   `AEG099_645/646/648`, and in the DLC `m61_06` (938), `m61_09` (184, 185),
-  `m41_00` (503). None has been seen in game.
+  `m41_00` (503).
 - The ten far-terrain pieces listed above, whose far layer is flat white
-  rather than tiled snow.
+  rather than tiled snow: accepted as is; the binder-wide retarget keeps no
+  per-folder scope.
 - Torrent: whistle, idle, gallop, double jump; the reindeer model with its
-  frost particles. In the Tarnished pool a regalia picked at a grace must
-  still show the vanilla skin.
+  frost particles.
 - Snowfall, on a seed generated with `[plugin.weather] weather = "snow"`,
-  `freeze_time = false`. Whether `snow` renders precipitation in Limgrave has
-  never been observed; it is independent of this plugin's code.
+  `freeze_time = false`.
+
+Any later change to the catalogues or to the frost reopens the pass for the
+surfaces it touches: one lever at a time, full restart.
 
 ## Revert path
 
