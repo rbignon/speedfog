@@ -321,11 +321,12 @@ def _setup_static_mod_builder(
     monkeypatch: pytest.MonkeyPatch,
     stderr: str = "",
     winter_files: tuple[str, ...] = (),
+    mods_files: tuple[str, ...] = (),
 ) -> list[list[str]]:
     """Point bootstrap at a fake tree with a fake StaticModBuilder exe and
     record the commands handed to subprocess.run. The fake run exits 0 with
     the given stderr and leaves winter_files (relative to the winter folder)
-    behind, as a winter build would."""
+    behind, as a winter build would, and mods_files (relative to data/mods)."""
     import subprocess
 
     monkeypatch.setattr(bootstrap, "PROJECT_ROOT", tmp_path)
@@ -350,6 +351,10 @@ def _setup_static_mod_builder(
         cmds.append(list(cmd))
         for name in winter_files:
             path = bootstrap.WINTER_MOD_DEST / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"x")
+        for name in mods_files:
+            path = bootstrap.ICONS_MOD_DEST.parent / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"x")
         return subprocess.CompletedProcess(cmd, 0, stdout="", stderr=stderr)
@@ -463,6 +468,51 @@ def test_run_static_mod_builder_warns_when_the_winter_overlay_is_absent(
     skin.write_bytes(b"x")
     bootstrap.run_static_mod_builder(tmp_path / "Game", winter=True)
     assert bootstrap.WINTER_OVERLAY_ABSENT not in capsys.readouterr().out
+
+
+def test_run_static_mod_builder_flags_an_icons_overlay_without_its_record(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # What a StaticModBuilder published before the record existed leaves.
+    _setup_static_mod_builder(
+        tmp_path,
+        monkeypatch,
+        mods_files=("speedfog-icons/menu/hi/05_dummy.tpf.dcx",),
+    )
+
+    assert bootstrap.run_static_mod_builder(tmp_path / "Game", winter=False) == (
+        True,
+        False,
+    )
+    assert bootstrap.ICONS_RECORD_MISSING in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "mods_files",
+    [
+        pytest.param(
+            (
+                "speedfog-icons/menu/hi/05_dummy.tpf.dcx",
+                "speedfog-icons.inputs.json",
+            ),
+            id="overlay with its record",
+        ),
+        pytest.param((), id="no overlay"),
+    ],
+)
+def test_run_static_mod_builder_does_not_flag_the_icons_record_otherwise(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    mods_files: tuple[str, ...],
+) -> None:
+    _setup_static_mod_builder(tmp_path, monkeypatch, mods_files=mods_files)
+
+    bootstrap.run_static_mod_builder(tmp_path / "Game", winter=False)
+
+    assert "inputs record" not in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("scripts_ok", [True, False])

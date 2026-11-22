@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 from pathlib import Path
 
@@ -543,28 +545,87 @@ def test_missing_winter_mod_files_lists_everything_for_an_absent_folder(
     assert missing_winter_mod_files(tmp_path) == []
 
 
-def _make_icon_tree(root: Path, overlay_mtime: float, source_mtime: float) -> None:
+_ICON_CATALOG = """\
+[icons]
+shield = 60385
+banana = 60387
+
+[[goods]]
+key = "shield"
+icon = "shield"
+name = "Shield"
+info = "I"
+caption = "C"
+goods_id = 1450800
+
+[[goods]]
+key = "race_item"
+icon = "banana"
+name = "Race Item"
+info = "I"
+caption = "C"
+goods_id = 1450801
+marker = { template = 10600, fields = { effectEndurance = 1 } }
+
+[[item]]
+key = "banana"
+goods = "race_item"
+icon = "banana"
+name = "Banana"
+duration_s = 30
+"""
+
+_ICON_PNGS = {
+    "halloween_icon_pumpkin_seed.png": (60383, b"seed"),
+    "race_items_icon_shield.png": (60385, b"shield"),
+    "race_items_icon_banana.png": (60387, b"banana"),
+}
+
+_ICON_RECORD = "data/mods/speedfog-icons.inputs.json"
+
+
+def _make_icon_tree(root: Path, *, built: bool = True, record: bool = True) -> Path:
+    """An icons overlay built from the catalog and PNGs next to it.
+
+    Every source is dated before the overlay, so nothing here looks stale by
+    date: a test that expects a problem gets it from the contents. Returns the
+    plugins folder.
+    """
     plugins = root / "data" / "plugins"
     plugins.mkdir(parents=True)
-    sources = [
-        plugins / "race_items_icon_banana.png",
-        plugins / "halloween_icon_pumpkin_seed.png",
-        plugins / "race_items.toml",
-    ]
+    sources = [plugins / "race_items.toml"]
+    sources[0].write_text(_ICON_CATALOG, encoding="utf-8")
+    for name, (_, data) in _ICON_PNGS.items():
+        sources.append(plugins / name)
+        sources[-1].write_bytes(data)
     for source in sources:
-        source.write_bytes(b"x")
-        os.utime(source, (source_mtime, source_mtime))
-    if overlay_mtime:
-        tpf = root / "data" / "mods" / "speedfog-icons" / "menu" / "05_dummy.tpf.dcx"
+        os.utime(source, (1_000, 1_000))
+    if built:
+        tpf = root / "data/mods/speedfog-icons/menu/hi/05_dummy.tpf.dcx"
         tpf.parent.mkdir(parents=True)
         tpf.write_bytes(b"x")
-        os.utime(tpf, (overlay_mtime, overlay_mtime))
+        os.utime(tpf, (2_000, 2_000))
+    if record:
+        icons = [
+            {
+                "icon_id": icon_id,
+                "png": name,
+                "sha256": hashlib.sha256(data).hexdigest(),
+            }
+            for name, (icon_id, data) in _ICON_PNGS.items()
+        ]
+        (root / _ICON_RECORD).write_text(json.dumps({"icons": icons}))
+    return plugins
+
+
+def _stale_icons(root: Path) -> list[str]:
+    return stale_icon_overlay(root, halloween_enabled=True, race_items_enabled=True)
 
 
 def test_stale_icon_overlay_flags_race_items_enabled_but_overlay_not_built(
     tmp_path: Path,
 ) -> None:
-    _make_icon_tree(tmp_path, overlay_mtime=0, source_mtime=1_000)
+    _make_icon_tree(tmp_path, built=False, record=False)
 
     problems = stale_icon_overlay(
         tmp_path, halloween_enabled=False, race_items_enabled=True
@@ -575,28 +636,11 @@ def test_stale_icon_overlay_flags_race_items_enabled_but_overlay_not_built(
     assert "missing" in problems[0]
 
 
-def test_stale_icon_overlay_flags_an_overlay_older_than_an_icon(
+def test_stale_icon_overlay_accepts_an_overlay_built_from_the_current_sources(
     tmp_path: Path,
 ) -> None:
-    _make_icon_tree(tmp_path, overlay_mtime=1_000, source_mtime=2_000)
-
-    problems = stale_icon_overlay(
-        tmp_path, halloween_enabled=True, race_items_enabled=False
-    )
-
-    assert len(problems) == 3
-    assert any("race_items_icon_banana.png" in p and "older" in p for p in problems)
-    assert any("race_items.toml" in p for p in problems)
-
-
-def test_stale_icon_overlay_accepts_a_fresh_overlay_and_ignores_unneeded_ones(
-    tmp_path: Path,
-) -> None:
-    _make_icon_tree(tmp_path, overlay_mtime=3_000, source_mtime=2_000)
-    assert (
-        stale_icon_overlay(tmp_path, halloween_enabled=True, race_items_enabled=True)
-        == []
-    )
+    _make_icon_tree(tmp_path)
+    assert _stale_icons(tmp_path) == []
     # Neither plugin enabled: a missing overlay is nobody's problem.
     bare = tmp_path / "bare"
     bare.mkdir()
@@ -604,3 +648,139 @@ def test_stale_icon_overlay_accepts_a_fresh_overlay_and_ignores_unneeded_ones(
         stale_icon_overlay(bare, halloween_enabled=False, race_items_enabled=False)
         == []
     )
+
+
+def test_stale_icon_overlay_ignores_a_catalog_edit_that_leaves_the_icons_alone(
+    tmp_path: Path,
+) -> None:
+    # The 2026-11-20 case: the Hunter's duration changed after the bootstrap.
+    plugins = _make_icon_tree(tmp_path)
+    catalog = plugins / "race_items.toml"
+    catalog.write_text(
+        _ICON_CATALOG.replace("duration_s = 30", "duration_s = 15"), encoding="utf-8"
+    )
+    # Every source is now dated after the overlay (a branch switch does that).
+    for source in plugins.iterdir():
+        os.utime(source, (3_000, 3_000))
+
+    assert _stale_icons(tmp_path) == []
+
+
+def test_stale_icon_overlay_flags_a_png_that_changed_whatever_its_date(
+    tmp_path: Path,
+) -> None:
+    plugins = _make_icon_tree(tmp_path)
+    banana = plugins / "race_items_icon_banana.png"
+    banana.write_bytes(b"a new drawing")
+    os.utime(banana, (1_000, 1_000))
+
+    problems = _stale_icons(tmp_path)
+
+    assert len(problems) == 1
+    assert "race_items_icon_banana.png" in problems[0]
+    assert "changed" in problems[0]
+
+
+def test_stale_icon_overlay_flags_a_png_that_is_gone(tmp_path: Path) -> None:
+    plugins = _make_icon_tree(tmp_path)
+    (plugins / "halloween_icon_pumpkin_seed.png").unlink()
+
+    problems = _stale_icons(tmp_path)
+
+    assert len(problems) == 1
+    assert "halloween_icon_pumpkin_seed.png" in problems[0]
+    assert "gone" in problems[0]
+
+
+@pytest.mark.parametrize(
+    ("edits", "expected"),
+    [
+        pytest.param(
+            [("banana = 60387", "banana = 60388")],
+            ["race_items_icon_banana.png", "60387", "60388"],
+            id="an icon id changed",
+        ),
+        pytest.param(
+            [
+                ("banana = 60387", "banana = 60387\nhunter = 60406"),
+                (
+                    'goods = "race_item"\nicon = "banana"',
+                    'goods = "race_item"\nicon = "hunter"',
+                ),
+            ],
+            ["race_items_icon_hunter.png", "60406", "lacks"],
+            id="an icon the overlay does not hold",
+        ),
+        pytest.param(
+            [('icon = "banana"', 'icon = "shield"')],
+            ["race_items_icon_banana.png", "no longer uses"],
+            id="an icon the catalog no longer uses",
+        ),
+    ],
+)
+def test_stale_icon_overlay_flags_a_catalog_edit_that_changes_the_icons(
+    tmp_path: Path, edits: list[tuple[str, str]], expected: list[str]
+) -> None:
+    plugins = _make_icon_tree(tmp_path)
+    catalog = plugins / "race_items.toml"
+    text = _ICON_CATALOG
+    for old, new in edits:
+        assert old in text
+        text = text.replace(old, new)
+    catalog.write_text(text, encoding="utf-8")
+    os.utime(catalog, (1_000, 1_000))
+
+    problems = _stale_icons(tmp_path)
+
+    assert len(problems) == 1
+    for fragment in expected:
+        assert fragment in problems[0]
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        pytest.param(None, id="absent"),
+        pytest.param("not json", id="not json"),
+        pytest.param('{"icons": [{"png": 1}]}', id="wrong shape"),
+        pytest.param('{"textures": []}', id="no icons key"),
+        pytest.param(
+            '{"icons": [{"icon_id": 60387, "png": 1, "sha256": "x"}]}',
+            id="png not a string",
+        ),
+        pytest.param(
+            '{"icons": [{"icon_id": "60387", "png": "a.png", "sha256": "x"}]}',
+            id="icon id not an integer",
+        ),
+        pytest.param(
+            '{"icons": [{"icon_id": 60387, "png": "../a.png", "sha256": "x"}]}',
+            id="png not a bare file name",
+        ),
+    ],
+)
+def test_stale_icon_overlay_flags_an_overlay_without_a_usable_inputs_record(
+    tmp_path: Path, record: str | None
+) -> None:
+    # An overlay built before the record existed, or whose build did not finish.
+    _make_icon_tree(tmp_path, record=False)
+    if record is not None:
+        (tmp_path / _ICON_RECORD).write_text(record)
+
+    problems = _stale_icons(tmp_path)
+
+    assert len(problems) == 1
+    assert "speedfog-icons.inputs.json" in problems[0]
+    # A bootstrap alone reruns the published builder: the way out is named.
+    assert "republish" in problems[0]
+
+
+def test_stale_icon_overlay_reports_a_catalog_it_cannot_read(tmp_path: Path) -> None:
+    plugins = _make_icon_tree(tmp_path)
+    catalog = plugins / "race_items.toml"
+    catalog.write_text("[icons]\nshield = 1\n", encoding="utf-8")
+    os.utime(catalog, (1_000, 1_000))
+
+    problems = _stale_icons(tmp_path)
+
+    assert len(problems) == 1
+    assert "race_items.toml" in problems[0]

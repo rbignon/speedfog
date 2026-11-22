@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import shutil
 from pathlib import Path
+
+from speedfog.race_items import load_race_items_catalog
 
 
 class PackagingError(RuntimeError):
@@ -52,38 +56,119 @@ def stale_static_mod_scripts(project_root: Path) -> list[str]:
     return problems
 
 
+RACE_ITEM_ICON_PREFIX = "race_items_icon_"
+
+
+def icon_overlay_inputs_path(overlay: Path) -> Path:
+    """The inputs record ItemIconPatcher writes next to the icons overlay."""
+    return overlay.with_name(overlay.name + ".inputs.json")
+
+
+def _built_icon_inputs(record: Path) -> dict[str, tuple[int, str]] | None:
+    """{png: (icon id, sha256)} from the overlay's inputs record, None when unusable.
+
+    Unusable: missing, not JSON, or not a list of entries each with an integer
+    icon id, a SHA-256 string and a PNG that is a bare file name.
+    """
+    try:
+        entries = json.loads(record.read_text(encoding="utf-8"))["icons"]
+        built = {entry["png"]: (entry["icon_id"], entry["sha256"]) for entry in entries}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    for png, (icon_id, sha256) in built.items():
+        if not (
+            isinstance(png, str)
+            and png
+            and Path(png).name == png
+            and isinstance(icon_id, int)
+            and isinstance(sha256, str)
+        ):
+            return None
+    return built
+
+
 def stale_icon_overlay(
     project_root: Path, *, halloween_enabled: bool, race_items_enabled: bool
 ) -> list[str]:
-    """The icons overlay is missing or older than its sources, when one is needed.
+    """The icons overlay is missing or built from other inputs, when one is needed.
 
     tools/bootstrap.py (ItemIconPatcher) builds data/mods/speedfog-icons from
-    data/plugins/halloween_icon_*.png and race_items_icon_*.png (the item ids
-    come from race_items.toml). A host that has not re-run bootstrap since an
-    icon or the catalog changed (or since the overlay was renamed) would ship
-    stale placeholders or no icons, with nothing to show for it. Nothing to
-    check when neither the Halloween nor the race items plugin is enabled.
+    data/plugins/halloween_icon_*.png and race_items_icon_*.png, the race item
+    icons and their ids being the ones the goods and items of race_items.toml
+    use. A host that has not re-run bootstrap since one of them changed would
+    ship stale placeholders or no icons, with nothing to show for it.
+
+    ItemIconPatcher records what it built from in the sibling
+    speedfog-icons.inputs.json (icon id, PNG name and SHA-256 per icon), and
+    the comparison is on those contents: a catalog edit that leaves the icons
+    alone (a duration, a text) or a file merely rewritten (a branch switch) is
+    not a stale overlay. One message per difference, relative to
+    project_root. Nothing to check when neither the Halloween nor the race
+    items plugin is enabled.
     """
     if not (halloween_enabled or race_items_enabled):
         return []
     plugins = project_root / "data" / "plugins"
     overlay = project_root / "data" / "mods" / "speedfog-icons"
-    built = [p for p in overlay.rglob("*") if p.is_file()] if overlay.is_dir() else []
-    rel_overlay = overlay.relative_to(project_root).as_posix()
-    if not built:
-        return [f"{rel_overlay}/ is missing or empty (icons overlay not built)"]
-    sources = [
-        *plugins.glob("halloween_icon_*.png"),
-        *plugins.glob("race_items_icon_*.png"),
-        plugins / "race_items.toml",
-    ]
-    built_mtime = max(p.stat().st_mtime for p in built)
-    return [
-        f"{rel_overlay}/ is older than its source "
-        f"{source.relative_to(project_root).as_posix()}"
-        for source in sorted(sources)
-        if source.is_file() and source.stat().st_mtime > built_mtime
-    ]
+    record = icon_overlay_inputs_path(overlay)
+    catalog = plugins / "race_items.toml"
+
+    def rel(path: Path) -> str:
+        return path.relative_to(project_root).as_posix()
+
+    if not overlay.is_dir() or not any(p.is_file() for p in overlay.rglob("*")):
+        return [f"{rel(overlay)}/ is missing or empty (icons overlay not built)"]
+    built = _built_icon_inputs(record)
+    if built is None:
+        # A bootstrap alone reruns the published StaticModBuilder as it is.
+        return [
+            f"{rel(record)} is missing or unreadable: {rel(overlay)}/ comes "
+            "from a StaticModBuilder published before the record existed "
+            "(republish it first, see docs/plugins/race-items.md), or its "
+            "build did not finish"
+        ]
+    try:
+        race_items = load_race_items_catalog(catalog)
+    except (OSError, ValueError) as error:
+        return [f"the race items catalog ({rel(catalog)}) cannot be loaded: {error}"]
+
+    problems: list[str] = []
+    for png, (_, sha256) in sorted(built.items()):
+        source = plugins / png
+        if not source.is_file():
+            problems.append(f"{rel(source)} is gone since {rel(overlay)}/ was built")
+            continue
+        with source.open("rb") as f:
+            if hashlib.file_digest(f, "sha256").hexdigest() != sha256:
+                problems.append(
+                    f"{rel(source)} changed since {rel(overlay)}/ was built"
+                )
+
+    wanted = {
+        f"{RACE_ITEM_ICON_PREFIX}{entry['icon']}.png": entry["icon_id"]
+        for entry in (*race_items["goods"].values(), *race_items["items"].values())
+    }
+    held = {
+        png: icon_id
+        for png, (icon_id, _) in built.items()
+        if png.startswith(RACE_ITEM_ICON_PREFIX)
+    }
+    for png in sorted(wanted.keys() | held.keys()):
+        if png not in held:
+            problems.append(
+                f"{rel(overlay)}/ lacks {png} (icon id {wanted[png]}), which "
+                f"{rel(catalog)} uses"
+            )
+        elif png not in wanted:
+            problems.append(
+                f"{rel(overlay)}/ holds {png}, which {rel(catalog)} no longer uses"
+            )
+        elif held[png] != wanted[png]:
+            problems.append(
+                f"{rel(overlay)}/ has {png} under icon id {held[png]}, "
+                f"{rel(catalog)} says {wanted[png]}"
+            )
+    return problems
 
 
 def write_modengine_config(

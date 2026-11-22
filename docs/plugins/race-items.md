@@ -256,8 +256,9 @@ ascending id order. Ids and names come from the Item Randomizer's talisman
 name list (`writer/ItemRandomizerWrapper/diste/Names/EquipParamAccessory.txt`,
 extracted by the bootstrap). Its position
 numbers the flags and events, so an insertion renumbers the talismans after
-it in the seeds generated from then on. It sits apart from `race_items.toml`,
-whose edits trip the stale icon overlay check (see Replacing the icons).
+it in the seeds generated from then on. It sits apart from `race_items.toml`:
+the split dates from the time any edit of the catalog tripped the stale icon
+overlay check, which now compares the icons alone (see Replacing the icons).
 
 No item takes effect through an event or the game's own use: the Race Item's
 use flag tells the racing server which item was used (the one the runner
@@ -333,15 +334,35 @@ files in, nothing else changes. For the graphic artist and for Roger:
 - **After the drop**: overwrite the files (never re-run
   `tools/generate_race_item_icons.py` without icon names afterwards, it would
   overwrite the art; with names it only redraws those placeholders),
-  re-run `tools/bootstrap.py` on the generation host (it also needs a re-run
-  after the rename to `speedfog-icons`; `speedfog` refuses to generate a
-  Halloween or race items seed while the overlay is missing or older than the
-  icon PNGs or `race_items.toml`; a missing or unreadable file, or one that is
-  not a square of at least 160x160, makes `ItemIconPatcher` skip the whole
-  overlay with a warning), regenerate the pools, then in speedfog-racing run
-  `uv run tools/sync_race_item_icons.py` and release the mod. A detailed
-  PNG (768x768 already) can pass the 500 KB limit of the `check-added-large-files`
-  pre-commit hook: commit the drop with `SKIP=check-added-large-files`.
+  re-run `tools/bootstrap.py` on the generation host (a missing or unreadable
+  file, or one that is not a square of at least 160x160, makes
+  `ItemIconPatcher` skip the whole overlay with a warning), regenerate the
+  pools, then in speedfog-racing run `uv run tools/sync_race_item_icons.py`
+  and release the mod. A detailed PNG (768x768 already) can pass the 500 KB
+  limit of the `check-added-large-files` pre-commit hook: commit the drop with
+  `SKIP=check-added-large-files`.
+- **The stale overlay check**: `speedfog` refuses to generate a Halloween or
+  race items seed while the overlay is missing or built from other inputs
+  (`stale_icon_overlay` in `speedfog/packaging.py`). `ItemIconPatcher` records
+  what it built from in `data/mods/speedfog-icons.inputs.json`, next to the
+  overlay and not shipped: the id, PNG name and SHA-256 of every icon, written
+  last and only when both variants were written. The check compares that
+  record to the PNGs and to the icons the catalog's goods and items use. Of
+  the edits to the sources, a redrawn or deleted PNG, a new or dropped icon
+  and a changed icon id make the overlay stale, and no other: a duration, an
+  effect or a text edited in `race_items.toml` needs no re-run, nor does a
+  file a branch switch merely rewrote. The check also refuses an overlay
+  whose record is missing or unreadable, and a catalog that does not load.
+- **An overlay without its record**: one built before the record existed
+  (2026-11-22), or by a StaticModBuilder published before it. Re-running
+  `tools/bootstrap.py` is not enough: it runs the published StaticModBuilder
+  as it is, and recompiles it only with `--fogrando <zip> --force` (without
+  `--force`, an installed FogRando skips the whole step). Republish it, then
+  re-run the bootstrap:
+  `cd writer/StaticModBuilder && dotnet publish -c Release -r win-x64 --self-contained -o publish/win-x64`.
+  The bootstrap prints an error when the overlay it just built has no record,
+  and `ItemIconPatcher` a warning when it writes one variant without the
+  other (no record then).
 
 Each PNG becomes two textures, both found by name like any texture of the
 overlay:

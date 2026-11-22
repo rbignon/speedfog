@@ -160,7 +160,8 @@ Patches applied:
   - Untouchable payload carriers (chr/c5280.anibnd.dcx, animation 3004: 4 bullet events -> judge 150, 3 -> judge 151;
     animation 3001: near-warp marker SpEffect after the hit)
   - Title screen badge (menu/{hi,low}/01_common.sblytbnd.dcx + 02_title.tpf.dcx, needs --data-dir)
-  - Item icon overlay (menu/{hi,low}/05_dummy.tpf.dcx superset, needs --data-dir and --icons-dir)
+  - Item icon overlay (menu/{hi,low}/05_dummy.tpf.dcx superset, inputs record next to the folder,
+    needs --data-dir and --icons-dir)
   - Winter static mod (material/ binders + asset/aet/ TPFs + the authored files under <data-dir>/mods-src/speedfog-winter/,
     report next to the folder, needs --data-dir and --winter-dir)
 ");

@@ -98,7 +98,11 @@ the two Halloween icons.
    patch's own sprite), adds or replaces the `MENU_ItemIcon_*` and
    `MENU_Knowledge_*` textures by name (idempotent reruns), and writes
    the superset TPF to
-   `data/mods/speedfog-icons/menu/{hi,low}/05_dummy.tpf.dcx`. Invoked
+   `data/mods/speedfog-icons/menu/{hi,low}/05_dummy.tpf.dcx`. Once both
+   variants are written, it records the id, PNG name and SHA-256 of every
+   icon in the sibling `data/mods/speedfog-icons.inputs.json` (not
+   shipped), which `speedfog` compares to the sources before generating a
+   seed (see [race-items.md](race-items.md) "Replacing the icons"). Invoked
    by `tools/bootstrap.py` via `--icons-dir`, unconditionally
    (`ICONS_MOD_DEST`), independent of whether any seed enables a plugin.
 2. **`HalloweenIconInjector`** (`writer/FogModWrapper/Plugins/Halloween/HalloweenIconInjector.cs`,

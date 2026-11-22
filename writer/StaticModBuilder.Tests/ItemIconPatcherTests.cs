@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text.Json;
 using FogModWrapper;
 using FogModWrapper.Plugins.RaceItems;
 using SixLabors.ImageSharp;
@@ -242,6 +244,105 @@ public class ItemIconPatcherTests
         }
     }
 
+    /// <summary>The inputs record as {icon id: (png, sha256)}.</summary>
+    private static Dictionary<int, (string Png, string Sha256)> ReadInputsRecord(string path)
+    {
+        using var record = JsonDocument.Parse(File.ReadAllText(path));
+        return record.RootElement.GetProperty("icons").EnumerateArray().ToDictionary(
+            icon => icon.GetProperty("icon_id").GetInt32(),
+            icon => (icon.GetProperty("png").GetString()!, icon.GetProperty("sha256").GetString()!));
+    }
+
+    [Fact]
+    public void Patch_records_the_icon_ids_and_png_hashes_it_built_from()
+    {
+        const int small = 8;
+        var variants = new[] { ("hi", small), ("low", small) };
+        var root = MakeTempDir();
+        try
+        {
+            var gameDir = MakeGameDir(root);
+            var (dataDir, _) = MakeDataDir(root, halloweenSize: small, raceItemWidth: small, raceItemHeight: small);
+            var iconsDir = Path.Combine(root, "icons");
+            Directory.CreateDirectory(iconsDir);
+
+            ItemIconPatcher.Patch(gameDir, iconsDir, dataDir, small, variants);
+
+            // speedfog's stale overlay check (speedfog/packaging.py) reads this
+            // record: next to the overlay, which is shipped as is, not inside it.
+            var icons = ReadInputsRecord(Path.Combine(root, "icons.inputs.json"));
+            Assert.Equal(23, icons.Count);
+            Assert.Equal("halloween_icon_pumpkin_seed.png", icons[60383].Png);
+            Assert.Equal("race_items_icon_item_box.png", icons[60396].Png);
+            // MakeDataDir gives every PNG its own colour, so its own hash.
+            foreach (var (png, sha256) in icons.Values)
+            {
+                var bytes = File.ReadAllBytes(Path.Combine(dataDir, "plugins", png));
+                Assert.Equal(Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(), sha256);
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void Patch_writes_the_record_beside_the_overlay_whatever_the_trailing_separator()
+    {
+        const int small = 8;
+        var variants = new[] { ("hi", small), ("low", small) };
+        var root = MakeTempDir();
+        try
+        {
+            var gameDir = MakeGameDir(root);
+            var (dataDir, _) = MakeDataDir(root, halloweenSize: small, raceItemWidth: small, raceItemHeight: small);
+            var iconsDir = Path.Combine(root, "icons");
+            Directory.CreateDirectory(iconsDir);
+
+            ItemIconPatcher.Patch(gameDir, iconsDir + Path.DirectorySeparatorChar, dataDir, small, variants);
+
+            Assert.True(File.Exists(Path.Combine(root, "icons.inputs.json")));
+            Assert.Equal(
+                new[] { "menu" },
+                Directory.GetFileSystemEntries(iconsDir).Select(Path.GetFileName));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void Patch_leaves_no_inputs_record_when_a_variant_is_not_written()
+    {
+        // The record vouches for the whole overlay: with menu/low left as an
+        // earlier build wrote it, the record of that earlier build goes too.
+        const int small = 8;
+        var variants = new[] { ("hi", small), ("low", small) };
+        var root = MakeTempDir();
+        try
+        {
+            var gameDir = MakeGameDir(root);
+            File.Delete(Path.Combine(gameDir, "menu", "low", "05_dummy.tpf.dcx"));
+            var (dataDir, _) = MakeDataDir(root, halloweenSize: small, raceItemWidth: small, raceItemHeight: small);
+            var iconsDir = Path.Combine(root, "icons");
+            Directory.CreateDirectory(iconsDir);
+            var record = Path.Combine(root, "icons.inputs.json");
+            File.WriteAllText(record, "{\"icons\": []}");
+
+            // 23 icons, 2 textures each, in menu/hi only.
+            Assert.Equal(46, ItemIconPatcher.Patch(gameDir, iconsDir, dataDir, small, variants));
+
+            Assert.True(File.Exists(Path.Combine(iconsDir, "menu", "hi", "05_dummy.tpf.dcx")));
+            Assert.False(File.Exists(record));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
     [Theory]
     [InlineData(128, 128)] // below the 160x160 small icon
     [InlineData(1024, 512)] // not square
@@ -275,9 +376,14 @@ public class ItemIconPatcherTests
             File.WriteAllText(Path.Combine(dataDir, "plugins", "race_items_icon_banana.png"), "not a png");
             var iconsDir = Path.Combine(root, "icons");
             Directory.CreateDirectory(iconsDir);
+            // The record of an earlier build: the overlay it describes is not
+            // touched by a skipped build, so neither is the record.
+            var record = Path.Combine(root, "icons.inputs.json");
+            File.WriteAllText(record, "{\"icons\": []}");
 
             Assert.Equal(0, ItemIconPatcher.Patch(gameDir, iconsDir, dataDir));
             Assert.False(File.Exists(Path.Combine(iconsDir, "menu", "hi", "05_dummy.tpf.dcx")));
+            Assert.Equal("{\"icons\": []}", File.ReadAllText(record));
         }
         finally
         {

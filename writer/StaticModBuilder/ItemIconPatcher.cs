@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text.Json;
 using BCnEncoder.Encoder;
 using BCnEncoder.ImageSharp;
 using BCnEncoder.Shared;
@@ -40,6 +42,11 @@ namespace StaticModBuilder;
 /// --icons-dir output rather than data/mods/speedfog/, so the icons stay
 /// opt-in (shipped when Halloween or race items is enabled) and separate from
 /// the base mod.
+///
+/// What the overlay was built from (icon id, PNG name and SHA-256 per icon)
+/// is recorded next to it, in &lt;iconsDir&gt;.inputs.json: speedfog compares
+/// it to the catalog and PNGs before generating a seed (stale_icon_overlay
+/// in speedfog/packaging.py) and refuses an overlay built from other inputs.
 /// </summary>
 public static class ItemIconPatcher
 {
@@ -78,10 +85,18 @@ public static class ItemIconPatcher
     }
 
     /// <summary>
+    /// Sibling file "&lt;iconsDir&gt;.inputs.json" (trailing separator ignored):
+    /// beside the overlay, which is shipped as is, not inside it.
+    /// </summary>
+    public static string InputsPath(string iconsDir)
+        => Path.TrimEndingDirectorySeparator(iconsDir) + ".inputs.json";
+
+    /// <summary>
     /// For menu/{hi,low}: read 05_dummy.tpf.dcx from gameDir, add (or
     /// replace) the small and large texture of every Halloween and race item
-    /// icon, and write the superset into iconsDir. Returns the number of
-    /// textures written across variants.
+    /// icon, and write the superset into iconsDir, then the inputs record
+    /// when every variant was written. Returns the number of textures
+    /// written across variants.
     /// </summary>
     public static int Patch(string gameDir, string iconsDir, string dataDir)
         => Patch(gameDir, iconsDir, dataDir, ICON_SIZE, Variants);
@@ -141,9 +156,13 @@ public static class ItemIconPatcher
         int maxLargeSize = largeSizes.Max();
         var smallBlocks = new byte[icons.Length][];
         var largeBlocks = largeSizes.ToDictionary(size => size, _ => new byte[icons.Length][]);
+        var hashes = new string[icons.Length];
         for (int i = 0; i < icons.Length; i++)
         {
-            using var image = Image.Load<Rgba32>(pngPaths[i]);
+            // Read once: the hash recorded is the one of the bytes encoded.
+            var png = File.ReadAllBytes(pngPaths[i]);
+            hashes[i] = Convert.ToHexStringLower(SHA256.HashData(png));
+            using var image = Image.Load<Rgba32>(png);
             if (image.Width < maxLargeSize)
             {
                 Console.WriteLine(
@@ -157,7 +176,9 @@ public static class ItemIconPatcher
             }
         }
 
+        var inputsPath = InputsPath(iconsDir);
         int written = 0;
+        int variantsWritten = 0;
         foreach (var (variant, largeIconSize) in variants)
         {
             var dummySubPath = Path.Combine("menu", variant, "05_dummy.tpf.dcx");
@@ -206,15 +227,34 @@ public static class ItemIconPatcher
 
             var dest = Path.Combine(iconsDir, dummySubPath);
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            // The record of an earlier build stops describing the overlay here.
+            File.Delete(inputsPath);
             tpf.Write(dest);
             written += added;
+            variantsWritten++;
+        }
+
+        // Last, and only for a whole overlay: a variant skipped above keeps
+        // the textures of an earlier build, which this record would vouch for.
+        if (variantsWritten == variants.Count)
+        {
+            var inputs = icons.Select((icon, i) => new { icon_id = icon.IconId, png = icon.Png, sha256 = hashes[i] });
+            File.WriteAllText(
+                inputsPath,
+                JsonSerializer.Serialize(new { icons = inputs }, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        else if (variantsWritten > 0)
+        {
+            Console.WriteLine(
+                $"Warning: item icon overlay incomplete ({variantsWritten} of {variants.Count} variant(s) written),"
+                + " no inputs record written: speedfog will refuse this overlay");
         }
 
         if (written > 0)
         {
             Console.WriteLine(
                 $"Item icon overlay: added {icons.Length} icon(s), small and large,"
-                + $" across {variants.Count} variant(s)");
+                + $" across {variantsWritten} variant(s)");
         }
         return written;
     }

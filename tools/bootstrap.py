@@ -56,6 +56,7 @@ PROJECT_ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from speedfog.item_randomizer import ensure_vanilla_cache  # noqa: E402
+from speedfog.packaging import icon_overlay_inputs_path  # noqa: E402
 
 # Destination paths
 WRITER_LIB = PROJECT_ROOT / "writer" / "lib"
@@ -87,6 +88,14 @@ WINTER_OVERLAY_ABSENT = (
 WINTER_NOT_BUILT = (
     "Winter mod not built (see WINTER FAILED above); seeds enabling "
     "[plugin.winter] will refuse to package"
+)
+ICONS_RECORD_MISSING = (
+    "Icons overlay has no inputs record (data/mods/speedfog-icons.inputs.json): "
+    "the published StaticModBuilder predates the record, or skipped a variant "
+    "(see its warnings above). Republish it (cd writer/StaticModBuilder && "
+    "dotnet publish -c Release -r win-x64 --self-contained -o publish/win-x64) "
+    "and rerun; seeds enabling [plugin.halloween] or [plugin.race_items] will "
+    "refuse to generate until then"
 )
 
 # Files to extract from eldendata/Base/ to data/
@@ -917,6 +926,14 @@ def run_static_mod_builder(game_dir: Path, winter: bool = True) -> tuple[bool, b
         return False, False
 
     print_ok("Static mod files generated in data/mods/speedfog/")
+    # ItemIconPatcher writes the record last; speedfog refuses an overlay
+    # without one (stale_icon_overlay), and rerunning this builder as it is
+    # would not write it.
+    if (
+        any(p.is_file() for p in ICONS_MOD_DEST.rglob("*"))
+        and not icon_overlay_inputs_path(ICONS_MOD_DEST).is_file()
+    ):
+        print_error(ICONS_RECORD_MISSING)
     winter_not_built = winter and not any(
         p.is_file() for p in WINTER_MOD_DEST.rglob("*")
     )

@@ -284,7 +284,8 @@ def run_pipeline(config: Config, args: argparse.Namespace) -> int:
             return 1
 
         # The icons overlay (Halloween and race item icons) is built by
-        # bootstrap too; a missing or older one ships stale icons silently.
+        # bootstrap too; a missing one, or one built from other icons, ships
+        # stale icons silently.
         stale_icons = stale_icon_overlay(
             project_root,
             halloween_enabled=bool(
