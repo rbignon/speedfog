@@ -203,13 +203,34 @@ public static class SpeedFogIds
     /// to the Chapel grace; raising warp flag base + n warps the player to
     /// the entrance of connection n, as its fog gate would. The two warp
     /// events clear their flag. The fast travel flag is the plugin's own:
-    /// its event keeps it the opposite of the lock flag, and the Chapel
-    /// map only allows fast travel while it is ON.</summary>
+    /// its event keeps it the opposite of the travel lock flag, and the
+    /// Chapel and Roundtable Hold maps only allow fast travel while it is
+    /// ON. The travel lock is a separate flag from the lock, so the two
+    /// jobs (inert fog gates, refused fast travel) are driven apart.
+    /// Raising the Roundtable warp flag warps the player to the Roundtable
+    /// Hold.</summary>
     public const int RelayLockFlag = 1050290500;
     public const int RelayChapelWarpFlag = 1050290501;
     public const int RelayFastTravelFlag = 1050290502;
+    public const int RelayTravelLockFlag = 1050290503;
+    public const int RelayRoundtableWarpFlag = 1050290504;
     public const int RelayWarpFlagBase = 1050290510;
     public const int RelayWarpFlagCount = 490;
+
+    /// <summary>Saved flags of the relay's second category (1050297xxx):
+    /// <see cref="RelayLootFlagCount"/> loot flags from
+    /// <see cref="RelayLootFlagBase"/>, <see cref="RelayTokenBits"/> token
+    /// bit flags from <see cref="RelayTokenFlagBase"/>, and the page flag.</summary>
+    public const int RelayLootFlagBase = 1050297000;
+    public const int RelayLootFlagCount = 200;
+    public const int RelayTokenFlagBase = 1050297900;
+    public const int RelayTokenBits = 24;
+    public const int RelayPageFlag = 1050297999;
+
+    /// <summary>SpEffectParam ids of the relay's rune effects: a block of
+    /// <see cref="RelayRuneSpEffectCount"/> rows from this base.</summary>
+    public const int RelayRuneSpEffectBase = 755891000;
+    public const int RelayRuneSpEffectCount = 200;
 
     /// <summary>Reserved EquipParamGoods and SpEffectParam ids of the race
     /// items (vanilla has neither, adjacent to the phantom skins range).</summary>

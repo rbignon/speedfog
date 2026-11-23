@@ -238,9 +238,10 @@ public class RelayInjectorTests
     }
 
     [Fact]
-    public void ApplyFastTravelGate_PointsTheChapelMapAtTheFastTravelFlagAndNoOtherMap()
+    public void ApplyFastTravelGate_PointsTheChapelAndRoundtableMapsAtTheFastTravelFlagAndNoOtherMap()
     {
         var param = ParamTestHelper.BuildParamFromDef("MapDefaultInfoParam", RelayInjector.ChapelMapRow);
+        ParamTestHelper.AddRowFromTemplate(param, RelayInjector.RoundtableMapRow);
         ParamTestHelper.AddRowFromTemplate(param, 11000000);
 
         RelayInjector.ApplyFastTravelGate(param);
@@ -248,13 +249,24 @@ public class RelayInjectorTests
         Assert.Equal(
             (uint)SpeedFogIds.RelayFastTravelFlag,
             param[RelayInjector.ChapelMapRow]!["EnableFastTravelEventFlagId"].Value);
+        Assert.Equal(
+            (uint)SpeedFogIds.RelayFastTravelFlag,
+            param[RelayInjector.RoundtableMapRow]!["EnableFastTravelEventFlagId"].Value);
         Assert.Equal(0u, param[11000000]!["EnableFastTravelEventFlagId"].Value);
     }
 
     [Fact]
     public void ApplyFastTravelGate_WithoutTheChapelRow_Throws()
     {
-        var param = ParamTestHelper.BuildParamFromDef("MapDefaultInfoParam", 11000000);
+        var param = ParamTestHelper.BuildParamFromDef("MapDefaultInfoParam", RelayInjector.RoundtableMapRow);
+
+        Assert.Throws<InvalidDataException>(() => RelayInjector.ApplyFastTravelGate(param));
+    }
+
+    [Fact]
+    public void ApplyFastTravelGate_WithoutTheRoundtableRow_Throws()
+    {
+        var param = ParamTestHelper.BuildParamFromDef("MapDefaultInfoParam", RelayInjector.ChapelMapRow);
 
         Assert.Throws<InvalidDataException>(() => RelayInjector.ApplyFastTravelGate(param));
     }
@@ -274,7 +286,7 @@ public class RelayInjectorTests
         // event restarts after a fixed pause: no wait on the lock, which
         // would miss a lock changed during a loading screen.
         var evt = Assert.Single(common.Events, e => e.ID != 0);
-        int lockFlag = SpeedFogIds.RelayLockFlag;
+        int lockFlag = SpeedFogIds.RelayTravelLockFlag;
         var expected = new[]
         {
             $"SkipIfEventFlag(1, ON, TargetEventFlagType.EventFlag, {lockFlag})",
@@ -287,12 +299,23 @@ public class RelayInjectorTests
         // No condition instruction at all (banks below 1000), so no wait on
         // a flag; a timer wait (bank 1001) paces the loop before the restart.
         Assert.Equal(6, evt.Instructions.Count);
+        // The fog gate lock is not this event's business.
+        var lockBytes = BitConverter.GetBytes(SpeedFogIds.RelayLockFlag);
+        Assert.DoesNotContain(evt.Instructions, i => ContainsBytes(i.ArgData, lockBytes));
         Assert.DoesNotContain(evt.Instructions, i => i.Bank < 1000);
         Assert.Equal(1001, evt.Instructions[4].Bank);
         Assert.True(Same(evt.Instructions[5], events.ParseAdd("EndUnconditionally(EventEndType.Restart)")));
 
         var init = Assert.Single(common.Events[0].Instructions);
         Assert.Equal((int)evt.ID, BitConverter.ToInt32(init.ArgData, 4));
+    }
+
+    private static bool ContainsBytes(byte[] data, byte[] pattern)
+    {
+        for (int i = 0; i + pattern.Length <= data.Length; i++)
+            if (data.AsSpan(i, pattern.Length).SequenceEqual(pattern))
+                return true;
+        return false;
     }
 
     private static readonly RelayInjector.ChapelTarget Chapel = new(10010982, 10012021);

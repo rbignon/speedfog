@@ -33,6 +33,10 @@ public static class RelayInjector
     /// (m10_01_00_00), where a locked player waits.</summary>
     public const int ChapelMapRow = 10010000;
 
+    /// <summary>MapDefaultInfoParam row of the Roundtable Hold
+    /// (m11_10_00_00), the second map a locked player may wait in.</summary>
+    public const int RoundtableMapRow = 11100000;
+
     /// <summary>Frames between two reads of the lock by the fast travel
     /// gate event.</summary>
     private const int FastTravelPollFrames = 10;
@@ -273,23 +277,26 @@ public static class RelayInjector
     }
 
     /// <summary>
-    /// Make the Chapel map allow fast travel only while the fast travel
-    /// flag is ON. The game reads MapDefaultInfoParam's
+    /// Make the Chapel and Roundtable Hold maps allow fast travel only while
+    /// the fast travel flag is ON. The game reads MapDefaultInfoParam's
     /// EnableFastTravelEventFlagId that way: vanilla catacombs point it at
     /// their boss defeat flag (no fast travel until the boss is dead), and
     /// 0 means always allowed (FogMod zeroes every row).
     /// </summary>
     public static void ApplyFastTravelGate(PARAM mapDefaultInfo)
     {
-        var row = mapDefaultInfo[ChapelMapRow]
-            ?? throw new InvalidDataException($"relay: MapDefaultInfoParam row {ChapelMapRow} not found");
-        row["EnableFastTravelEventFlagId"].Value = (uint)SpeedFogIds.RelayFastTravelFlag;
+        foreach (int mapRow in new[] { ChapelMapRow, RoundtableMapRow })
+        {
+            var row = mapDefaultInfo[mapRow]
+                ?? throw new InvalidDataException($"relay: MapDefaultInfoParam row {mapRow} not found");
+            row["EnableFastTravelEventFlagId"].Value = (uint)SpeedFogIds.RelayFastTravelFlag;
+        }
     }
 
     /// <summary>
     /// Add the common.emevd event keeping the fast travel flag the opposite
-    /// of the lock flag, so a seed nobody drives (lock never raised) allows
-    /// fast travel from its first frame. The event reads the lock every few
+    /// of the travel lock flag, so a seed nobody drives (lock never raised) allows
+    /// fast travel from its first frame. The event reads the travel lock every few
     /// frames instead of waiting on it: a wait misses a lock changed during
     /// a loading screen (seen in game: the flag reads ON afterwards and the
     /// waiting event stays put until the flag changes again).
@@ -303,9 +310,9 @@ public static class RelayInjector
         var evt = new EMEVD.Event(id);
         foreach (var line in new[]
         {
-            $"SkipIfEventFlag(1, ON, TargetEventFlagType.EventFlag, {SpeedFogIds.RelayLockFlag})",
+            $"SkipIfEventFlag(1, ON, TargetEventFlagType.EventFlag, {SpeedFogIds.RelayTravelLockFlag})",
             $"SetEventFlag(TargetEventFlagType.EventFlag, {SpeedFogIds.RelayFastTravelFlag}, ON)",
-            $"SkipIfEventFlag(1, OFF, TargetEventFlagType.EventFlag, {SpeedFogIds.RelayLockFlag})",
+            $"SkipIfEventFlag(1, OFF, TargetEventFlagType.EventFlag, {SpeedFogIds.RelayTravelLockFlag})",
             $"SetEventFlag(TargetEventFlagType.EventFlag, {SpeedFogIds.RelayFastTravelFlag}, OFF)",
             $"WaitFixedTimeFrames({FastTravelPollFrames})",
             "EndUnconditionally(EventEndType.Restart)",

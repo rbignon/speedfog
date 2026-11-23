@@ -139,13 +139,15 @@ public class SpeedFogIdsTests
         Assert.DoesNotContain(SpeedFogIds.RelayChapelWarpFlag, relay);
         Assert.NotEqual(SpeedFogIds.RelayLockFlag, SpeedFogIds.RelayChapelWarpFlag);
         Assert.DoesNotContain(SpeedFogIds.RelayFastTravelFlag, relay);
-        Assert.Equal(
-            3,
-            new[] { SpeedFogIds.RelayLockFlag, SpeedFogIds.RelayChapelWarpFlag, SpeedFogIds.RelayFastTravelFlag }
-                .Distinct().Count());
-        relay.Add(SpeedFogIds.RelayLockFlag);
-        relay.Add(SpeedFogIds.RelayChapelWarpFlag);
-        relay.Add(SpeedFogIds.RelayFastTravelFlag);
+        Assert.DoesNotContain(SpeedFogIds.RelayTravelLockFlag, relay);
+        Assert.DoesNotContain(SpeedFogIds.RelayRoundtableWarpFlag, relay);
+        var single = new[]
+        {
+            SpeedFogIds.RelayLockFlag, SpeedFogIds.RelayChapelWarpFlag, SpeedFogIds.RelayFastTravelFlag,
+            SpeedFogIds.RelayTravelLockFlag, SpeedFogIds.RelayRoundtableWarpFlag,
+        };
+        Assert.Equal(5, single.Distinct().Count());
+        relay.UnionWith(single);
 
         // Everything below the relay flags in the category is taken by the
         // other features; the relay flags sit above the last of them.
@@ -154,6 +156,30 @@ public class SpeedFogIdsTests
 
         // Saved category 1050290 (flags 1050290000-1050290999).
         Assert.All(relay, f => Assert.Equal(1050290, f / 1000));
+    }
+
+    [Fact]
+    public void RelayFlags_OfTheSecondCategoryStayInsideItAndApart()
+    {
+        int lootEnd = SpeedFogIds.RelayLootFlagBase + SpeedFogIds.RelayLootFlagCount;
+        int tokenEnd = SpeedFogIds.RelayTokenFlagBase + SpeedFogIds.RelayTokenBits;
+        Assert.True(lootEnd <= SpeedFogIds.RelayTokenFlagBase);
+        Assert.True(tokenEnd <= SpeedFogIds.RelayPageFlag);
+        foreach (int f in new[] { SpeedFogIds.RelayLootFlagBase, lootEnd - 1,
+                     SpeedFogIds.RelayTokenFlagBase, tokenEnd - 1, SpeedFogIds.RelayPageFlag })
+            Assert.Equal(1050297, f / 1000);
+    }
+
+    [Fact]
+    public void RelayRuneSpEffects_StayClearOfEveryOtherSpEffectRow()
+    {
+        int first = SpeedFogIds.RelayRuneSpEffectBase;
+        int last = first + SpeedFogIds.RelayRuneSpEffectCount - 1;
+        foreach (int other in new[] { SpeedFogIds.UntouchableBossSpEffectRow, SpeedFogIds.DecorativeAmbusherSpEffectRow,
+                     SpeedFogIds.UntouchableBrokenSpEffectRow, SpeedFogIds.UntouchableNearWarpMarkerSpEffect,
+                     SpeedFogIds.RaceItemParamIdMin, SpeedFogIds.RaceItemParamIdMax,
+                     PhantomCatalogLoader.IdRangeStart, PhantomCatalogLoader.IdRangeEnd })
+            Assert.False(other >= first && other <= last, $"{other}");
     }
 
     [Fact]
