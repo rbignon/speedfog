@@ -1,11 +1,13 @@
 # Relay Plugin
 
 Lets an outside driver (the racing mod) hold a player in place and move them
-along the graph by raising event flags: a lock on every graph warp and on
-fast travel from the Chapel, a warp to the entrance of any connection, and a
-warp back to the Chapel grace. This is
-the seed side of relay races, where a team's runners take turns on one run.
-Opt-in via config:
+along the graph by raising event flags: a lock on every graph warp, a travel
+lock on fast travel from the Chapel and the Roundtable Hold, a warp to the
+entrance of any connection, a warp back to the Chapel grace and a warp to the
+Roundtable Hold. The build also exports what each boss of the graph gives
+(runes and items), so the driver can hand a boss's loot to the teammates of
+the runner who killed it. This is the seed side of relay races, where a
+team's runners take turns on one run. Opt-in via config:
 
 ```toml
 [plugin.relay]
@@ -13,25 +15,50 @@ enabled = true
 ```
 
 `enabled` is the only setting. With the plugin on and the lock flag OFF, the
-gate events run as they do without it (the added instructions pass through).
+gate events run as they do without it (the added instructions pass through),
+and with the travel lock OFF fast travel is as it is without it.
 
 ## Flags
 
-All saved, in category 1050290 (`SpeedFogIds`). Nothing in the seed raises
-them: they are driven from outside EMEVD.
+All saved (`SpeedFogIds`): the locks and the warp flags in category 1050290,
+the loot, token and page flags in category 1050297 ("Second flag category"
+below). Nothing in the seed raises the driver's flags: they are driven from
+outside EMEVD.
 
 | Flag | Effect |
 |------|--------|
-| 1050290500 (lock) | While ON, no graph warp takes the player, and the Chapel map refuses fast travel |
+| 1050290500 (lock) | While ON, no graph warp takes the player: the fog gates are inert |
 | 1050290501 (Chapel warp) | Raised: warps the player to the Chapel grace, then clears itself |
+| 1050290503 (travel lock) | While ON, the Chapel and Roundtable Hold maps refuse fast travel |
+| 1050290504 (Roundtable warp) | Raised: warps the player to the Roundtable Hold, then clears itself |
 | 1050290510 + n (connection warp) | Raised: warps the player to the entrance of connection n, then clears itself |
+| 1050297000 + i (loot received) | Never read by the seed: the driver's record that it gave loot entry i ("Boss loot") |
+| 1050297900 + b (token) | Never read by the seed: bit b of a 24-bit value the driver writes into a save to recognize it |
 
 The ids are published in `graph.json` under `relay` (`lock_flag`,
-`chapel_warp_flag`, `warp_flag_base`, `zone_flag_base`, `warp_flag_count`), and
-a driver reads them there instead of mirroring them.
+`chapel_warp_flag`, `travel_lock_flag`, `roundtable_warp_flag`,
+`warp_flag_base`, `zone_flag_base`, `warp_flag_count`, `token_flag_base`,
+`token_bits`), each loot flag in its entry of `relay.loot`
+(`received_flag`), and a driver reads them there instead of mirroring them.
 
-Flag 1050290502 is the plugin's own (the fast travel gate below): a driver
-never writes it.
+Flags 1050290502 (the fast travel gate below) and 1050297999 (the page
+flag, "Second flag category") are the plugin's own: a driver never writes
+them.
+
+The lock and the travel lock are separate so that a driver can make the
+fog gates inert without closing fast travel:
+
+| Lock | Travel lock | Fog gates | Fast travel from the Chapel and the Roundtable Hold |
+|------|-------------|-----------|------------------------------------------------------|
+| OFF | OFF | work | allowed |
+| ON | OFF | inert | allowed |
+| ON | ON | inert | refused |
+
+The lock alone suits a player who must stop taking gates but may still
+travel, as a relay runner who has played their quota of zones; both suit a
+player held in place at the Chapel or the Roundtable Hold, as a runner
+waiting for their turn. The travel lock alone (gates working, fast travel
+refused from those two maps) is possible but has no use so far.
 
 `n` is the connection's zone-tracking flag minus 1050294000 (`flag_id` in
 `graph.json`), so a driver that knows which connection a runner took derives
@@ -84,15 +111,17 @@ skips one more line, so the event's branches land where they did.
 Limits:
 
 - Death and quit-outs are not EMEVD warps: the lock does not act on them.
-- Fast travel is only refused from the Chapel map (next section), where a
-  locked player is meant to wait.
+- The lock does not touch fast travel: the travel lock refuses it, from the
+  Chapel and Roundtable Hold maps only (next section), where a held player
+  is meant to wait.
 - The gate events wait on the lock, and a wait may miss a lock changed
   during a loading screen: seen in game on the first fast travel gate event
   (next section), not checked on the gate events (in-game check 13). Until
   then a driver changes the lock outside loading screens, or lowers and
   raises it again afterwards.
 - A save made while locked stays locked when nothing drives it any more:
-  no gate, and no fast travel out of the Chapel.
+  no gate and, with the travel lock up too, no fast travel out of the Chapel
+  or the Roundtable Hold.
 - A lock raised between an event's trigger and its warp comes too late: the
   warp happens, with its zone and trap flags. The window is one second on a
   fog gate, 2 to 5 seconds on the sending gates and cutscene transitions.
@@ -107,36 +136,41 @@ The game allows fast travel from a map while the event flag named by its
 always. Vanilla catacombs point it at their boss defeat flag, which is the
 "cannot fast travel here" of an uncleared dungeon; FogMod zeroes every row.
 
-`RelayInjector.ApplyFastTravelGate` points the Chapel row (10010000,
-m10_01_00_00) at flag 1050290502, and a common.emevd event (slot 1 of
-`RelayEvents`) keeps that flag the opposite of the lock:
+`RelayInjector.ApplyFastTravelGate` points two rows at flag 1050290502: the
+Chapel (10010000, m10_01_00_00) and the Roundtable Hold (11100000,
+m11_10_00_00), the two maps where a held player waits. A common.emevd event
+(slot 1 of `RelayEvents`) keeps that flag the opposite of the travel lock:
 
 ```
-SkipIfEventFlag(1, ON, EventFlag, 1050290500)
+SkipIfEventFlag(1, ON, EventFlag, 1050290503)
 SetEventFlag(EventFlag, 1050290502, ON)
-SkipIfEventFlag(1, OFF, EventFlag, 1050290500)
+SkipIfEventFlag(1, OFF, EventFlag, 1050290503)
 SetEventFlag(EventFlag, 1050290502, OFF)
 WaitFixedTimeFrames(10)
 EndUnconditionally(EventEndType.Restart)
 ```
 
-The event reads the lock every 10 frames instead of waiting on it. A first
-version waited (`IfEventFlag(MAIN, ON, lock)`) and missed a lock raised
+The event reads the travel lock every 10 frames instead of waiting on it. A
+first version, which followed the lock (1050290500) before the travel lock
+existed, waited (`IfEventFlag(MAIN, ON, lock)`) and missed a lock raised
 during a loading screen: in game both flags read ON afterwards and the event
 stayed on its wait until the lock was lowered and raised again. A seed
-nobody drives never raises the lock, so its Chapel allows fast travel from
-the first frame.
+nobody drives never raises the travel lock, so its Chapel and Roundtable
+Hold allow fast travel from the first frame.
 
-The refusal is the game's own, with its message. Only the Chapel map is
-gated: a player locked elsewhere can still fast travel. A player already on
-the travel confirmation popup when the lock goes up still travels (seen in
-game, accepted).
+The refusal is the game's own, with its message. Only these two maps are
+gated: a player elsewhere can still fast travel, travel lock or not. A
+player already on the travel confirmation popup when the gate closes still
+travels (seen in game on the Chapel, when the gate still followed the lock;
+accepted).
 
 ## Warp events
 
 `RelayInjector.InjectWarpEvents` adds to common.emevd (event range
 `RelayEvents`, 755866000+): slot 0 for the Chapel warp, slot 10 + n for
-connection n:
+connection n; `RelayInjector.InjectRoundtableWarp` adds slot 2 for the
+Roundtable warp (slot 1 is the fast travel gate, slot 3 the page flag
+event):
 
 ```
 IfEventFlag(MAIN, ON, EventFlag, <warp flag>)
@@ -173,12 +207,204 @@ above are the event's own). Notes:
   (`ChapelGraceInjector.DefaultPlayerEntity`); the injector warns when the
   grace had to take another id. A seed without the Chapel grace
   (`chapel_grace = false`) gets no Chapel warp event (build warning).
+- The Roundtable warp, on flag 1050290504, is
+  `WarpPlayer(11, 10, 0, 0, 11100980, 0)`, with no replayed flags: player
+  part 11100980 of m11_10_00_00 is the warp point of the Table of Lost Grace
+  (its grace asset 11101950 minus 970, the grace layout `ChapelGraceInjector`
+  follows too). Unlike the Chapel warp it sets no respawn point: a player who
+  dies at the Roundtable Hold respawns at the grace they rested at last, and
+  the driver raises the flag again to bring them back.
+
+## Second flag category
+
+Category 1050290 has no room left for the loot and token flags, so they live
+in category 1050297 (saved: last four digits 7xxx, see
+`docs/event-flags.md`):
+
+| Flags | Use |
+|-------|-----|
+| 1050297000 to 1050297199 | Loot received flags, one per entry of `relay.loot` (200 at most) |
+| 1050297900 to 1050297923 | Token: bit b of a 24-bit value in flag 1050297900 + b (`token_flag_base`, `token_bits`) |
+| 1050297999 | Page flag |
+
+The game only allocates a flag category that an EMEVD event of the seed
+references, and a write to a flag of a missing category is a silent no-op.
+Nothing in the seed reads or writes the loot and token flags, so
+`RelayInjector.InjectPageEvent` adds a common.emevd event (slot 3 of
+`RelayEvents`) whose only purpose is to touch the category:
+
+```
+SetEventFlag(EventFlag, 1050297999, ON)
+EndUnconditionally(EventEndType.End)
+```
+
+Nothing reads the page flag. That the category then survives a quit-out
+and a relaunch, and starts OFF on a new character, is in-game check 19.
+
+## Boss loot
+
+When a runner kills a boss, the game gives them its runes and its reward
+lots. The build exports what each boss gives, so that the driver can give
+the same to the runner's teammates.
+
+**Which bosses.** Every node of the graph with a `defeat_flag` but the final
+boss (a node of type `final_boss`, or whose flag is
+`finish_boss_defeat_flag`), each flag once (`RelayLootExporter.BossFlags`).
+
+**When.** In the plugin's `OnRegulation` hook (`RelayLootExporter.Build`),
+from the params as the seed ships them: the hook runs on the regulation
+FogMod wrote with the item randomizer's changes merged, after
+`UniqueItemNeutralizer` rewrote lot slots, and the two patchers
+`RegulationPhase` runs after the plugin hooks (`PlayRegionPatcher`,
+`ScaduBlessingNeutralizer`) touch neither `ItemLotParam_map` nor
+`GameAreaParam`. `GameAreaParam.xml` is among the paramdefs the build
+copies (`FogModWrapper.csproj`): without it the param cannot be read.
+
+**Runes.** `bonusSoul_single` of the `GameAreaParam` row at the table's
+`rune_row` when it has one, else at the defeat flag. No such row: no runes.
+
+**Items.** The table (below) lists the `ItemLotParam_map` rows a boss's
+defeat awards. Each listed lot is read with the rows at the following ids up
+to the first missing one, the chain the game awards, and each row is read
+once even when two chains overlap. A listed lot with no row is skipped: the
+item randomizer rewrites a location's rows from the first one upward, so
+fewer items make a shorter chain. A row gives the item of its first filled
+slot (`lotItemId0N` and `lotItemCategory0N` both non-zero), `lotItemNum0N`
+copies (at least 1). A row that fills several slots draws one of them in
+game: only the first is given. The item id is the param id with the item
+type in its top nibble (`RelayBossLoot.EncodeItem`), from the slot's
+`lotItemCategory0N`:
+
+| Category | Param | Id |
+|----------|-------|----|
+| 1 | goods (`EquipParamGoods`) | `0x40000000 \| id` |
+| 2 | weapon (`EquipParamWeapon`) | `id` |
+| 3 | protector (`EquipParamProtector`) | `0x10000000 \| id` |
+| 4 | accessory, a talisman (`EquipParamAccessory`) | `0x20000000 \| id` |
+| 5 | gem, an ash of war (`EquipParamGem`) | `0x80000000 \| id` |
+| 6 | custom weapon, a weapon with an ash of war (`EquipParamCustomWeapon`) | two items: its `baseWepId` as a weapon, then its `gemId` as a gem when above 0 |
+
+A custom weapon's upgrade level (`reinforceLv`) is not carried. An unknown
+category, an id that does not fit below the nibble, or a custom weapon with
+no `EquipParamCustomWeapon` row is skipped. The pickup flags of an entry are
+the distinct non-zero `getItemFlagId` of every row read and
+`getItemFlagId0N` of every slot given: the flags the game sets when it
+awards those rows, by which a driver can tell a save that already received
+them.
+
+**Numbering.** Entries are numbered in ascending flag order. Entry i is
+received under flag 1050297000 + i and, when it pays runes, by SpEffect
+755891000 + i: `RelayLootExporter.AddRuneRows` adds that `SpEffectParam` row,
+cloned from the Golden Rune [1]'s row 3269 with `soul` set to the runes, so
+applying it pays them once. An entry with more than 64 items or 16 pickup
+flags (the limits of the racing mod's wire, `RelayBossLoot.MaxItems` and
+`MaxPickupFlags`) fails the build, naming the boss; so do more than 200
+bosses and a rune row id already in `SpEffectParam`.
+
+**Warnings.** What an entry cannot carry is printed as a `relay:` line of
+the build output, one per case; each names a boss whose shared loot is
+incomplete:
+
+```
+relay: boss <flag> is not in the boss loot table: its runes only
+relay: boss <flag>: no GameAreaParam row <row>, no runes
+relay: boss <flag>: ItemLotParam_map[<id>] draws among <n> items, only the one of slot <s> is given
+relay: boss <flag>: ItemLotParam_map[<id>] slot <s>: custom weapon <id> has no EquipParamCustomWeapon row, skipped
+relay: boss <flag>: ItemLotParam_map[<id>] slot <s>: item <id> of category <c> cannot be given, skipped
+```
+
+A build without `EquipParamCustomWeapon` skips each custom weapon with the
+fourth warning instead of failing. The hook ends with
+`relay: loot of <n> boss(es) written to <path>, <m> rune SpEffect row(s)`.
+
+### The boss to lots table
+
+`data/plugins/relay_boss_loot.json` (loaded by `RelayBossLootTable`, which
+rejects any other shape or key) is keyed by defeat flag, as a decimal string:
+`{"lots": [lot, ...]}`, plus `"rune_row": row` when the runes are not on the
+defeat flag's row. It has an entry for every defeat flag of
+`data/clusters.json` (113); a boss whose defeat awards no lot has an empty
+`lots`, so the build tells a boss known to give nothing (runes only, no
+warning) from a boss the table does not know (runes only, first warning).
+
+Which lots a boss awards is fixed game data: the item randomizer changes
+what a lot holds, not which lot a boss gives.
+`tools/generate_relay_boss_loot.py` writes the table: it links each defeat
+flag of the clusters to the `ItemLotParam_map` lots that the item
+randomizer's own slot data
+(`writer/ItemRandomizerWrapper/diste/Base/itemslots.txt`) attributes to the
+boss's entity id, which is the defeat flag for most bosses (this finds the
+lots of 101 of the 113). `data/plugins/relay_boss_loot_overrides.toml`
+completes it by hand, keyed by defeat flag, each entry with the EMEVD chain
+it follows (a defeat event sets a reward flag, and common event 1100 or 1200
+awards the lot paired with it):
+
+- `[lots]`: the lots of a boss whose reward lot names another entity or
+  whose defeat flag is not its entity id (both Ancestor Spirits, Rennala,
+  the Elden Beast, Radahn, the Fire Giant).
+- `[extra_lots]`: lots added to those the entity id finds, for a defeat
+  event that also awards another boss's reward (Morgott's sets Margit's
+  reward flag, so he gives her lot 10000 too). Two bosses may share a lot
+  only when a zone of one conflicts with a zone of the other
+  (`zone_conflicts`), so that they never meet in a run.
+- `[rune_row]`: the `GameAreaParam` row of the runes, when the defeat flag
+  has none (Radahn, the Fire Giant: the entity their defeat events hand to
+  `HandleBossDefeat`).
+- `[no_loot]`: a boss whose defeat awards no lot, with the reason (six
+  bosses; the four whose reward is a chest past the arena keep it as a
+  pickup).
+
+When a defeat flag has neither lots nor a `no_loot` entry, or its overrides
+contradict each other (`no_loot` with lots, extra lots or a rune row;
+`extra_lots` without lots of its own), the tool names it, leaves the table
+as it was and exits 1. Run it again after a change to the clusters, to the
+overrides, or to the item randomizer's data:
+
+```bash
+uv run python tools/generate_relay_boss_loot.py
+cd tools && uv run pytest test_generate_relay_boss_loot.py -v
+```
+
+The test checks the checked-in table against the clusters: one entry per
+defeat flag, empty exactly for the `no_loot` bosses, and no lot shared by
+two bosses that can meet in a run.
+
+### Side file and merge
+
+FogModWrapper writes the entries to `<seed dir>/relay_loot.json`, an object
+keyed by defeat flag. Once it returns, `speedfog/relay_loot.py`
+(`patch_graph_relay_loot`) merges the file into `graph.json`'s `relay` block
+as `loot` and deletes it, so the seed ships one description of the plugin:
+
+```json
+"loot": {
+  "10000800": {
+    "runes": 23000,
+    "rune_speffect": 755891000,
+    "received_flag": 1050297000,
+    "pickup_flags": [510012, 510010],
+    "items": [{"id": 1075761852, "qty": 3}, {"id": 2147503848, "qty": 1}, ...]
+  }
+}
+```
+
+`rune_speffect` is `null` for a boss that pays no runes. The merge fails the
+generation when the file is missing or is no JSON object, when a
+`received_flag` is outside 1050297000 to 1050297199, or when `graph.json`
+has no `relay` block. With `--no-build` nothing is built or merged, and the
+block has no `loot`.
 
 ## In-game checks
 
 On a test seed, without the racing mod: Cheat Engine with The Grand Archives
 table, `Event Flags > Event Flags by ID` (re-type the ID after an action, its
 `State` is a snapshot).
+
+Checks 9 to 13 predate the travel lock: the fast travel gate then followed
+the lock (1050290500) and covered the Chapel map only, so they raise the
+lock, and what they record is that gate's behaviour on the Chapel. On a
+current seed the gate follows the travel lock (1050290503) on the Chapel and
+the Roundtable Hold: checks 16 and 17 cover it.
 
 1. **Baseline.** Lock OFF: take a fog gate from the Chapel, it works as usual.
 2. **Lock.** At the Chapel, set 1050290500 ON and walk to a fog gate: no
@@ -220,3 +446,26 @@ table, `Event Flags > Event Flags by ID` (re-type the ID after an action, its
 15. **Warp from a menu or a grace.** Raise a warp flag while sitting at a
     grace, and while a menu is open: note what happens (warp at once, on
     leaving, or never).
+
+Not done yet:
+
+16. **Travel lock on both maps.** Travel lock (1050290503) ON, lock OFF, at
+    the Chapel: fast travel is refused from the map screen and from the
+    Chapel grace (flag 1050290502 reads OFF). Same at the Roundtable Hold,
+    from the map and from the Table of Lost Grace. Travel lock OFF: both
+    maps allow fast travel again without reloading (1050290502 reads ON).
+17. **Lock alone.** Lock (1050290500) ON, travel lock OFF, at the Chapel:
+    the fog gate shows no prompt, and fast travel works from the Chapel and
+    from the Roundtable Hold. Raise the travel lock as well: both maps
+    refuse fast travel, the gate still shows no prompt.
+18. **Roundtable warp.** From another zone, raise 1050290504: the player
+    lands at the Roundtable Hold by the Table of Lost Grace, and the flag
+    reads OFF afterwards. Rest at a grace elsewhere, raise the flag, die at
+    the Roundtable Hold: the respawn is at that other grace. Raise the flag
+    while sitting at a grace, and while a menu is open: note what happens
+    (warp at once, on leaving, or never).
+19. **Second flag category.** On a new character of the seed, flag
+    1050297999 reads ON. Set a loot flag (1050297000) and a token flag
+    (1050297900) ON, quit to the title screen and load: both still ON. Close
+    the game, relaunch it and load: both still ON. Start another new
+    character: both read OFF.

@@ -17,7 +17,7 @@ offset   = flag_id % 1000 = 400
 
 Each category page stores 1000 flags as a bitfield (125 bytes). **Only pre-allocated categories exist at runtime.** Writing to a flag whose category doesn't exist is a **silent no-op** -- no crash, no error, just nothing happens.
 
-Categories are allocated when EMEVD instructions reference them. SpeedFog's use of category 1040299 confirmed this: flags 1040299000-002 work in practice because FogRando's EMEVD references that category. Similarly, SpeedFog's dedicated categories (1050290 and 1050294) become live as soon as our injected EMEVD events reference them.
+Categories are allocated when EMEVD instructions reference them. SpeedFog's use of category 1040299 confirmed this: flags 1040299000-002 work in practice because FogRando's EMEVD references that category. Similarly, SpeedFog's dedicated categories (1050290 and 1050294) become live as soon as our injected EMEVD events reference them. Category 1050297 holds only flags the racing mod writes, so the relay plugin adds an event that sets its page flag 1050297999 for that purpose alone.
 
 ### Flag behavior by last four digits
 
@@ -54,14 +54,16 @@ SpeedFog uses a **dedicated base `1050290000`**, in map coordinates m60_50_29_00
 | 1050290000-1050290099 | 0xxx offsets 0-99 | Saved (persistent) | Mod state flags | Various injectors |
 | 1050290100-1050290299 | 0xxx offsets 100-299 | Saved (persistent) | Race item use and removal flags | RaceItemsPlugin |
 | 1050290300-1050290499 | 0xxx offsets 300-499 | Saved (persistent) | Race item talisman removal flags | RaceItemsPlugin |
-| 1050290500-1050290999 | 0xxx offsets 500-999 | Saved (persistent) | Relay lock, Chapel warp and connection warp flags (raised by the racing mod); Chapel fast travel flag (set by the plugin's own event) | RelayPlugin |
+| 1050290500-1050290999 | 0xxx offsets 500-999 | Saved (persistent) | Relay flags raised by the racing mod: lock (500), Chapel warp (501), travel lock (503), Roundtable warp (504), connection warps (510-999); fast travel flag (502, set by the plugin's own event, the opposite of the travel lock); 505-509 free | RelayPlugin |
 | 1050294000-1050294999 | 4xxx offsets 0-999 | Saved (persistent) | Zone tracking, finish event, death markers | ZoneTrackingInjector, RunCompleteInjector, DeathMarkerInjector |
+| 1050297000-1050297999 | 7xxx offsets 0-999 | Saved (persistent) | Relay flags written by the racing mod: boss loot received (0-199, one per `relay.loot` entry), token (900-923, bit b at 900 + b); page flag (999, set by the plugin's own event so the game allocates the category) | RelayPlugin |
 
-Both ranges use saved flags (persist across area reloads):
+All three ranges use saved flags (persist across area reloads):
 - Category 1050290 (offset 0-999): persistent mod state (items given, etc.), the race item goods' use/removal flags, the talisman removal flags and the relay flags
 - Category 1050294 (offset 0-999): zone tracking, cleared by racing mod after capture
   (so generator EMEVD must never wait on these: features needing "player entered
   cluster X" set their own 1050290xxx mirror flags, see the Halloween jumpscares)
+- Category 1050297 (offset 0-999): the relay's loot, token and page flags, see `docs/plugins/relay.md` ("Second flag category")
 
 ### Saved Flags (1050290xxx)
 
@@ -131,7 +133,7 @@ Event ID ranges and auxiliary flags are declared centrally in
 | 755865600 | HalloweenJumpscareInjector | map emevds | Halloween jumpscare actors (one event per actor, capacity 100) |
 | 755865700 | RaceItemsPlugin | common.emevd | Race items (opt-in): use events at `base + n` (usable goods only), removal events at `base + 50 + n`, n = goods id - 1450800 (capacity 100) |
 | 755865800 | RaceItemsPlugin | common.emevd | Race items (opt-in): talisman removal events at `base + n`, n = the talisman's index in `data/plugins/race_items_talismans.toml` (capacity 200) |
-| 755866000 | RelayPlugin | common.emevd | Relay (opt-in): Chapel warp at `base`, fast travel gate at `base + 1`, connection warps at `base + 10 + n`, n = the connection's zone-tracking flag - 1050294000 (capacity 500) |
+| 755866000 | RelayPlugin | common.emevd | Relay (opt-in): Chapel warp at `base`, fast travel gate at `base + 1`, Roundtable warp at `base + 2`, page flag event at `base + 3`, connection warps at `base + 10 + n`, n = the connection's zone-tracking flag - 1050294000 (capacity 500) |
 
 All events are registered in Event 0 via `InitializeEvent` (bank 2000, id 0),
 built by `EmevdHelper.InitializeEvent`.
@@ -155,6 +157,7 @@ Allocations in regulation.bin params (not event flags). Listed here so future co
 | 755890002 | SpEffectParam | UntouchableBossInjector | `SpeedFogIds.UntouchableBrokenSpEffectRow` | Boss's broken state after the first parry (x2 damage taken) |
 | 755890003 | NpcParam | HalloweenJumpscareInjector | `SpeedFogIds.HalloweenJumpscareNpcRow` | Jumpscare actor clone (greeter recipe: flat `GREETER_TIER` scaling, no runes, no drop) |
 | 755890003 | SpEffectParam | UntouchableBossInjector | `SpeedFogIds.UntouchableNearWarpMarkerSpEffect` | Near-warp marker, copy of vanilla 20011452, written in every seed (the static anibnd applies it on every untouchable's burst 3001) |
+| 755891000-755891199 | SpEffectParam | RelayPlugin | `SpeedFogIds.RelayRuneSpEffectBase/Count`, `docs/plugins/relay.md` ("Boss loot") | Rune effect of boss loot entry i at 755891000 + i, for the entries that pay runes: a clone of the Golden Rune [1] (3269) with `soul` set to the boss's runes. A row already present fails the build |
 
 ## Reserved Icon IDs
 
@@ -178,7 +181,7 @@ ids, per FMG file).
 ## Risks & Constraints
 
 - **1000 flag budget**: Offsets 0-999 in category 1050294 give 1000 zone tracking flags. Sufficient for large DAGs (60+ layers).
-- **Category allocation**: Categories 1050290 and 1050294 are activated by our injected EMEVD events. No prior FogRando allocation needed, but if EMEVD injection fails these flags become silent no-ops.
+- **Category allocation**: Categories 1050290 and 1050294 are activated by our injected EMEVD events, category 1050297 by the relay's page flag event. No prior FogRando allocation needed, but if EMEVD injection fails these flags become silent no-ops.
 - **FogRando legacy flags**: Flags 1040292051 and 1040299000-002 depend on FogRando's category allocation. Check on FogRando updates if these stop working.
 
 ## References
