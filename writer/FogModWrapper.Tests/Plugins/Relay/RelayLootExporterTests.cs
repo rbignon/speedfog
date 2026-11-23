@@ -1,0 +1,402 @@
+using System.Text.Json;
+using FogModWrapper.Models;
+using FogModWrapper.Plugins.Relay;
+using SoulsFormats;
+using Xunit;
+using static FogModWrapper.Tests.ParamTestHelper;
+
+namespace FogModWrapper.Tests.Plugins.Relay;
+
+public class RelayLootExporterTests
+{
+    private const int Sanctuary = 11050850;
+
+    /// <summary>An ItemLotParam_map holding one slot per tuple: the slot's
+    /// category, item id and count, and the row's getItemFlagId. Tuples
+    /// naming the same row fill several slots of it.</summary>
+    private static PARAM Lots(params (int row, int slot, int cat, int id, int num, uint flag)[] slots)
+    {
+        var param = BuildParamFromDef("ItemLotParam", slots[0].row, "ItemLotParam_map");
+        foreach (var (rowId, slot, cat, id, num, flag) in slots)
+        {
+            var row = param[rowId] ?? AddRowFromTemplate(param, rowId);
+            row[$"lotItemCategory0{slot}"].Value = cat;
+            row[$"lotItemId0{slot}"].Value = id;
+            row[$"lotItemNum0{slot}"].Value = (byte)num;
+            row["getItemFlagId"].Value = flag;
+        }
+        return param;
+    }
+
+    /// <summary>A GameAreaParam with one row per tuple, its
+    /// bonusSoul_single set to the runes.</summary>
+    private static PARAM Area(params (int row, int runes)[] rows)
+    {
+        var param = BuildParamFromDef("GameAreaParam", rows[0].row);
+        foreach (var (rowId, runes) in rows)
+            (param[rowId] ?? AddRowFromTemplate(param, rowId))["bonusSoul_single"].Value = (uint)runes;
+        return param;
+    }
+
+    private static Dictionary<int, BossLots> Table(params (int flag, int[] lots)[] entries) =>
+        entries.ToDictionary(e => e.flag, e => new BossLots(e.lots, null));
+
+    [Fact]
+    public void Build_ReadsRunesItemsAndPickupFlagsOfABoss()
+    {
+        var lots = Lots((10060, 1, cat: 4, id: 4012, num: 1, flag: 510060),
+                        (10061, 1, cat: 1, id: 2011020, num: 1, flag: 65420));
+        var area = Area((Sanctuary, 13000));
+        var table = new Dictionary<int, BossLots> { [Sanctuary] = new(new[] { 10060 }, null) };
+        var warnings = new List<string>();
+        var entry = Assert.Single(RelayLootExporter.Build(new[] { Sanctuary }, table, lots, area, warnings.Add));
+        Assert.Equal(Sanctuary, entry.Flag);
+        Assert.Equal(13000, entry.Runes);
+        Assert.Equal(SpeedFogIds.RelayRuneSpEffectBase, entry.RuneSpEffect);
+        Assert.Equal(SpeedFogIds.RelayLootFlagBase, entry.ReceivedFlag);
+        Assert.Equal(new[] { 65420, 510060 }, entry.PickupFlags.OrderBy(f => f));
+        Assert.Equal(new[] { new LootItem(0x20000000u | 4012, 1), new LootItem(0x40000000u | 2011020, 1) }, entry.Items);
+        Assert.Empty(warnings);
+    }
+
+    [Fact]
+    public void Build_NumbersEntriesInAscendingFlagOrder()
+    {
+        // The middle boss pays no runes: it gets no SpEffect, and the next
+        // entry keeps the id of its own index.
+        var lots = Lots((10060, 1, cat: 4, id: 4012, num: 1, flag: 0));
+        var area = Area((31090800, 2000), (Sanctuary, 13000), (21000850, 0));
+        var table = Table((31090800, new int[0]), (Sanctuary, new int[0]), (21000850, new int[0]));
+        var warnings = new List<string>();
+        var entries = RelayLootExporter.Build(new[] { 31090800, Sanctuary, 21000850 }, table, lots, area, warnings.Add);
+        Assert.Equal(new[] { Sanctuary, 21000850, 31090800 }, entries.Select(e => e.Flag));
+        Assert.Equal(
+            new[] { SpeedFogIds.RelayLootFlagBase, SpeedFogIds.RelayLootFlagBase + 1, SpeedFogIds.RelayLootFlagBase + 2 },
+            entries.Select(e => e.ReceivedFlag));
+        Assert.Equal(
+            new int?[] { SpeedFogIds.RelayRuneSpEffectBase, null, SpeedFogIds.RelayRuneSpEffectBase + 2 },
+            entries.Select(e => e.RuneSpEffect));
+        Assert.Empty(warnings);
+    }
+
+    [Fact]
+    public void Build_StopsAChainAtTheFirstMissingRow()
+    {
+        var lots = Lots((10060, 1, cat: 4, id: 4012, num: 1, flag: 0),
+                        (10061, 1, cat: 4, id: 8160, num: 1, flag: 0),
+                        (10063, 1, cat: 1, id: 2011020, num: 1, flag: 0));
+        var area = Area((Sanctuary, 13000));
+        var warnings = new List<string>();
+        var entry = Assert.Single(RelayLootExporter.Build(
+            new[] { Sanctuary }, Table((Sanctuary, new[] { 10060 })), lots, area, warnings.Add));
+        Assert.Equal(new[] { new LootItem(0x20000000u | 4012, 1), new LootItem(0x20000000u | 8160, 1) }, entry.Items);
+        Assert.Empty(warnings);
+    }
+
+    [Fact]
+    public void Build_ReadsARowListedAndChainedOnce()
+    {
+        // The table lists every row of a chain: 10061 is both listed and
+        // reached from 10060.
+        var lots = Lots((10060, 1, cat: 4, id: 4012, num: 1, flag: 510060),
+                        (10061, 1, cat: 1, id: 2011020, num: 1, flag: 65420));
+        var area = Area((Sanctuary, 13000));
+        var entry = Assert.Single(RelayLootExporter.Build(
+            new[] { Sanctuary }, Table((Sanctuary, new[] { 10060, 10061 })), lots, area, _ => { }));
+        Assert.Equal(new[] { new LootItem(0x20000000u | 4012, 1), new LootItem(0x40000000u | 2011020, 1) }, entry.Items);
+        Assert.Equal(2, entry.PickupFlags.Count);
+    }
+
+    [Fact]
+    public void Build_AListedLotWithoutARowIsSkippedWithoutAWarning()
+    {
+        // The item randomizer rewrites a location's rows from the first one
+        // upward, so a location given fewer items has a shorter chain.
+        var lots = Lots((10060, 1, cat: 4, id: 4012, num: 1, flag: 510060));
+        var area = Area((Sanctuary, 13000));
+        var warnings = new List<string>();
+        var entry = Assert.Single(RelayLootExporter.Build(
+            new[] { Sanctuary }, Table((Sanctuary, new[] { 10060, 10061, 10062 })), lots, area, warnings.Add));
+        Assert.Equal(new[] { new LootItem(0x20000000u | 4012, 1) }, entry.Items);
+        Assert.Empty(warnings);
+    }
+
+    [Fact]
+    public void Build_TwoBossesListingTheSameLotBothGiveIt()
+    {
+        // Margit and Morgott share a lot; they are never in the same run,
+        // but each entry is built from its own list.
+        var lots = Lots((10000, 1, cat: 1, id: 8105, num: 1, flag: 60500),
+                        (10040, 1, cat: 4, id: 1001, num: 1, flag: 0));
+        var area = Area((10000850, 1200), (11000800, 12000));
+        var table = Table((10000850, new[] { 10000 }), (11000800, new[] { 10000, 10040 }));
+        var entries = RelayLootExporter.Build(new[] { 10000850, 11000800 }, table, lots, area, _ => { });
+        Assert.Equal(new[] { new LootItem(0x40000000u | 8105, 1) }, entries[0].Items);
+        Assert.Equal(new[] { new LootItem(0x40000000u | 8105, 1), new LootItem(0x20000000u | 1001, 1) }, entries[1].Items);
+        Assert.Equal(new[] { 60500 }, entries[0].PickupFlags);
+        Assert.Equal(new[] { 60500 }, entries[1].PickupFlags);
+    }
+
+    [Fact]
+    public void Build_ARowThatDrawsAmongSeveralItemsGivesItsFirstAndWarns()
+    {
+        // Slot 1 is empty: the first item is the one of slot 2. The flag of
+        // a slot that is not exported is no pickup flag.
+        var lots = Lots((10060, 2, cat: 4, id: 4012, num: 1, flag: 510060),
+                        (10060, 5, cat: 1, id: 2011020, num: 3, flag: 510060));
+        lots[10060]!["getItemFlagId02"].Value = 510062u;
+        lots[10060]!["getItemFlagId05"].Value = 510065u;
+        var area = Area((Sanctuary, 13000));
+        var warnings = new List<string>();
+        var entry = Assert.Single(RelayLootExporter.Build(
+            new[] { Sanctuary }, Table((Sanctuary, new[] { 10060 })), lots, area, warnings.Add));
+        Assert.Equal(new[] { new LootItem(0x20000000u | 4012, 1) }, entry.Items);
+        Assert.Equal(new[] { 510060, 510062 }, entry.PickupFlags.OrderBy(f => f));
+        Assert.Contains("10060", Assert.Single(warnings));
+    }
+
+    [Fact]
+    public void Build_ACountOfZeroGivesOneItem()
+    {
+        var lots = Lots((10060, 1, cat: 1, id: 2011020, num: 0, flag: 0),
+                        (10061, 1, cat: 1, id: 2919, num: 5, flag: 0));
+        var area = Area((Sanctuary, 13000));
+        var entry = Assert.Single(RelayLootExporter.Build(
+            new[] { Sanctuary }, Table((Sanctuary, new[] { 10060 })), lots, area, _ => { }));
+        Assert.Equal(new[] { 1, 5 }, entry.Items.Select(i => i.Qty));
+    }
+
+    [Fact]
+    public void Build_ACustomWeaponIsSkippedWithAWarningAndTheRestKept()
+    {
+        var lots = Lots((10060, 1, cat: 6, id: 1000000, num: 1, flag: 510060),
+                        (10061, 1, cat: 1, id: 2011020, num: 1, flag: 65420));
+        var area = Area((Sanctuary, 13000));
+        var warnings = new List<string>();
+        var entry = Assert.Single(RelayLootExporter.Build(
+            new[] { Sanctuary }, Table((Sanctuary, new[] { 10060 })), lots, area, warnings.Add));
+        Assert.Equal(new[] { new LootItem(0x40000000u | 2011020, 1) }, entry.Items);
+        Assert.Contains("10060", Assert.Single(warnings));
+    }
+
+    [Theory]
+    [InlineData(1, 2011020, 0x40000000u | 2011020)]   // goods
+    [InlineData(2, 9000000, 9000000u)]                  // weapon
+    [InlineData(3, 1930000, 0x10000000u | 1930000)]   // protector
+    [InlineData(4, 4012, 0x20000000u | 4012)]         // accessory
+    [InlineData(5, 10000, 0x80000000u | 10000)]       // gem
+    public void EncodeItem_PutsTheCategoryInTheTopNibble(int category, int id, uint expected)
+    {
+        Assert.Equal(expected, RelayBossLoot.EncodeItem(category, id));
+    }
+
+    [Theory]
+    [InlineData(6, 1000000)]        // custom weapon
+    [InlineData(0, 4012)]
+    [InlineData(7, 4012)]
+    [InlineData(2, -1)]
+    [InlineData(2, 0x10000000)]     // would spill into the category nibble
+    public void EncodeItem_RefusesWhatTheIdCannotCarry(int category, int id)
+    {
+        Assert.Null(RelayBossLoot.EncodeItem(category, id));
+    }
+
+    [Fact]
+    public void Build_ABossWithoutARuneRowHasNoSpEffectAndWarns()
+    {
+        var lots = Lots((10060, 1, cat: 4, id: 4012, num: 1, flag: 0));
+        var area = Area((21000850, 50000));
+        var warnings = new List<string>();
+        var entry = Assert.Single(RelayLootExporter.Build(
+            new[] { Sanctuary }, Table((Sanctuary, new[] { 10060 })), lots, area, warnings.Add));
+        Assert.Equal(0, entry.Runes);
+        Assert.Null(entry.RuneSpEffect);
+        Assert.Single(entry.Items);
+        Assert.Contains(Sanctuary.ToString(), Assert.Single(warnings));
+    }
+
+    [Fact]
+    public void Build_ARuneRowOverrideIsRead()
+    {
+        // Radahn's defeat flag has a GameAreaParam row of the wrong area
+        // here, to tell which one is read.
+        const int radahn = 1252380800;
+        var lots = Lots((10060, 1, cat: 4, id: 4012, num: 1, flag: 0));
+        var area = Area((radahn, 1), (1052380800, 70000));
+        var table = new Dictionary<int, BossLots> { [radahn] = new(new int[0], 1052380800) };
+        var warnings = new List<string>();
+        var entry = Assert.Single(RelayLootExporter.Build(new[] { radahn }, table, lots, area, warnings.Add));
+        Assert.Equal(70000, entry.Runes);
+        Assert.Empty(warnings);
+    }
+
+    [Fact]
+    public void Build_ABossAbsentFromTheTableKeepsItsRunesAndWarns()
+    {
+        var lots = Lots((10060, 1, cat: 4, id: 4012, num: 1, flag: 510060));
+        var area = Area((Sanctuary, 13000));
+        var warnings = new List<string>();
+        var entry = Assert.Single(RelayLootExporter.Build(
+            new[] { Sanctuary }, Table((21000850, new[] { 10060 })), lots, area, warnings.Add));
+        Assert.Equal(13000, entry.Runes);
+        Assert.Equal(SpeedFogIds.RelayRuneSpEffectBase, entry.RuneSpEffect);
+        Assert.Empty(entry.Items);
+        Assert.Empty(entry.PickupFlags);
+        Assert.Contains(Sanctuary.ToString(), Assert.Single(warnings));
+    }
+
+    [Fact]
+    public void Build_ABossWhoseTableEntryHasNoLotsGivesItsRunesWithoutAWarning()
+    {
+        // The table lists the bosses whose defeat awards no lot with an
+        // empty list: it knows them, nothing to warn about.
+        var lots = Lots((10060, 1, cat: 4, id: 4012, num: 1, flag: 510060));
+        var area = Area((Sanctuary, 13000));
+        var warnings = new List<string>();
+        var entry = Assert.Single(RelayLootExporter.Build(
+            new[] { Sanctuary }, Table((Sanctuary, new int[0])), lots, area, warnings.Add));
+        Assert.Equal(13000, entry.Runes);
+        Assert.Equal(SpeedFogIds.RelayRuneSpEffectBase, entry.RuneSpEffect);
+        Assert.Empty(entry.Items);
+        Assert.Empty(entry.PickupFlags);
+        Assert.Empty(warnings);
+    }
+
+    [Fact]
+    public void Build_MoreBossesThanLootFlagsThrows()
+    {
+        var lots = Lots((10060, 1, cat: 4, id: 4012, num: 1, flag: 0));
+        var area = Area((1, 0));
+        var table = new Dictionary<int, BossLots>();
+        var full = Enumerable.Range(1, SpeedFogIds.RelayLootFlagCount).ToArray();
+        Assert.Equal(full.Length, RelayLootExporter.Build(full, table, lots, area, _ => { }).Count);
+        var over = Enumerable.Range(1, SpeedFogIds.RelayLootFlagCount + 1).ToArray();
+        Assert.Throws<InvalidDataException>(() => RelayLootExporter.Build(over, table, lots, area, _ => { }));
+    }
+
+    [Fact]
+    public void BossFlags_SkipsTheFinalBossAndCountsAFlagOnce()
+    {
+        var graph = new GraphData
+        {
+            FinishBossDefeatFlag = 11000850,
+            Nodes = new Dictionary<string, GraphNode>
+            {
+                ["leyndell2_sanctuary_1ffc"] = new() { Type = "major_boss", DefeatFlag = Sanctuary },
+                ["shadowkeep_boss_77e7"] = new() { Type = "major_boss", DefeatFlag = 21000850 },
+                ["shadowkeep_boss_copy"] = new() { Type = "boss_arena", DefeatFlag = 21000850 },
+                ["enirilim_radahn_e1df"] = new() { Type = "final_boss", DefeatFlag = 20010800 },
+                ["leyndell_sanctuary_d3e5"] = new() { Type = "major_boss", DefeatFlag = 11000850 },
+                ["stormveil"] = new() { Type = "legacy_dungeon" },
+                ["limgrave_tunnels"] = new() { Type = "mini_dungeon", DefeatFlag = 0 },
+            },
+        };
+        Assert.Equal(new[] { Sanctuary, 21000850 }, RelayLootExporter.BossFlags(graph).OrderBy(f => f));
+    }
+
+    private static LootEntry Entry(int flag, int runes, int? runeSpEffect, int received,
+        int[]? pickups = null, LootItem[]? items = null) =>
+        new(flag, runes, runeSpEffect, received, pickups ?? new int[0], items ?? new LootItem[0]);
+
+    [Fact]
+    public void AddRuneRows_ClonesTheGoldenRuneWithTheBossRunes()
+    {
+        // Row 10600 stands for any other row: the clone must come from 3269.
+        var sp = BuildParamFromDef("SpEffect", 10600, "SpEffectParam");
+        sp[10600]!["effectEndurance"].Value = 30f;
+        AddRowFromTemplate(sp, 3269)["effectEndurance"].Value = 0.1f;
+        int before = sp.Rows.Count;
+        RelayLootExporter.AddRuneRows(sp, new[]
+        {
+            Entry(Sanctuary, 13000, SpeedFogIds.RelayRuneSpEffectBase, SpeedFogIds.RelayLootFlagBase),
+            Entry(21000850, 0, null, SpeedFogIds.RelayLootFlagBase + 1),
+        });
+        var row = sp[SpeedFogIds.RelayRuneSpEffectBase]!;
+        Assert.Equal(13000, row["soul"].Value);
+        Assert.Equal(0.1f, row["effectEndurance"].Value);
+        Assert.Equal(before + 1, sp.Rows.Count);
+    }
+
+    [Fact]
+    public void AddRuneRows_AnIdAlreadyPresentThrows()
+    {
+        var sp = BuildParamFromDef("SpEffect", 3269, "SpEffectParam");
+        AddRowFromTemplate(sp, SpeedFogIds.RelayRuneSpEffectBase);
+        Assert.Throws<InvalidDataException>(() => RelayLootExporter.AddRuneRows(sp, new[]
+        {
+            Entry(Sanctuary, 13000, SpeedFogIds.RelayRuneSpEffectBase, SpeedFogIds.RelayLootFlagBase),
+        }));
+    }
+
+    [Fact]
+    public void Write_ProducesTheLootObjectOfTheGraph()
+    {
+        using var dir = new TempDir();
+        var path = Path.Combine(dir.Path, "relay_loot.json");
+        RelayLootExporter.Write(path, new[]
+        {
+            Entry(Sanctuary, 13000, SpeedFogIds.RelayRuneSpEffectBase, SpeedFogIds.RelayLootFlagBase,
+                new[] { 510060, 65420 },
+                new[] { new LootItem(0x20000000u | 4012, 1), new LootItem(0x80000000u | 10000, 2) }),
+            Entry(21000850, 0, null, SpeedFogIds.RelayLootFlagBase + 1),
+        });
+
+        using var doc = JsonDocument.Parse(File.ReadAllText(path));
+        var root = doc.RootElement;
+        Assert.Equal(new[] { "11050850", "21000850" }, root.EnumerateObject().Select(p => p.Name));
+
+        var entry = root.GetProperty("11050850");
+        Assert.Equal(
+            new[] { "items", "pickup_flags", "received_flag", "rune_speffect", "runes" },
+            entry.EnumerateObject().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal));
+        Assert.Equal(13000, entry.GetProperty("runes").GetInt32());
+        Assert.Equal(SpeedFogIds.RelayRuneSpEffectBase, entry.GetProperty("rune_speffect").GetInt32());
+        Assert.Equal(SpeedFogIds.RelayLootFlagBase, entry.GetProperty("received_flag").GetInt32());
+        Assert.Equal(new[] { 510060, 65420 }, entry.GetProperty("pickup_flags").EnumerateArray().Select(e => e.GetInt32()));
+        var items = entry.GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal(2, items.Length);
+        Assert.Equal(new[] { "id", "qty" }, items[1].EnumerateObject().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal));
+        Assert.Equal(0x20000000u | 4012, items[0].GetProperty("id").GetUInt32());
+        Assert.Equal(0x80000000u | 10000, items[1].GetProperty("id").GetUInt32());
+        Assert.Equal(2, items[1].GetProperty("qty").GetInt32());
+
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("21000850").GetProperty("rune_speffect").ValueKind);
+    }
+
+    [Fact]
+    public void Table_ReadsLotsAndTheRuneRowOverride()
+    {
+        var table = RelayBossLootTable.Parse("""
+            {
+              "11050850": { "lots": [10060, 10061] },
+              "1252380800": { "lots": [], "rune_row": 1052380800 }
+            }
+            """);
+        Assert.Equal(new[] { 10060, 10061 }, table[Sanctuary].Lots);
+        Assert.Null(table[Sanctuary].RuneRow);
+        Assert.Empty(table[1252380800].Lots);
+        Assert.Equal(1052380800, table[1252380800].RuneRow);
+    }
+
+    [Theory]
+    [InlineData("""{ "boss": { "lots": [] } }""")]
+    [InlineData("""{ "11050850": { } }""")]
+    [InlineData("""{ "11050850": { "lots": ["10060"] } }""")]
+    [InlineData("""{ "11050850": { "lots": [], "rune": 1 } }""")]
+    [InlineData("""{ "11050850": { "lots": [] }, "11050850": { "lots": [10060] } }""")]
+    [InlineData("""[]""")]
+    public void Table_RejectsAMalformedEntry(string json)
+    {
+        Assert.Throws<InvalidDataException>(() => RelayBossLootTable.Parse(json));
+    }
+
+    [Fact]
+    public void Table_TheShippedTableLoads()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "data", "plugins", "relay_boss_loot.json")))
+            dir = dir.Parent;
+        Assert.NotNull(dir);
+        Assert.NotEmpty(RelayBossLootTable.Load(Path.Combine(dir!.FullName, "data", "plugins", "relay_boss_loot.json")));
+    }
+}

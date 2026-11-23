@@ -269,6 +269,25 @@ public class GraphLoaderTests
     }
 
     [Fact]
+    public void Load_ReadsANodesDefeatFlag()
+    {
+        var json = """
+        {
+          "version": "4.15",
+          "seed": 1,
+          "nodes": {
+            "leyndell2_sanctuary_1ffc": {"type": "major_boss", "defeat_flag": 11050850},
+            "stormveil": {"type": "legacy_dungeon"}
+          },
+          "connections": []
+        }
+        """;
+        var data = GraphLoader.Parse(json);
+        Assert.Equal(11050850, data.Nodes["leyndell2_sanctuary_1ffc"].DefeatFlag);
+        Assert.Null(data.Nodes["stormveil"].DefeatFlag);
+    }
+
+    [Fact]
     public void GraphData_DeserializesEnemyAssignments()
     {
         var json = """

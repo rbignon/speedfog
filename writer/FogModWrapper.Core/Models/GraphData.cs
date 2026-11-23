@@ -416,4 +416,9 @@ public class GraphNode
     /// layers, so every path crosses each layer exactly once.</summary>
     [JsonPropertyName("layer")]
     public int Layer { get; set; }
+
+    /// <summary>Event flag set when the node's boss is defeated (fog.txt
+    /// DefeatFlag), or null for a node without a boss.</summary>
+    [JsonPropertyName("defeat_flag")]
+    public int? DefeatFlag { get; set; }
 }

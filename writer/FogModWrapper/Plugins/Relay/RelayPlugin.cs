@@ -12,7 +12,9 @@ namespace FogModWrapper.Plugins.Relay;
 /// docs/plugins/relay.md; the same lock closes fast travel from the Chapel
 /// map. The only setting is <c>enabled</c>. The warp
 /// destinations are collected while PatchEmevdPhase scans the EMEVD files
-/// and turned into common.emevd events afterwards.
+/// and turned into common.emevd events afterwards. The regulation hook also
+/// exports the loot of each boss of the graph to relay_loot.json, see
+/// RelayLootExporter.
 /// </summary>
 internal sealed class RelayPlugin : SpeedFogPlugin
 {
@@ -39,6 +41,30 @@ internal sealed class RelayPlugin : SpeedFogPlugin
             ?? throw new InvalidOperationException("relay: MapDefaultInfoParam unavailable");
         RelayInjector.ApplyFastTravelGate(mapDefaultInfo);
         Console.WriteLine($"relay: Chapel and Roundtable fast travel gated by flag {SpeedFogIds.RelayFastTravelFlag}");
+
+        // The boss loot is read from the lots and areas as the seed ships
+        // them. This hook runs after UniqueItemNeutralizer rewrites lot
+        // slots, and the two patchers RegulationPhase runs after the plugin
+        // hooks (PlayRegionPatcher, ScaduBlessingNeutralizer) touch neither
+        // ItemLotParam_map nor GameAreaParam. ScaduBlessingNeutralizer's
+        // SpEffectParam rows are not the rune rows.
+        var lots = reg.GetParam("ItemLotParam_map", "ItemLotParam")
+            ?? throw new InvalidOperationException("relay: ItemLotParam_map unavailable");
+        var gameArea = reg.GetParam("GameAreaParam")
+            ?? throw new InvalidOperationException("relay: GameAreaParam unavailable");
+        var spEffect = reg.GetParam("SpEffectParam", "SpEffect")
+            ?? throw new InvalidOperationException("relay: SpEffectParam unavailable");
+        var table = RelayBossLootTable.Load(
+            Path.Combine(ctx.Config.DataDir, "plugins", "relay_boss_loot.json"));
+        var entries = RelayLootExporter.Build(
+            RelayLootExporter.BossFlags(ctx.GraphData), table, lots, gameArea,
+            warning => Console.WriteLine($"relay: {warning}"));
+        RelayLootExporter.AddRuneRows(spEffect, entries);
+        var path = Path.Combine(ctx.Config.SeedDir, "relay_loot.json");
+        RelayLootExporter.Write(path, entries);
+        Console.WriteLine(
+            $"relay: loot of {entries.Count} boss(es) written to {path}, "
+            + $"{entries.Count(e => e.RuneSpEffect != null)} rune SpEffect row(s)");
     }
 
     public override void OnCommonEmevd(Context ctx)
