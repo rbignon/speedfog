@@ -54,10 +54,12 @@ internal sealed class RelayPlugin : SpeedFogPlugin
             ?? throw new InvalidOperationException("relay: GameAreaParam unavailable");
         var spEffect = reg.GetParam("SpEffectParam", "SpEffect")
             ?? throw new InvalidOperationException("relay: SpEffectParam unavailable");
+        // Without it, each custom weapon of a boss lot is skipped with a warning.
+        var customWeapons = reg.GetParam("EquipParamCustomWeapon");
         var table = RelayBossLootTable.Load(
             Path.Combine(ctx.Config.DataDir, "plugins", "relay_boss_loot.json"));
         var entries = RelayLootExporter.Build(
-            RelayLootExporter.BossFlags(ctx.GraphData), table, lots, gameArea,
+            RelayLootExporter.BossFlags(ctx.GraphData), table, lots, gameArea, customWeapons,
             warning => Console.WriteLine($"relay: {warning}"));
         RelayLootExporter.AddRuneRows(spEffect, entries);
         var path = Path.Combine(ctx.Config.SeedDir, "relay_loot.json");

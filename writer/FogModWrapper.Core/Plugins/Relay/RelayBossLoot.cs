@@ -26,6 +26,11 @@ public sealed record LootEntry(
 /// boss's loot to the teammates of the runner who killed it.</summary>
 public static class RelayBossLoot
 {
+    /// <summary>The most items and pickup flags one entry may carry on the
+    /// wire to the racing mod.</summary>
+    public const int MaxItems = 64;
+    public const int MaxPickupFlags = 16;
+
     // ItemLotParam lotItemCategory values (the item randomizer's LotItemTypes).
     private const int LotGoods = 1;
     private const int LotWeapon = 2;
@@ -33,10 +38,28 @@ public static class RelayBossLoot
     private const int LotAccessory = 4;
     private const int LotGem = 5;
 
+    /// <summary>A weapon with an ash of war: its lot item id is an
+    /// EquipParamCustomWeapon row, given by
+    /// <see cref="EncodeCustomWeapon"/>.</summary>
+    public const int LotCustomWeapon = 6;
+
+    /// <summary>The items of an EquipParamCustomWeapon row: its base weapon,
+    /// then its ash of war when <paramref name="gemId"/> is above 0. Null
+    /// when either id cannot be encoded.</summary>
+    public static IReadOnlyList<uint>? EncodeCustomWeapon(int baseWepId, int gemId)
+    {
+        if (EncodeItem(LotWeapon, baseWepId) is not uint weapon)
+            return null;
+        if (gemId <= 0)
+            return new[] { weapon };
+        return EncodeItem(LotGem, gemId) is uint gem ? new[] { weapon, gem } : null;
+    }
+
     /// <summary>The item id the racing mod's give function takes: the param
     /// id with the item type in its top nibble. Null for a category it cannot
-    /// carry (6, a custom weapon, or any unknown value) and for an id that
-    /// does not fit below the nibble.</summary>
+    /// carry (6, a custom weapon, see <see cref="EncodeCustomWeapon"/>, or
+    /// any unknown value) and for an id that does not fit below the
+    /// nibble.</summary>
     public static uint? EncodeItem(int lotCategory, int itemId)
     {
         if (itemId is < 0 or >= 0x10000000)

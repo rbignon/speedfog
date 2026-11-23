@@ -46,14 +46,20 @@ public static class RelayLootExporter
     /// a row is skipped: the item randomizer rewrites a location's rows from
     /// the first one upward, so fewer items make a shorter chain. A row gives
     /// the item of its first filled slot (a row filling several slots draws
-    /// one of them in game). Anything the entry cannot carry is reported
-    /// through <paramref name="warn"/>: a flag the table does not know (runes
-    /// only), a missing rune row (no runes), a row drawing among several
-    /// items, an item the give function cannot take.
+    /// one of them in game); a custom weapon gives the weapon of its
+    /// <paramref name="customWeapons"/> row, then its ash of war when it has
+    /// one.
+    /// Anything the entry cannot carry is reported through
+    /// <paramref name="warn"/>: a flag the table does not know (runes only),
+    /// a missing rune row (no runes), a row drawing among several items, an
+    /// item the give function cannot take (a custom weapon without a row
+    /// among them). An entry over the wire's limits
+    /// (<see cref="RelayBossLoot.MaxItems"/>,
+    /// <see cref="RelayBossLoot.MaxPickupFlags"/>) is an error.
     /// </summary>
     public static IReadOnlyList<LootEntry> Build(
         IReadOnlyCollection<int> bossFlags, IReadOnlyDictionary<int, BossLots> table,
-        PARAM lots, PARAM gameArea, Action<string> warn)
+        PARAM lots, PARAM gameArea, PARAM? customWeapons, Action<string> warn)
     {
         var flags = bossFlags.Distinct().Order().ToList();
         int capacity = Math.Min(SpeedFogIds.RelayLootFlagCount, SpeedFogIds.RelayRuneSpEffectCount);
@@ -63,6 +69,7 @@ public static class RelayLootExporter
 
         var lotRows = RowsById(lots);
         var areaRows = RowsById(gameArea);
+        var customRows = customWeapons == null ? new Dictionary<int, PARAM.Row>() : RowsById(customWeapons);
         var entries = new List<LootEntry>(flags.Count);
         for (int i = 0; i < flags.Count; i++)
         {
@@ -80,7 +87,14 @@ public static class RelayLootExporter
             var items = new List<LootItem>();
             var pickupFlags = new List<int>();
             if (bossLots != null)
-                ReadLots(flag, bossLots.Lots, lotRows, items, pickupFlags, warn);
+                ReadLots(flag, bossLots.Lots, lotRows, customRows, items, pickupFlags, warn);
+            if (items.Count > RelayBossLoot.MaxItems)
+                throw new InvalidDataException(
+                    $"relay: boss {flag} gives {items.Count} items, more than the {RelayBossLoot.MaxItems} of an entry");
+            if (pickupFlags.Count > RelayBossLoot.MaxPickupFlags)
+                throw new InvalidDataException(
+                    $"relay: boss {flag} has {pickupFlags.Count} pickup flags, "
+                    + $"more than the {RelayBossLoot.MaxPickupFlags} of an entry");
 
             entries.Add(new LootEntry(
                 flag, runes,
@@ -93,6 +107,7 @@ public static class RelayLootExporter
 
     private static void ReadLots(
         int flag, IReadOnlyList<int> lots, IReadOnlyDictionary<int, PARAM.Row> rows,
+        IReadOnlyDictionary<int, PARAM.Row> customWeapons,
         List<LootItem> items, List<int> pickupFlags, Action<string> warn)
     {
         void AddPickupFlag(object value)
@@ -127,14 +142,31 @@ public static class RelayLootExporter
 
                 int category = Convert.ToInt32(row[$"lotItemCategory0{first}"].Value);
                 int itemId = Convert.ToInt32(row[$"lotItemId0{first}"].Value);
-                if (RelayBossLoot.EncodeItem(category, itemId) is not uint encoded)
+                IReadOnlyList<uint>? encoded;
+                if (category == RelayBossLoot.LotCustomWeapon)
+                {
+                    if (!customWeapons.TryGetValue(itemId, out var custom))
+                    {
+                        warn($"boss {flag}: ItemLotParam_map[{id}] slot {first}: custom weapon {itemId} "
+                            + "has no EquipParamCustomWeapon row, skipped");
+                        continue;
+                    }
+                    encoded = RelayBossLoot.EncodeCustomWeapon(
+                        Convert.ToInt32(custom["baseWepId"].Value), Convert.ToInt32(custom["gemId"].Value));
+                }
+                else
+                {
+                    encoded = RelayBossLoot.EncodeItem(category, itemId) is uint one ? new[] { one } : null;
+                }
+                if (encoded == null)
                 {
                     warn($"boss {flag}: ItemLotParam_map[{id}] slot {first}: item {itemId} "
                         + $"of category {category} cannot be given, skipped");
                     continue;
                 }
                 int qty = Math.Max(1, Convert.ToInt32(row[$"lotItemNum0{first}"].Value));
-                items.Add(new LootItem(encoded, qty));
+                foreach (uint given in encoded)
+                    items.Add(new LootItem(given, qty));
                 AddPickupFlag(row[$"getItemFlagId0{first}"].Value);
             }
         }
