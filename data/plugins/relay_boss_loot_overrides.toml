@@ -12,9 +12,14 @@
 #
 # [lots]: the lots of a boss the entity id does not find (the first lot of the
 # chain the game awards, and the following rows itemslots.txt lists).
+# [extra_lots]: lots added to those the entity id finds, for a defeat event that
+# also sets another boss's reward flag. Two bosses may share a lot only when a
+# zone of one conflicts with a zone of the other (zone_conflicts), so that they
+# never meet in a run.
 # [rune_row]: the GameAreaParam row holding the boss's runes, when it is not the
 # defeat flag: the row of the entity its defeat event hands to HandleBossDefeat.
-# [no_loot]: a boss whose defeat event sets no reward flag and awards no lot.
+# [no_loot]: a boss whose defeat event sets no reward flag and awards no lot. It
+# gets an empty entry, so the table knows it gives nothing.
 
 [lots]
 # Ancestor Spirit: defeat event 12082800 sets 9132; event 1100 awards lot 10320
@@ -35,6 +40,13 @@
 # Fire Giant: defeat event 1052520800 sets 9131; event 1100 awards lot 10310,
 # listed under entity 1052520800.
 1252520800 = [10310]
+
+[extra_lots]
+# Morgott: defeat event 11002800 also sets Margit's defeat flag 10000850 and her
+# reward flag 9100 when they are unset; common event 1100 turns 9100 into lot
+# 10000. Margit and Morgott never share a run (zone_conflicts), so his killer
+# always receives it too.
+11000800 = [10000]
 
 [rune_row]
 # Their defeat events hand entity 105xxxxxxx to HandleBossDefeat; GameAreaParam

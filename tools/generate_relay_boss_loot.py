@@ -13,16 +13,20 @@ A boss of the graph is identified by the `defeat_flag` of its cluster
 data/plugins/relay_boss_loot_overrides.toml completes the link by hand, keyed
 by defeat flag:
 
-  [lots]      the lot ids of a boss, used instead of those its entity id finds
-              (for a boss whose reward lot names another entity)
-  [rune_row]  the GameAreaParam row of the boss's rune reward, when it is not
-              the defeat flag
-  [no_loot]   a boss whose defeat awards no lot, with the reason
+  [lots]        the lot ids of a boss, used instead of those its entity id finds
+                (for a boss whose reward lot names another entity)
+  [extra_lots]  lot ids added to those of a boss (a defeat event that also
+                awards another boss's reward)
+  [rune_row]    the GameAreaParam row of the boss's rune reward, when it is not
+                the defeat flag
+  [no_loot]     a boss whose defeat awards no lot, with the reason
 
-The table is keyed by defeat flag (decimal string), in ascending flag order:
-{"lots": [lot, ...], "rune_row": row}, `rune_row` only when overridden. A
-`no_loot` boss has no entry. When a flag of the clusters is in none of the
-three, the tool names it, leaves the table as it was and exits 1.
+The table has one entry per defeat flag of the clusters, keyed by the flag
+(decimal string), in ascending flag order: {"lots": [lot, ...], "rune_row": row},
+`rune_row` only when overridden. A `no_loot` boss has an empty `lots`, which
+tells a boss known to give nothing from a boss the table does not know. When a
+flag of the clusters has neither lots nor a `no_loot` declaration, the tool
+names it, leaves the table as it was and exits 1.
 
 Usage: uv run python tools/generate_relay_boss_loot.py
 """
@@ -132,6 +136,7 @@ def build_table(
     """The table for `flags`, and the flags that have neither lots nor a
     `no_loot` declaration, both in ascending flag order."""
     lot_overrides = overrides.get("lots", {})
+    extra_lots = overrides.get("extra_lots", {})
     rune_rows = overrides.get("rune_row", {})
     no_loot = overrides.get("no_loot", {})
     table: dict[str, dict[str, Any]] = {}
@@ -139,16 +144,23 @@ def build_table(
     for flag in sorted(flags):
         key = str(flag)
         lots = lot_overrides.get(key, lots_by_entity.get(flag, []))
+        extra = extra_lots.get(key, [])
         if key in no_loot:
-            if lots or key in rune_rows:
+            if lots or extra or key in rune_rows:
                 raise ValueError(
-                    f"defeat flag {flag} is declared no_loot but has lots or a rune row"
+                    f"defeat flag {flag} is declared no_loot"
+                    " but has lots, extra lots or a rune row"
                 )
+            table[key] = {"lots": []}
             continue
         if not lots:
+            if extra:
+                raise ValueError(
+                    f"defeat flag {flag} has extra lots but no lots of its own"
+                )
             missing.append(flag)
             continue
-        entry: dict[str, Any] = {"lots": sorted(set(lots))}
+        entry: dict[str, Any] = {"lots": sorted(set(lots) | set(extra))}
         if key in rune_rows:
             entry["rune_row"] = rune_rows[key]
         table[key] = entry
@@ -164,8 +176,10 @@ def main() -> int:
     overridden = sorted(
         flag
         for flag in flags
-        if str(flag) in overrides.get("lots", {})
-        or str(flag) in overrides.get("rune_row", {})
+        if any(
+            str(flag) in overrides.get(section, {})
+            for section in ("lots", "extra_lots", "rune_row")
+        )
     )
     no_loot = sorted(
         flag for flag in flags if str(flag) in overrides.get("no_loot", {})
