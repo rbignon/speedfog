@@ -10,12 +10,14 @@ namespace FogModWrapper.Plugins.Relay;
 /// <summary>
 /// [plugin.relay]: lets an outside driver (the racing mod) hold a player in
 /// place and move them along the graph by raising flags, see
-/// docs/plugins/relay.md; the same lock closes fast travel from the Chapel
-/// map. The only setting is <c>enabled</c>. The warp
-/// destinations are collected while PatchEmevdPhase scans the EMEVD files
-/// and turned into common.emevd events afterwards. The regulation hook also
-/// exports the loot of each boss of the graph to relay_loot.json, see
-/// RelayLootExporter.
+/// docs/plugins/relay.md; a travel lock of its own closes fast travel from
+/// the Chapel and Roundtable Hold maps. The only setting is
+/// <c>enabled</c>. The warp destinations are collected while
+/// PatchEmevdPhase scans the EMEVD files and turned into common.emevd
+/// events afterwards, with the warps to the Chapel and the Roundtable Hold,
+/// the fast travel gate event and the page flag event. The regulation hook
+/// gates the two maps' fast travel and exports the loot of each boss of the
+/// graph to relay_loot.json, see RelayLootExporter.
 /// </summary>
 internal sealed class RelayPlugin : SpeedFogPlugin
 {

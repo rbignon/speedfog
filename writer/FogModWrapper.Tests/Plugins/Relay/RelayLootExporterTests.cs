@@ -491,7 +491,9 @@ public class RelayLootExporterTests
         var full = Enumerable.Range(1, SpeedFogIds.RelayLootFlagCount).ToArray();
         Assert.Equal(full.Length, Build(full, table, lots, area, _ => { }).Count);
         var over = Enumerable.Range(1, SpeedFogIds.RelayLootFlagCount + 1).ToArray();
-        Assert.Throws<InvalidDataException>(() => Build(over, table, lots, area, _ => { }));
+        var ex = Assert.Throws<InvalidDataException>(() => Build(over, table, lots, area, _ => { }));
+        Assert.Contains($" {over.Length} bosses", ex.Message);
+        Assert.Contains($" {full.Length} loot entries", ex.Message);
     }
 
     [Fact]
@@ -545,10 +547,11 @@ public class RelayLootExporterTests
     {
         var sp = BuildParamFromDef("SpEffect", 3269, "SpEffectParam");
         AddRowFromTemplate(sp, SpeedFogIds.RelayRuneSpEffectBase);
-        Assert.Throws<InvalidDataException>(() => RelayLootExporter.AddRuneRows(sp, new[]
+        var ex = Assert.Throws<InvalidDataException>(() => RelayLootExporter.AddRuneRows(sp, new[]
         {
             Entry(Sanctuary, 13000, SpeedFogIds.RelayRuneSpEffectBase, SpeedFogIds.RelayLootFlagBase),
         }));
+        Assert.Contains(SpeedFogIds.RelayRuneSpEffectBase.ToString(), ex.Message);
     }
 
     [Fact]

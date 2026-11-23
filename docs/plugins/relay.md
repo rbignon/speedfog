@@ -4,10 +4,10 @@ Lets an outside driver (the racing mod) hold a player in place and move them
 along the graph by raising event flags: a lock on every graph warp, a travel
 lock on fast travel from the Chapel and the Roundtable Hold, a warp to the
 entrance of any connection, a warp back to the Chapel grace and a warp to the
-Roundtable Hold. The build also exports what each boss of the graph gives
-(runes and items), so the driver can hand a boss's loot to the teammates of
-the runner who killed it. This is the seed side of relay races, where a
-team's runners take turns on one run. Opt-in via config:
+Roundtable Hold. The build also exports what each boss of the graph but the
+final one gives (runes and items), so the driver can hand a boss's loot to
+the teammates of the runner who killed it. This is the seed side of relay
+races, where a team's runners take turns on one run. Opt-in via config:
 
 ```toml
 [plugin.relay]

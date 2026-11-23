@@ -106,8 +106,10 @@ public static class SpeedFogIds
         new("RaceItemsPlugin talismans", 755865800, 200);
 
     /// <summary>[plugin.relay]: slot 0 is the warp back to the Chapel
-    /// grace, slot 1 the fast travel gate, slot 10 + n the warp to the entrance of connection n (n = the
-    /// connection's zone-tracking flag - <see cref="ZoneFlagBase"/>).</summary>
+    /// grace, slot 1 the fast travel gate, slot 2 the warp to the Roundtable
+    /// Hold, slot 3 the page flag event, slot 10 + n the warp to the entrance
+    /// of connection n (n = the connection's zone-tracking flag -
+    /// <see cref="ZoneFlagBase"/>).</summary>
     public static readonly IdRange RelayEvents =
         new("RelayPlugin", 755866000, 500);
 

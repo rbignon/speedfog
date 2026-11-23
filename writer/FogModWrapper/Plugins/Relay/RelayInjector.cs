@@ -12,9 +12,12 @@ namespace FogModWrapper.Plugins.Relay;
 ///    cannot leave through a fog gate;
 /// B) one common.emevd event per connection, warping the player to that
 ///    connection's entrance when its flag is raised, plus one event warping
-///    back to the Chapel grace;
-/// C) fast travel from the Chapel map refused while the lock is ON (a
-///    MapDefaultInfoParam row and the event driving its flag).
+///    back to the Chapel grace and one warping to the Roundtable Hold;
+/// C) fast travel from the Chapel and Roundtable Hold maps refused while
+///    the travel lock is ON (two MapDefaultInfoParam rows and the event
+///    driving their flag);
+/// D) a common.emevd event raising the page flag, so the game allocates
+///    the saved flag category of the loot and token flags.
 ///
 /// Same warp-patching pattern as ZoneTrackingInjector and
 /// BossTriggerInjector: scan the compiled events for warp instructions and
@@ -47,8 +50,8 @@ public static class RelayInjector
     /// (m11_10_00_00), the second map a locked player may wait in.</summary>
     public const int RoundtableMapRow = 11100000;
 
-    /// <summary>Frames between two reads of the lock by the fast travel
-    /// gate event.</summary>
+    /// <summary>Frames between two reads of the travel lock by the fast
+    /// travel gate event.</summary>
     private const int FastTravelPollFrames = 10;
 
     /// <summary>Where the Chapel warp lands: the grace's warp entity, and
@@ -305,11 +308,12 @@ public static class RelayInjector
 
     /// <summary>
     /// Add the common.emevd event keeping the fast travel flag the opposite
-    /// of the travel lock flag, so a seed nobody drives (lock never raised) allows
-    /// fast travel from its first frame. The event reads the travel lock every few
-    /// frames instead of waiting on it: a wait misses a lock changed during
-    /// a loading screen (seen in game: the flag reads ON afterwards and the
-    /// waiting event stays put until the flag changes again).
+    /// of the travel lock flag, so a seed nobody drives (travel lock never
+    /// raised) allows fast travel from its first frame. The event reads the
+    /// travel lock every few frames instead of waiting on it: a wait misses a
+    /// flag changed during a loading screen (seen in game on a first version
+    /// that waited on the lock: the flag reads ON afterwards and the waiting
+    /// event stays put until the flag changes again).
     /// </summary>
     public static void InjectFastTravelEvent(EMEVD commonEmevd, Events events)
     {
