@@ -170,6 +170,30 @@ public class StartingItemInjectorTests
         Assert.Single(FlagSetsFor(evt, TORRENT_ATTIRE_ANNOUNCED_FLAG));
     }
 
+    [Theory]
+    [InlineData(new[] { 8970, 8973, 8158, 191, 192, 100 })]  // whetblades, the bell, two Great Runes, a plain good
+    [InlineData(new[] { 8971, 8972, 8974, 193 })]            // one Great Rune alone raises nothing
+    [InlineData(new[] { 100, 2919 })]                        // no good with a flag of its own
+    public void AuxiliaryFlags_AreTheFlagsTheEventRaisesForTheGoods(int[] goods)
+    {
+        var events = BuildEvents();
+        if (events == null) return;
+
+        var commonEmevd = new EMEVD();
+        commonEmevd.Events.Add(new EMEVD.Event(0));
+        StartingItemInjector.Inject(commonEmevd, goods.ToList(), new List<CarePackageItem>(), events);
+        var evt = commonEmevd.Events.Single(e => e.ID == SpeedFogIds.StartingItemEvents.Base);
+
+        // Without regalia nor a default Torrent skin, the event raises the
+        // goods' flags and its own one-shot guard, nothing else.
+        var raised = FlagSets(evt)
+            .Where(i => DecodeState(i) == 1)
+            .Select(DecodeArgInt)
+            .Where(f => f != ITEMS_GIVEN_FLAG)
+            .Order();
+        Assert.Equal(raised, StartingItemInjector.AuxiliaryFlags(goods).Order());
+    }
+
     [Fact]
     public void Inject_NullTorrentSkins_EventUnchangedFromBaseline()
     {

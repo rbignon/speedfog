@@ -268,12 +268,15 @@ defeat awards. Each listed lot is read with the rows at the following ids up
 to the first missing one, the chain the game awards, and each row is read
 once even when two chains overlap. A listed lot with no row is skipped: the
 item randomizer rewrites a location's rows from the first one upward, so
-fewer items make a shorter chain. A row gives the item of its first filled
-slot (`lotItemId0N` and `lotItemCategory0N` both non-zero), `lotItemNum0N`
-copies (at least 1). A row that fills several slots draws one of them in
-game: only the first is given. The item id is the param id with the item
-type in its top nibble (`RelayBossLoot.EncodeItem`), from the slot's
-`lotItemCategory0N`:
+fewer items make a shorter chain; a boss none of whose listed lots has a row
+keeps its runes only, with a warning. A row draws one of its slots by weight
+(`lotItemBasePoint0N`), so a slot counts when its `lotItemId0N`,
+`lotItemCategory0N` and `lotItemBasePoint0N` are all above 0: a slot of
+weight 0 is never drawn. A row gives the item of its first such slot,
+`lotItemNum0N` copies (at least 1); a row with several draws one of them in
+game, so only the first is given (with a warning), and a row with none gives
+no item. The item id is the param id with the item type in its top nibble
+(`RelayBossLoot.EncodeItem`), from the slot's `lotItemCategory0N`:
 
 | Category | Param | Id |
 |----------|-------|----|
@@ -292,6 +295,22 @@ the distinct non-zero `getItemFlagId` of every row read and
 awards those rows, by which a driver can tell a save that already received
 them.
 
+**Flags raised at game start.** A row whose `getItemFlagId`, or whose given
+slot's `getItemFlagId0N`, is a flag the seed raises at game start is left out
+of the entry: neither its item nor its flag is exported. The starting items
+event raises such flags along with the goods it grants
+(`StartingItemInjector.AuxiliaryFlags`, see `docs/starting-items.md`): each
+granted whetblade's infusion flag (65610, 65640, 65660, 65680, 65720), the
+Spirit Calling Bell's flag 60110, and the Great Runes flag 182 when two
+restored Great Runes or more are granted. The item randomizer places a
+whetblade or the bell with that same flag as its row's `getItemFlagId`, and
+`UniqueItemNeutralizer` swaps the granted item for a Rune Arc but keeps the
+flag. Such a row is never awarded, since its flag is up from the start, and
+the flag being up is no evidence that the game paid the boss: exported, it
+would make a driver take every save for one that already received the boss,
+and give its loot to no teammate. Each row left out prints an information
+line (below).
+
 **Numbering.** Entries are numbered in ascending flag order. Entry i is
 received under flag 1050297000 + i and, when it pays runes, by SpEffect
 755891000 + i: `RelayLootExporter.AddRuneRows` adds that `SpEffectParam` row,
@@ -302,19 +321,33 @@ flags (the limits of the racing mod's wire, `RelayBossLoot.MaxItems` and
 bosses and a rune row id already in `SpEffectParam`.
 
 **Warnings.** What an entry cannot carry is printed as a `relay:` line of
-the build output, one per case; each names a boss whose shared loot is
-incomplete:
+the build output, one per case; each of the first six names a boss whose
+shared loot is incomplete:
 
 ```
 relay: boss <flag> is not in the boss loot table: its runes only
+relay: boss <flag>: none of its lots (<lot>, ...) has an ItemLotParam_map row: its runes only
 relay: boss <flag>: no GameAreaParam row <row>, no runes
 relay: boss <flag>: ItemLotParam_map[<id>] draws among <n> items, only the one of slot <s> is given
 relay: boss <flag>: ItemLotParam_map[<id>] slot <s>: custom weapon <id> has no EquipParamCustomWeapon row, skipped
 relay: boss <flag>: ItemLotParam_map[<id>] slot <s>: item <id> of category <c> cannot be given, skipped
+relay: pickup flag <flag> is in the loot of both boss <flag> and boss <flag>: it cannot tell which of them the game paid
 ```
 
 A build without `EquipParamCustomWeapon` skips each custom weapon with the
-fourth warning instead of failing. The hook ends with
+fifth warning instead of failing. The last one names a pickup flag found in
+two entries (one line per entry after the first that holds it): a driver
+seeing it up in a save would take both bosses as paid. It does not fail the
+build.
+
+A row left out for a flag raised at game start prints a line of its own,
+information rather than a defect of the seed:
+
+```
+relay: boss <flag>: ItemLotParam_map[<id>] left out, its flag <flag> is raised at game start with a starting item, so the game never awards it
+```
+
+The hook ends with
 `relay: loot of <n> boss(es) written to <path>, <m> rune SpEffect row(s)`.
 
 ### The boss to lots table

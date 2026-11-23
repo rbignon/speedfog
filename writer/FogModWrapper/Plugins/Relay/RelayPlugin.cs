@@ -2,6 +2,7 @@ using FogModWrapper.Common;
 using FogModWrapper.Graces;
 using FogModWrapper.Models;
 using FogModWrapper.Pipeline;
+using FogModWrapper.Start;
 using SoulsFormats;
 
 namespace FogModWrapper.Plugins.Relay;
@@ -58,9 +59,12 @@ internal sealed class RelayPlugin : SpeedFogPlugin
         var customWeapons = reg.GetParam("EquipParamCustomWeapon");
         var table = RelayBossLootTable.Load(
             Path.Combine(ctx.Config.DataDir, "plugins", "relay_boss_loot.json"));
+        // The flags the starting items event (CommonEmevdPhase) raises with
+        // the same goods: a lot row carrying one is left out of the loot.
         var entries = RelayLootExporter.Build(
             RelayLootExporter.BossFlags(ctx.GraphData), table, lots, gameArea, customWeapons,
-            warning => Console.WriteLine($"relay: {warning}"));
+            StartingItemInjector.AuxiliaryFlags(ctx.GraphData.StartingGoods),
+            line => Console.WriteLine($"relay: {line}"));
         RelayLootExporter.AddRuneRows(spEffect, entries);
         var path = Path.Combine(ctx.Config.SeedDir, "relay_loot.json");
         RelayLootExporter.Write(path, entries);

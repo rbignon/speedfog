@@ -89,6 +89,34 @@ public static class StartingItemInjector
     };
 
     /// <summary>
+    /// The auxiliary flags the delivery event raises with
+    /// <paramref name="goodIds"/> (the goods <see cref="Inject"/> is given):
+    /// each whetblade's infusion flag, the Spirit Calling Bell's summoning
+    /// flag, and the Great Runes flag when two or more restored Great Runes
+    /// are among them. They are up from the start of a run, so an item lot
+    /// row the item randomizer gave one of them as its acquisition flag is
+    /// never awarded.
+    /// </summary>
+    public static IReadOnlySet<int> AuxiliaryFlags(IEnumerable<int> goodIds)
+    {
+        var goods = goodIds.ToList();
+        var flags = goods.Select(AuxiliaryFlag).OfType<int>().ToHashSet();
+        if (RaisesGreatRunesFlag(goods))
+            flags.Add(GREAT_RUNES_ACTIVATED_FLAG);
+        return flags;
+    }
+
+    /// <summary>The flag the delivery event raises along with one good, null
+    /// for a good without one.</summary>
+    private static int? AuxiliaryFlag(int goodId) =>
+        WhetbladeFlags.TryGetValue(goodId, out int flag) ? flag
+        : goodId == SPIRIT_CALLING_BELL_GOOD_ID ? SPIRIT_CALLING_BELL_FLAG
+        : null;
+
+    private static bool RaisesGreatRunesFlag(IEnumerable<int> goodIds) =>
+        goodIds.Count(id => GreatRuneGoodIds.Contains(id)) >= 2;
+
+    /// <summary>
     /// Inject starting item events into the provided common EMEVD.
     /// Gives Good IDs (key items) and care package items (typed) at game start.
     /// </summary>
@@ -136,17 +164,14 @@ public static class StartingItemInjector
         {
             evt.Instructions.Add(events.ParseAdd($"DirectlyGivePlayerItem(ItemType.Goods, {goodId}, 6001, 1)"));
 
-            // Set auxiliary flags for whetblades so the game unlocks infusion affinities
-            if (WhetbladeFlags.TryGetValue(goodId, out var auxFlag))
+            // Set the good's auxiliary flag: a whetblade's so the game
+            // unlocks its infusion affinities, the bell's so summon
+            // monuments recognize it.
+            if (AuxiliaryFlag(goodId) is int auxFlag)
             {
                 evt.Instructions.Add(events.ParseAdd($"SetEventFlag(TargetEventFlagType.EventFlag, {auxFlag}, ON)"));
-                Console.WriteLine($"  Added Good ID {goodId} + infusion flag {auxFlag}");
-            }
-            // Set spirit summoning flag so summon monuments recognize the bell
-            else if (goodId == SPIRIT_CALLING_BELL_GOOD_ID)
-            {
-                evt.Instructions.Add(events.ParseAdd($"SetEventFlag(TargetEventFlagType.EventFlag, {SPIRIT_CALLING_BELL_FLAG}, ON)"));
-                Console.WriteLine($"  Added Good ID {goodId} + spirit summon flag {SPIRIT_CALLING_BELL_FLAG}");
+                string kind = goodId == SPIRIT_CALLING_BELL_GOOD_ID ? "spirit summon" : "infusion";
+                Console.WriteLine($"  Added Good ID {goodId} + {kind} flag {auxFlag}");
             }
             else
             {
@@ -179,7 +204,7 @@ public static class StartingItemInjector
         // Without this, sending gates (Deeproot→Leyndell) and the capital barrier
         // show "not enough Great Runes" even though the items are in inventory.
         int greatRuneCount = goodIds.Count(id => GreatRuneGoodIds.Contains(id));
-        if (greatRuneCount >= 2)
+        if (RaisesGreatRunesFlag(goodIds))
         {
             evt.Instructions.Add(events.ParseAdd($"SetEventFlag(TargetEventFlagType.EventFlag, {GREAT_RUNES_ACTIVATED_FLAG}, ON)"));
             Console.WriteLine($"  Set Great Runes activated flag ({GREAT_RUNES_ACTIVATED_FLAG}) — {greatRuneCount} runes given");

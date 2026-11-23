@@ -12,7 +12,8 @@ public class RelayLootExporterTests
     private const int Sanctuary = 11050850;
 
     /// <summary>An ItemLotParam_map holding one slot per tuple: the slot's
-    /// category, item id and count, and the row's getItemFlagId. Tuples
+    /// category, item id and count, and the row's getItemFlagId. Each slot
+    /// gets the drop weight of a vanilla single-item row (1000). Tuples
     /// naming the same row fill several slots of it.</summary>
     private static PARAM Lots(params (int row, int slot, int cat, int id, int num, uint flag)[] slots)
     {
@@ -23,6 +24,7 @@ public class RelayLootExporterTests
             row[$"lotItemCategory0{slot}"].Value = cat;
             row[$"lotItemId0{slot}"].Value = id;
             row[$"lotItemNum0{slot}"].Value = (byte)num;
+            row[$"lotItemBasePoint0{slot}"].Value = (ushort)1000;
             row["getItemFlagId"].Value = flag;
         }
         return param;
@@ -55,11 +57,13 @@ public class RelayLootExporterTests
         entries.ToDictionary(e => e.flag, e => new BossLots(e.lots, null));
 
     /// <summary><see cref="RelayLootExporter.Build"/>, without custom
-    /// weapons unless a test needs them.</summary>
+    /// weapons nor flags raised at game start unless a test needs
+    /// them.</summary>
     private static IReadOnlyList<LootEntry> Build(
         IReadOnlyCollection<int> flags, IReadOnlyDictionary<int, BossLots> table, PARAM lots, PARAM area,
-        Action<string> warn, PARAM? customWeapons = null) =>
-        RelayLootExporter.Build(flags, table, lots, area, customWeapons, warn);
+        Action<string> report, PARAM? customWeapons = null, IReadOnlySet<int>? startRaised = null) =>
+        RelayLootExporter.Build(
+            flags, table, lots, area, customWeapons, startRaised ?? new HashSet<int>(), report);
 
     /// <summary>One boss whose lot 10000 chains <paramref name="rows"/> rows,
     /// each giving a goods, with a pickup flag of its own or one shared by
@@ -152,19 +156,98 @@ public class RelayLootExporterTests
     }
 
     [Fact]
-    public void Build_TwoBossesListingTheSameLotBothGiveIt()
+    public void Build_ABossWhoseListedLotsAllLackARowKeepsItsRunesAndWarns()
+    {
+        var lots = Lots((10060, 1, cat: 4, id: 4012, num: 1, flag: 510060));
+        var warnings = new List<string>();
+        var entry = Assert.Single(Build(
+            new[] { Sanctuary }, Table((Sanctuary, new[] { 10070, 10080 })), lots, Area((Sanctuary, 13000)),
+            warnings.Add));
+        Assert.Equal(13000, entry.Runes);
+        Assert.Empty(entry.Items);
+        Assert.Empty(entry.PickupFlags);
+        var warning = Assert.Single(warnings);
+        Assert.Contains(Sanctuary.ToString(), warning);
+        Assert.Contains("10070", warning);
+    }
+
+    [Fact]
+    public void Build_TwoBossesListingTheSameLotBothGiveItAndThePickupFlagIsReported()
     {
         // Margit and Morgott share a lot; they are never in the same run,
-        // but each entry is built from its own list.
+        // but each entry is built from its own list. Should they meet, the
+        // shared pickup flag could not tell which of them the game paid.
         var lots = Lots((10000, 1, cat: 1, id: 8105, num: 1, flag: 60500),
                         (10040, 1, cat: 4, id: 1001, num: 1, flag: 0));
         var area = Area((10000850, 1200), (11000800, 12000));
         var table = Table((10000850, new[] { 10000 }), (11000800, new[] { 10000, 10040 }));
-        var entries = Build(new[] { 10000850, 11000800 }, table, lots, area, _ => { });
+        var warnings = new List<string>();
+        var entries = Build(new[] { 10000850, 11000800 }, table, lots, area, warnings.Add);
         Assert.Equal(new[] { new LootItem(0x40000000u | 8105, 1) }, entries[0].Items);
         Assert.Equal(new[] { new LootItem(0x40000000u | 8105, 1), new LootItem(0x20000000u | 1001, 1) }, entries[1].Items);
         Assert.Equal(new[] { 60500 }, entries[0].PickupFlags);
         Assert.Equal(new[] { 60500 }, entries[1].PickupFlags);
+        var warning = Assert.Single(warnings);
+        Assert.Contains("60500", warning);
+        Assert.Contains("10000850", warning);
+        Assert.Contains("11000800", warning);
+    }
+
+    [Fact]
+    public void Build_PickupFlagsOfDistinctBossesAreNotReported()
+    {
+        var lots = Lots((10000, 1, cat: 1, id: 8105, num: 1, flag: 60500),
+                        (10040, 1, cat: 4, id: 1001, num: 1, flag: 60510));
+        var area = Area((10000850, 1200), (11000800, 12000));
+        var table = Table((10000850, new[] { 10000 }), (11000800, new[] { 10040 }));
+        var warnings = new List<string>();
+        Build(new[] { 10000850, 11000800 }, table, lots, area, warnings.Add);
+        Assert.Empty(warnings);
+    }
+
+    /// <summary>A boss whose lot 10060 chains three rows: an accessory, a
+    /// Rune Arc (the swap of a whetblade granted at start) under the row
+    /// flag <paramref name="rowFlag"/> and the slot flag
+    /// <paramref name="slotFlag"/>, and a goods.</summary>
+    private static PARAM LotsWithASwappedWhetblade(uint rowFlag, uint slotFlag)
+    {
+        var lots = Lots((10060, 1, cat: 4, id: 4012, num: 1, flag: 510060),
+                        (10061, 1, cat: 1, id: 190, num: 1, flag: rowFlag),
+                        (10062, 1, cat: 1, id: 2011020, num: 1, flag: 65420));
+        lots[10061]!["getItemFlagId01"].Value = slotFlag;
+        return lots;
+    }
+
+    [Theory]
+    [InlineData(65610u, 0u)]      // the row's flag
+    [InlineData(0u, 65610u)]      // the flag of the slot it gives
+    public void Build_ARowCarryingAFlagRaisedAtStartIsLeftOut(uint rowFlag, uint slotFlag)
+    {
+        // The seed raises 65610 at start with the Iron Whetblade: the game
+        // never awards the row, and its flag being up proves nothing.
+        var warnings = new List<string>();
+        var entry = Assert.Single(Build(
+            new[] { Sanctuary }, Table((Sanctuary, new[] { 10060 })), LotsWithASwappedWhetblade(rowFlag, slotFlag),
+            Area((Sanctuary, 13000)), warnings.Add, startRaised: new HashSet<int> { 65610, 60110 }));
+        Assert.Equal(new[] { new LootItem(0x20000000u | 4012, 1), new LootItem(0x40000000u | 2011020, 1) }, entry.Items);
+        Assert.Equal(new[] { 65420, 510060 }, entry.PickupFlags.OrderBy(f => f));
+        var line = Assert.Single(warnings);
+        Assert.Contains(Sanctuary.ToString(), line);
+        Assert.Contains("10061", line);
+        Assert.Contains("65610", line);
+    }
+
+    [Fact]
+    public void Build_ARowWhoseFlagIsNotRaisedAtStartIsKept()
+    {
+        // Another whetblade's flag is raised at start: this row's is not.
+        var warnings = new List<string>();
+        var entry = Assert.Single(Build(
+            new[] { Sanctuary }, Table((Sanctuary, new[] { 10060 })), LotsWithASwappedWhetblade(65610u, 0u),
+            Area((Sanctuary, 13000)), warnings.Add, startRaised: new HashSet<int> { 65640 }));
+        Assert.Equal(3, entry.Items.Count);
+        Assert.Equal(new[] { 65420, 65610, 510060 }, entry.PickupFlags.OrderBy(f => f));
+        Assert.Empty(warnings);
     }
 
     [Fact]
@@ -183,6 +266,37 @@ public class RelayLootExporterTests
         Assert.Equal(new[] { new LootItem(0x20000000u | 4012, 1) }, entry.Items);
         Assert.Equal(new[] { 510060, 510062 }, entry.PickupFlags.OrderBy(f => f));
         Assert.Contains("10060", Assert.Single(warnings));
+    }
+
+    [Fact]
+    public void Build_ASlotOfWeightZeroIsNeverDrawn()
+    {
+        // Slot 1 has an item but a weight of 0: the row always gives slot
+        // 2's item, without a warning, and slot 1's flag is no pickup flag.
+        var lots = Lots((10060, 1, cat: 4, id: 4012, num: 1, flag: 510060),
+                        (10060, 2, cat: 1, id: 2011020, num: 3, flag: 510060));
+        lots[10060]!["lotItemBasePoint01"].Value = (ushort)0;
+        lots[10060]!["getItemFlagId01"].Value = 510061u;
+        lots[10060]!["getItemFlagId02"].Value = 510062u;
+        var warnings = new List<string>();
+        var entry = Assert.Single(Build(
+            new[] { Sanctuary }, Table((Sanctuary, new[] { 10060 })), lots, Area((Sanctuary, 13000)), warnings.Add));
+        Assert.Equal(new[] { new LootItem(0x40000000u | 2011020, 3) }, entry.Items);
+        Assert.Equal(new[] { 510060, 510062 }, entry.PickupFlags.OrderBy(f => f));
+        Assert.Empty(warnings);
+    }
+
+    [Fact]
+    public void Build_ARowWhoseSlotsAllWeighZeroGivesNothing()
+    {
+        var lots = Lots((10060, 1, cat: 4, id: 4012, num: 1, flag: 510060),
+                        (10061, 1, cat: 1, id: 2011020, num: 1, flag: 65420));
+        lots[10060]!["lotItemBasePoint01"].Value = (ushort)0;
+        var warnings = new List<string>();
+        var entry = Assert.Single(Build(
+            new[] { Sanctuary }, Table((Sanctuary, new[] { 10060 })), lots, Area((Sanctuary, 13000)), warnings.Add));
+        Assert.Equal(new[] { new LootItem(0x40000000u | 2011020, 1) }, entry.Items);
+        Assert.Empty(warnings);
     }
 
     [Fact]

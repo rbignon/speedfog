@@ -44,22 +44,29 @@ public static class RelayLootExporter
     /// lots: each lot row and the rows at the following ids up to the first
     /// missing one (the game awards that chain), each row once. A lot without
     /// a row is skipped: the item randomizer rewrites a location's rows from
-    /// the first one upward, so fewer items make a shorter chain. A row gives
-    /// the item of its first filled slot (a row filling several slots draws
-    /// one of them in game); a custom weapon gives the weapon of its
-    /// <paramref name="customWeapons"/> row, then its ash of war when it has
-    /// one.
-    /// Anything the entry cannot carry is reported through
-    /// <paramref name="warn"/>: a flag the table does not know (runes only),
-    /// a missing rune row (no runes), a row drawing among several items, an
+    /// the first one upward, so fewer items make a shorter chain. A row draws
+    /// one of its slots by weight: it gives the item of its first slot with
+    /// an item, a category and a drop weight above 0 (a row with several
+    /// draws one of them in game; one with none gives nothing); a custom
+    /// weapon gives the weapon of its <paramref name="customWeapons"/> row,
+    /// then its ash of war when it has one. A row whose own flag or whose
+    /// given slot's flag is in <paramref name="startRaisedFlags"/>, flags the
+    /// seed raises at game start, is left out, item and flags: the game never
+    /// awards it, and its flag being up says nothing about the boss.
+    /// What the entry cannot carry, or leaves out, is told through
+    /// <paramref name="report"/>, one line each: a flag the table does not
+    /// know (runes only), lots none of which has a row (runes only), a
+    /// missing rune row (no runes), a row drawing among several items, an
     /// item the give function cannot take (a custom weapon without a row
-    /// among them). An entry over the wire's limits
-    /// (<see cref="RelayBossLoot.MaxItems"/>,
+    /// among them), a row left out for a flag raised at start, and a pickup
+    /// flag two entries share (it cannot tell which boss the game paid).
+    /// An entry over the wire's limits (<see cref="RelayBossLoot.MaxItems"/>,
     /// <see cref="RelayBossLoot.MaxPickupFlags"/>) is an error.
     /// </summary>
     public static IReadOnlyList<LootEntry> Build(
         IReadOnlyCollection<int> bossFlags, IReadOnlyDictionary<int, BossLots> table,
-        PARAM lots, PARAM gameArea, PARAM? customWeapons, Action<string> warn)
+        PARAM lots, PARAM gameArea, PARAM? customWeapons, IReadOnlySet<int> startRaisedFlags,
+        Action<string> report)
     {
         var flags = bossFlags.Distinct().Order().ToList();
         int capacity = Math.Min(SpeedFogIds.RelayLootFlagCount, SpeedFogIds.RelayRuneSpEffectCount);
@@ -75,19 +82,19 @@ public static class RelayLootExporter
         {
             int flag = flags[i];
             if (!table.TryGetValue(flag, out var bossLots))
-                warn($"boss {flag} is not in the boss loot table: its runes only");
+                report($"boss {flag} is not in the boss loot table: its runes only");
 
             int runeRow = bossLots?.RuneRow ?? flag;
             int runes = 0;
             if (areaRows.TryGetValue(runeRow, out var area))
                 runes = Convert.ToInt32(area["bonusSoul_single"].Value);
             else
-                warn($"boss {flag}: no GameAreaParam row {runeRow}, no runes");
+                report($"boss {flag}: no GameAreaParam row {runeRow}, no runes");
 
             var items = new List<LootItem>();
             var pickupFlags = new List<int>();
             if (bossLots != null)
-                ReadLots(flag, bossLots.Lots, lotRows, customRows, items, pickupFlags, warn);
+                ReadLots(flag, bossLots.Lots, lotRows, customRows, startRaisedFlags, items, pickupFlags, report);
             if (items.Count > RelayBossLoot.MaxItems)
                 throw new InvalidDataException(
                     $"relay: boss {flag} gives {items.Count} items, more than the {RelayBossLoot.MaxItems} of an entry");
@@ -102,20 +109,35 @@ public static class RelayLootExporter
                 SpeedFogIds.RelayLootFlagBase + i,
                 pickupFlags, items));
         }
+
+        // A pickup flag in two entries cannot tell which boss the game paid.
+        var holders = new Dictionary<int, int>();
+        foreach (var entry in entries)
+        {
+            foreach (int pickup in entry.PickupFlags)
+            {
+                if (!holders.TryAdd(pickup, entry.Flag))
+                    report($"pickup flag {pickup} is in the loot of both boss {holders[pickup]} "
+                        + $"and boss {entry.Flag}: it cannot tell which of them the game paid");
+            }
+        }
         return entries;
     }
 
     private static void ReadLots(
         int flag, IReadOnlyList<int> lots, IReadOnlyDictionary<int, PARAM.Row> rows,
-        IReadOnlyDictionary<int, PARAM.Row> customWeapons,
-        List<LootItem> items, List<int> pickupFlags, Action<string> warn)
+        IReadOnlyDictionary<int, PARAM.Row> customWeapons, IReadOnlySet<int> startRaisedFlags,
+        List<LootItem> items, List<int> pickupFlags, Action<string> report)
     {
-        void AddPickupFlag(object value)
+        void AddPickupFlag(int pickup)
         {
-            int pickup = Convert.ToInt32(value);
             if (pickup != 0 && !pickupFlags.Contains(pickup))
                 pickupFlags.Add(pickup);
         }
+
+        if (lots.Count > 0 && !lots.Any(rows.ContainsKey))
+            report($"boss {flag}: none of its lots ({string.Join(", ", lots)}) has an "
+                + "ItemLotParam_map row: its runes only");
 
         var read = new HashSet<int>();
         foreach (int lot in lots)
@@ -124,20 +146,39 @@ public static class RelayLootExporter
             {
                 if (!read.Add(id))
                     continue;
-                AddPickupFlag(row["getItemFlagId"].Value);
 
+                // The game draws one slot by its weight: a slot of weight 0
+                // is never drawn.
                 var slots = new List<int>();
                 for (int slot = 1; slot <= LotSlotCount; slot++)
                 {
                     if (Convert.ToInt32(row[$"lotItemId0{slot}"].Value) != 0
-                        && Convert.ToInt32(row[$"lotItemCategory0{slot}"].Value) != 0)
+                        && Convert.ToInt32(row[$"lotItemCategory0{slot}"].Value) != 0
+                        && Convert.ToInt32(row[$"lotItemBasePoint0{slot}"].Value) > 0)
                         slots.Add(slot);
                 }
+                int rowFlag = Convert.ToInt32(row["getItemFlagId"].Value);
+                int slotFlag = slots.Count > 0 ? Convert.ToInt32(row[$"getItemFlagId0{slots[0]}"].Value) : 0;
+
+                // A flag the seed raises at game start is up before the boss
+                // dies: the game never awards the row, and the flag says
+                // nothing about whether it paid the boss.
+                int raised = startRaisedFlags.Contains(rowFlag) ? rowFlag
+                    : startRaisedFlags.Contains(slotFlag) ? slotFlag
+                    : 0;
+                if (raised != 0)
+                {
+                    report($"boss {flag}: ItemLotParam_map[{id}] left out, its flag {raised} is raised "
+                        + "at game start with a starting item, so the game never awards it");
+                    continue;
+                }
+
+                AddPickupFlag(rowFlag);
                 if (slots.Count == 0)
                     continue;
                 int first = slots[0];
                 if (slots.Count > 1)
-                    warn($"boss {flag}: ItemLotParam_map[{id}] draws among {slots.Count} items, "
+                    report($"boss {flag}: ItemLotParam_map[{id}] draws among {slots.Count} items, "
                         + $"only the one of slot {first} is given");
 
                 int category = Convert.ToInt32(row[$"lotItemCategory0{first}"].Value);
@@ -147,7 +188,7 @@ public static class RelayLootExporter
                 {
                     if (!customWeapons.TryGetValue(itemId, out var custom))
                     {
-                        warn($"boss {flag}: ItemLotParam_map[{id}] slot {first}: custom weapon {itemId} "
+                        report($"boss {flag}: ItemLotParam_map[{id}] slot {first}: custom weapon {itemId} "
                             + "has no EquipParamCustomWeapon row, skipped");
                         continue;
                     }
@@ -160,14 +201,14 @@ public static class RelayLootExporter
                 }
                 if (encoded == null)
                 {
-                    warn($"boss {flag}: ItemLotParam_map[{id}] slot {first}: item {itemId} "
+                    report($"boss {flag}: ItemLotParam_map[{id}] slot {first}: item {itemId} "
                         + $"of category {category} cannot be given, skipped");
                     continue;
                 }
                 int qty = Math.Max(1, Convert.ToInt32(row[$"lotItemNum0{first}"].Value));
                 foreach (uint given in encoded)
                     items.Add(new LootItem(given, qty));
-                AddPickupFlag(row[$"getItemFlagId0{first}"].Value);
+                AddPickupFlag(slotFlag);
             }
         }
     }

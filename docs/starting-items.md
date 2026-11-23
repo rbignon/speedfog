@@ -80,6 +80,10 @@ The vanilla game sets flag 182 only when the player activates 2+ Great Runes at 
 
 `StartingItemInjector` counts how many restored Great Runes are in the goods list. If >= 2, it emits `SetEventFlag(182, ON)` so vanilla gate checks pass.
 
+## Auxiliary Flags and Item Lots
+
+`StartingItemInjector.AuxiliaryFlags` returns the auxiliary flags the event raises for a goods list (the three sections above), from the same per-good mapping and Great Runes count the event uses. These flags are up from the start of a run, so an item lot row carrying one as its acquisition flag is never awarded: the item randomizer places a whetblade or the bell with that flag as its row's `getItemFlagId`, and `UniqueItemNeutralizer` keeps the flag when it swaps a granted one for a Rune Arc. The relay plugin's boss loot export leaves such rows out (`docs/plugins/relay.md`, "Boss loot").
+
 ## Starting Runes (StartingRuneInjector)
 
 Starting runes are set directly on all character classes via the `CharaInitParam.soul` field in `regulation.bin`. This gives the player runes immediately at spawn, without requiring item consumption.
