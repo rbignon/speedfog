@@ -495,14 +495,17 @@ public class RelayLootExporterTests
     }
 
     [Fact]
-    public void BossFlags_SkipsTheFinalBossAndCountsAFlagOnce()
+    public void BossFlags_SkipsTheFinalBossAndAFlagTwoNodesCarry()
     {
+        // The racing server cannot tell which of two arenas sharing a flag
+        // was cleared, so it never counts that flag as a boss kill.
         var graph = new GraphData
         {
             FinishBossDefeatFlag = 11000850,
             Nodes = new Dictionary<string, GraphNode>
             {
                 ["leyndell2_sanctuary_1ffc"] = new() { Type = "major_boss", DefeatFlag = Sanctuary },
+                ["stormveil_godrick_3e1a"] = new() { Type = "major_boss", DefeatFlag = 10000800 },
                 ["shadowkeep_boss_77e7"] = new() { Type = "major_boss", DefeatFlag = 21000850 },
                 ["shadowkeep_boss_copy"] = new() { Type = "boss_arena", DefeatFlag = 21000850 },
                 ["enirilim_radahn_e1df"] = new() { Type = "final_boss", DefeatFlag = 20010800 },
@@ -511,7 +514,7 @@ public class RelayLootExporterTests
                 ["limgrave_tunnels"] = new() { Type = "mini_dungeon", DefeatFlag = 0 },
             },
         };
-        Assert.Equal(new[] { Sanctuary, 21000850 }, RelayLootExporter.BossFlags(graph).OrderBy(f => f));
+        Assert.Equal(new[] { 10000800, Sanctuary }, RelayLootExporter.BossFlags(graph).OrderBy(f => f));
     }
 
     private static LootEntry Entry(int flag, int runes, int? runeSpEffect, int received,

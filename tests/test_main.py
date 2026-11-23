@@ -584,6 +584,53 @@ def test_main_build_fails_when_the_relay_loot_is_missing(
     assert calls["package"] == []
 
 
+def test_main_build_never_merges_a_relay_loot_left_by_an_earlier_build(
+    tmp_path, monkeypatch, fake_build, capsys
+):
+    _real_clusters_or_skip()
+    _, calls = fake_build
+
+    # A first build of the seed writes its side file, then fails.
+    def failing_wrapper(seed_dir, game_dir, platform, verbose, merge_dir=None):
+        calls["fogmod"].append({"seed_dir": seed_dir})
+        (seed_dir / "relay_loot.json").write_text("{}")
+        return False
+
+    monkeypatch.setattr(main_module, "run_fogmodwrapper", failing_wrapper)
+    assert (
+        _run_relay_main(tmp_path, monkeypatch, "[plugin.relay]\nenabled = true\n") == 1
+    )
+    seed_dir = calls["fogmod"][0]["seed_dir"]
+    assert (seed_dir / "relay_loot.json").exists()
+
+    # The same seed again: this build's writer writes no side file.
+    seen: list[bool] = []
+
+    def silent_wrapper(seed_dir, game_dir, platform, verbose, merge_dir=None):
+        seen.append((seed_dir / "relay_loot.json").exists())
+        return True
+
+    monkeypatch.setattr(main_module, "run_fogmodwrapper", silent_wrapper)
+    capsys.readouterr()
+    config_path = tmp_path / "config.toml"
+    rc = _run_main(
+        monkeypatch,
+        str(config_path),
+        "--seed",
+        seed_dir.name,
+        "-o",
+        str(tmp_path / "out"),
+        "--game-dir",
+        str(tmp_path / "Game"),
+    )
+
+    assert seen == [False]
+    assert rc == 1
+    assert "relay_loot.json not found" in capsys.readouterr().err
+    assert "loot" not in json.loads((seed_dir / "graph.json").read_text())["relay"]
+    assert calls["package"] == []
+
+
 def test_main_no_build_does_not_merge_relay_loot(
     tmp_path, monkeypatch, relay_merge_calls
 ):

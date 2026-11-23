@@ -23,15 +23,19 @@ public static class RelayLootExporter
 
     private const int LotSlotCount = 8;
 
-    /// <summary>The defeat flags of the graph's bosses whose loot is shared:
-    /// every node with a defeat flag but the final boss (by type, and by
-    /// <see cref="GraphData.FinishBossDefeatFlag"/>), each flag once.</summary>
+    /// <summary>The defeat flags of the graph's bosses whose loot is shared,
+    /// the kills the racing server counts: every node with a defeat flag but
+    /// the final boss (by type, and by
+    /// <see cref="GraphData.FinishBossDefeatFlag"/>), less a flag two of
+    /// those nodes carry (it cannot tell which arena was cleared).</summary>
     public static IReadOnlyCollection<int> BossFlags(GraphData graph) =>
         graph.Nodes.Values
             .Where(n => n.DefeatFlag is > 0 && n.Type != "final_boss")
             .Select(n => n.DefeatFlag!.Value)
             .Where(f => f != graph.FinishBossDefeatFlag)
-            .Distinct()
+            .GroupBy(f => f)
+            .Where(g => g.Count() == 1)
+            .Select(g => g.Key)
             .ToList();
 
     /// <summary>

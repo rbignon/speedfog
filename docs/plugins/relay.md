@@ -249,7 +249,10 @@ the same to the runner's teammates.
 
 **Which bosses.** Every node of the graph with a `defeat_flag` but the final
 boss (a node of type `final_boss`, or whose flag is
-`finish_boss_defeat_flag`), each flag once (`RelayLootExporter.BossFlags`).
+`finish_boss_defeat_flag`), less a flag two of those nodes carry
+(`RelayLootExporter.BossFlags`): the racing server cannot tell which of the
+two arenas was cleared, so it never counts that flag as a boss kill, and the
+loot has no entry for it. These are the kills the racing server counts.
 
 **When.** In the plugin's `OnRegulation` hook (`RelayLootExporter.Build`),
 from the params as the seed ships them: the hook runs on the regulation
@@ -405,7 +408,10 @@ two bosses that can meet in a run.
 ### Side file and merge
 
 FogModWrapper writes the entries to `<seed dir>/relay_loot.json`, an object
-keyed by defeat flag. Once it returns, `speedfog/relay_loot.py`
+keyed by defeat flag. Before running it, the generator deletes a
+`relay_loot.json` already in the seed directory (`remove_relay_loot`), left
+by an earlier build of the seed that failed, so that the merge can only read
+the file of this build. Once it returns, `speedfog/relay_loot.py`
 (`patch_graph_relay_loot`) merges the file into `graph.json`'s `relay` block
 as `loot` and deletes it, so the seed ships one description of the plugin:
 
@@ -422,9 +428,12 @@ as `loot` and deletes it, so the seed ships one description of the plugin:
 ```
 
 `rune_speffect` is `null` for a boss that pays no runes. The merge fails the
-generation when the file is missing or is no JSON object, when a
-`received_flag` is outside 1050297000 to 1050297199, or when `graph.json`
-has no `relay` block. With `--no-build` nothing is built or merged, and the
+generation when the file is missing, unreadable or no JSON object, when a
+`received_flag` is outside 1050297000 to 1050297199, when `graph.json`
+cannot be read or has no `relay` block, when the file's keys are not the
+boss flags of `graph.json` by the rule of "Which bosses" above (the error
+names the flags missing and those in excess), or when a file cannot be
+written or deleted. With `--no-build` nothing is built or merged, and the
 block has no `loot`.
 
 ## In-game checks
