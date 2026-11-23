@@ -520,3 +520,92 @@ def test_main_build_refuses_a_stale_icon_overlay(
     err = capsys.readouterr().err
     assert "speedfog-icons" in err and "bootstrap" in err
     assert calls["fogmod"] == [] and calls["package"] == []
+
+
+# --- main(): the relay loot merge ---
+
+
+@pytest.fixture
+def relay_merge_calls(monkeypatch):
+    calls: list = []
+
+    def fake_patch(graph_path, loot_path):
+        calls.append((graph_path, loot_path))
+        return 0
+
+    monkeypatch.setattr(main_module, "patch_graph_relay_loot", fake_patch)
+    return calls
+
+
+def _run_relay_main(tmp_path, monkeypatch, plugin: str, *extra: str) -> int:
+    config_path = tmp_path / "config.toml"
+    config_path.write_text("[item_randomizer]\nenabled = false\n" + plugin)
+    game_dir = tmp_path / "Game"
+    game_dir.mkdir(exist_ok=True)
+    return _run_main(
+        monkeypatch,
+        str(config_path),
+        "--seed",
+        "0",
+        "-o",
+        str(tmp_path / "out"),
+        "--game-dir",
+        str(game_dir),
+        *extra,
+    )
+
+
+def test_main_build_merges_relay_loot_before_packaging(
+    tmp_path, monkeypatch, fake_build, relay_merge_calls
+):
+    _real_clusters_or_skip()
+    _, calls = fake_build
+
+    rc = _run_relay_main(tmp_path, monkeypatch, "[plugin.relay]\nenabled = true\n")
+
+    assert rc == 0
+    seed_dir = calls["fogmod"][0]["seed_dir"]
+    assert relay_merge_calls == [
+        (seed_dir / "graph.json", seed_dir / "relay_loot.json")
+    ]
+    assert len(calls["package"]) == 1
+
+
+def test_main_build_fails_when_the_relay_loot_is_missing(
+    tmp_path, monkeypatch, fake_build, capsys
+):
+    _real_clusters_or_skip()
+    _, calls = fake_build
+
+    rc = _run_relay_main(tmp_path, monkeypatch, "[plugin.relay]\nenabled = true\n")
+
+    assert rc == 1
+    assert "relay_loot.json" in capsys.readouterr().err
+    assert calls["package"] == []
+
+
+def test_main_no_build_does_not_merge_relay_loot(
+    tmp_path, monkeypatch, relay_merge_calls
+):
+    _real_clusters_or_skip()
+
+    rc = _run_relay_main(
+        tmp_path, monkeypatch, "[plugin.relay]\nenabled = true\n", "--no-build"
+    )
+
+    assert rc == 0
+    assert relay_merge_calls == []
+    seed_dir = next(d for d in (tmp_path / "out").iterdir() if d.is_dir())
+    relay = json.loads((seed_dir / "graph.json").read_text())["relay"]
+    assert "loot" not in relay
+
+
+def test_main_build_without_relay_does_not_merge(
+    tmp_path, monkeypatch, fake_build, relay_merge_calls
+):
+    _real_clusters_or_skip()
+
+    rc = _run_relay_main(tmp_path, monkeypatch, "")
+
+    assert rc == 0
+    assert relay_merge_calls == []

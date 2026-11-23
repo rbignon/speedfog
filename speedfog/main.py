@@ -60,6 +60,7 @@ from speedfog.packaging import (
     stale_static_mod_scripts,
 )
 from speedfog.race_items import load_race_items_catalog
+from speedfog.relay_loot import RelayLootError, patch_graph_relay_loot
 from speedfog.spoiler import (
     append_boss_placements_to_spoiler,
     export_spoiler_log,
@@ -766,6 +767,15 @@ def run_pipeline(config: Config, args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return 1
+
+        if config.plugins.get("relay", {}).get("enabled"):
+            try:
+                patch_graph_relay_loot(
+                    seed_dir / "graph.json", seed_dir / "relay_loot.json"
+                )
+            except RelayLootError as e:
+                print(f"Error: {e}", file=sys.stderr)
+                return 1
 
         try:
             package_seed(

@@ -23,6 +23,10 @@ from speedfog.constants import (
     ITEMS_SPAWNED_FLAG,
     RELAY_CHAPEL_WARP_FLAG,
     RELAY_LOCK_FLAG,
+    RELAY_ROUNDTABLE_WARP_FLAG,
+    RELAY_TOKEN_BITS,
+    RELAY_TOKEN_FLAG_BASE,
+    RELAY_TRAVEL_LOCK_FLAG,
     RELAY_WARP_FLAG_BASE,
     RELAY_WARP_FLAG_COUNT,
 )
@@ -334,9 +338,13 @@ def relay_block() -> dict[str, int]:
     return {
         "lock_flag": RELAY_LOCK_FLAG,
         "chapel_warp_flag": RELAY_CHAPEL_WARP_FLAG,
+        "travel_lock_flag": RELAY_TRAVEL_LOCK_FLAG,
+        "roundtable_warp_flag": RELAY_ROUNDTABLE_WARP_FLAG,
         "warp_flag_base": RELAY_WARP_FLAG_BASE,
         "zone_flag_base": EVENT_FLAG_BASE,
         "warp_flag_count": RELAY_WARP_FLAG_COUNT,
+        "token_flag_base": RELAY_TOKEN_FLAG_BASE,
+        "token_bits": RELAY_TOKEN_BITS,
     }
 
 

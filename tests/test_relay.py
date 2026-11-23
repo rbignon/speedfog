@@ -15,8 +15,14 @@ SPEEDFOG_IDS = (
     [
         ("RelayLockFlag", constants.RELAY_LOCK_FLAG),
         ("RelayChapelWarpFlag", constants.RELAY_CHAPEL_WARP_FLAG),
+        ("RelayTravelLockFlag", constants.RELAY_TRAVEL_LOCK_FLAG),
+        ("RelayRoundtableWarpFlag", constants.RELAY_ROUNDTABLE_WARP_FLAG),
         ("RelayWarpFlagBase", constants.RELAY_WARP_FLAG_BASE),
         ("RelayWarpFlagCount", constants.RELAY_WARP_FLAG_COUNT),
+        ("RelayLootFlagBase", constants.RELAY_LOOT_FLAG_BASE),
+        ("RelayLootFlagCount", constants.RELAY_LOOT_FLAG_COUNT),
+        ("RelayTokenFlagBase", constants.RELAY_TOKEN_FLAG_BASE),
+        ("RelayTokenBits", constants.RELAY_TOKEN_BITS),
         ("ZoneFlagBase", constants.EVENT_FLAG_BASE),
     ],
 )

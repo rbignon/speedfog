@@ -25,7 +25,9 @@ from __future__ import annotations
 # 4.14: race_items gains talismans, junk_weapons and hunter (Talisman Thief,
 #       Junk Weapon and Hunter items)
 # 4.15: optional relay (flag ids of the relay plugin, written when [plugin.relay] is enabled)
-GRAPH_JSON_VERSION = "4.15"
+# 4.16: relay gains the travel lock, roundtable warp and token flags, plus the
+#       boss loot merged from FogModWrapper's relay_loot.json after the build
+GRAPH_JSON_VERSION = "4.16"
 
 # SpeedFog's dedicated flag base: 1050290000 (m60_50_29_00, unclaimed).
 # Saved flags (4xxx): zone tracking, finish event, death markers.
@@ -40,8 +42,14 @@ ITEMS_SPAWNED_FLAG = PERSISTENT_FLAG_BASE + 0
 # Relay plugin flags (mirrors SpeedFogIds.cs, pinned by tests/test_relay.py)
 RELAY_LOCK_FLAG = PERSISTENT_FLAG_BASE + 500
 RELAY_CHAPEL_WARP_FLAG = PERSISTENT_FLAG_BASE + 501
+RELAY_TRAVEL_LOCK_FLAG = PERSISTENT_FLAG_BASE + 503
+RELAY_ROUNDTABLE_WARP_FLAG = PERSISTENT_FLAG_BASE + 504
 RELAY_WARP_FLAG_BASE = PERSISTENT_FLAG_BASE + 510
 RELAY_WARP_FLAG_COUNT = 490
+RELAY_LOOT_FLAG_BASE = PERSISTENT_FLAG_BASE + 7000
+RELAY_LOOT_FLAG_COUNT = 200
+RELAY_TOKEN_FLAG_BASE = PERSISTENT_FLAG_BASE + 7900
+RELAY_TOKEN_BITS = 24
 # Offset 1: banner_shown_flag (C#-side only, see RunCompleteInjector.cs)
 
 # Cluster types the generator can place in intermediate layers (and that

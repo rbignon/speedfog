@@ -213,6 +213,51 @@ public class GraphLoaderTests
     }
 
     [Fact]
+    public void Load_Version416WithRelayLoot_LoadsWithoutWarning()
+    {
+        var json = """
+            {
+                "version": "4.16",
+                "seed": 42,
+                "event_map": {},
+                "finish_event": 9000001,
+                "connections": [],
+                "relay": {
+                    "lock_flag": 1050290500,
+                    "chapel_warp_flag": 1050290501,
+                    "warp_flag_base": 1050290510,
+                    "zone_flag_base": 1050294000,
+                    "warp_flag_count": 490,
+                    "loot": {
+                        "11050850": {
+                            "runes": 13000,
+                            "rune_speffect": 755891000,
+                            "received_flag": 1050297000,
+                            "pickup_flags": [510060],
+                            "items": [{ "id": 536874924, "qty": 1 }]
+                        }
+                    }
+                }
+            }
+            """;
+
+        var original = Console.Out;
+        var captured = new StringWriter();
+        Console.SetOut(captured);
+        try
+        {
+            var data = GraphLoader.Parse(json);
+            Assert.Equal("4.16", data.Version);
+        }
+        finally
+        {
+            Console.SetOut(original);
+        }
+
+        Assert.DoesNotContain("Warning: Expected graph.json version", captured.ToString());
+    }
+
+    [Fact]
     public void Parse_V4_AcceptsVersion()
     {
         var json = """

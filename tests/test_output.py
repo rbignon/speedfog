@@ -2804,9 +2804,13 @@ class TestDagToDictRelay:
         assert result["relay"] == {
             "lock_flag": 1050290500,
             "chapel_warp_flag": 1050290501,
+            "travel_lock_flag": 1050290503,
+            "roundtable_warp_flag": 1050290504,
             "warp_flag_base": 1050290510,
             "zone_flag_base": 1050294000,
             "warp_flag_count": 490,
+            "token_flag_base": 1050297900,
+            "token_bits": 24,
         }
         validate_graph_dict(result)
 
@@ -2850,7 +2854,7 @@ class TestDagToDictRaceItems:
             dag, self._clusters(dag), GraphExportOptions(race_items=catalog)
         )
         assert result["race_items"] == catalog
-        assert result["version"] == "4.15"
+        assert result["version"] == "4.16"
         validate_graph_dict(result)
 
     def test_dag_to_dict_omits_race_items_when_disabled(self):
