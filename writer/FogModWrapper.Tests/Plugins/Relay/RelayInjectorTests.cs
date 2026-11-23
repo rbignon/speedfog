@@ -1,3 +1,4 @@
+using FogModWrapper.Common;
 using FogModWrapper.Plugins.Relay;
 using SoulsFormats;
 using SoulsIds;
@@ -338,6 +339,54 @@ public class RelayInjectorTests
         int warpAt = evt.Instructions.FindIndex(
             i => Same(i, events.ParseAdd("WarpPlayer(10, 1, 0, 0, 10010982, 0)")));
         Assert.True(respawnAt >= 0 && warpAt > respawnAt);
+    }
+
+    [Fact]
+    public void InjectRoundtableWarp_WaitsItsFlagClearsItThenWarpsToTheTable()
+    {
+        var events = BuildEvents();
+        if (events == null)
+            return;
+
+        var common = new EMEVD();
+        common.Events.Add(new EMEVD.Event(0));
+        RelayInjector.InjectRoundtableWarp(common, events);
+
+        var evt = Assert.Single(common.Events, e => e.ID == SpeedFogIds.RelayEvents.Base + 2);
+        var expected = new[]
+        {
+            $"IfEventFlag(MAIN, ON, TargetEventFlagType.EventFlag, {SpeedFogIds.RelayRoundtableWarpFlag})",
+            SetFlag(SpeedFogIds.RelayRoundtableWarpFlag, "OFF"),
+            $"WarpPlayer(11, 10, 0, 0, {RelayInjector.RoundtablePlayerEntity}, 0)",
+        }.Select(events.ParseAdd).ToList();
+        for (int i = 0; i < expected.Count; i++)
+            Assert.True(Same(evt.Instructions[i], expected[i]), $"instruction {i}");
+        // A waiting runner who dies respawns where they last rested: the
+        // warp moves no respawn point.
+        var respawn = events.ParseAdd("SetPlayerRespawnPoint(10012021)");
+        Assert.DoesNotContain(evt.Instructions, i => i.Bank == respawn.Bank && i.ID == respawn.ID);
+        Assert.Contains(common.Events.Single(e => e.ID == 0).Instructions,
+            i => Same(i, EmevdHelper.InitializeEvent(SpeedFogIds.RelayEvents.Base + 2)));
+    }
+
+    [Fact]
+    public void InjectPageEvent_RaisesThePageFlagAndEnds()
+    {
+        var events = BuildEvents();
+        if (events == null)
+            return;
+
+        var common = new EMEVD();
+        common.Events.Add(new EMEVD.Event(0));
+        RelayInjector.InjectPageEvent(common, events);
+
+        var evt = Assert.Single(common.Events, e => e.ID == SpeedFogIds.RelayEvents.Base + 3);
+        Assert.Equal(2, evt.Instructions.Count);
+        Assert.True(Same(evt.Instructions[0], events.ParseAdd(SetFlag(SpeedFogIds.RelayPageFlag))));
+        Assert.True(Same(evt.Instructions[1], events.ParseAdd("EndUnconditionally(EventEndType.End)")));
+        // Started once from event 0, and nothing else added there.
+        var init = Assert.Single(common.Events.Single(e => e.ID == 0).Instructions);
+        Assert.True(Same(init, EmevdHelper.InitializeEvent(SpeedFogIds.RelayEvents.Base + 3)));
     }
 
     private static EMEVD RunInjectWarpEvents(

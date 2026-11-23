@@ -38,12 +38,14 @@ internal sealed class RelayPlugin : SpeedFogPlugin
         var mapDefaultInfo = reg.GetParam("MapDefaultInfoParam")
             ?? throw new InvalidOperationException("relay: MapDefaultInfoParam unavailable");
         RelayInjector.ApplyFastTravelGate(mapDefaultInfo);
-        Console.WriteLine($"relay: Chapel fast travel gated by flag {SpeedFogIds.RelayFastTravelFlag}");
+        Console.WriteLine($"relay: Chapel and Roundtable fast travel gated by flag {SpeedFogIds.RelayFastTravelFlag}");
     }
 
     public override void OnCommonEmevd(Context ctx)
     {
         RelayInjector.InjectFastTravelEvent(ctx.CommonEmevd, ctx.Events);
+        RelayInjector.InjectRoundtableWarp(ctx.CommonEmevd, ctx.Events);
+        RelayInjector.InjectPageEvent(ctx.CommonEmevd, ctx.Events);
         Console.WriteLine($"relay: {_locks} graph warp(s) locked behind flag {SpeedFogIds.RelayLockFlag}");
         RelayInjector.InjectWarpEvents(
             ctx.CommonEmevd, ctx.Events,

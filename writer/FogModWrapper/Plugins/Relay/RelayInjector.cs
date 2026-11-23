@@ -29,6 +29,16 @@ public static class RelayInjector
     /// <summary>Slot of the fast travel gate event.</summary>
     private const int FastTravelEventSlot = 1;
 
+    /// <summary>Slot of the Roundtable Hold warp event.</summary>
+    private const int RoundtableWarpEventSlot = 2;
+
+    /// <summary>Slot of the page flag event.</summary>
+    private const int PageEventSlot = 3;
+
+    /// <summary>Player part entity of the Roundtable Hold (m11_10_00_00)
+    /// the Roundtable warp lands on.</summary>
+    public const uint RoundtablePlayerEntity = 11100980;
+
     /// <summary>MapDefaultInfoParam row of the Chapel of Anticipation
     /// (m10_01_00_00), where a locked player waits.</summary>
     public const int ChapelMapRow = 10010000;
@@ -320,6 +330,44 @@ public static class RelayInjector
         {
             evt.Instructions.Add(events.ParseAdd(line));
         }
+        commonEmevd.Events.Add(evt);
+        initEvent.Instructions.Add(EmevdHelper.InitializeEvent(id));
+    }
+
+    /// <summary>
+    /// Add the common.emevd event warping the player to the Roundtable Hold
+    /// when the Roundtable warp flag is raised. Unlike the Chapel warp it
+    /// sets no respawn point: a waiting runner who dies respawns where they
+    /// last rested, and is sent back by whoever raises the flag.
+    /// </summary>
+    public static void InjectRoundtableWarp(EMEVD commonEmevd, Events events)
+    {
+        var initEvent = commonEmevd.Events.Find(e => e.ID == 0)
+            ?? throw new InvalidOperationException("relay: Event 0 not found in common.emevd");
+
+        var evt = NewEvent(
+            commonEmevd, initEvent, events,
+            SpeedFogIds.RelayEvents.Base + RoundtableWarpEventSlot, SpeedFogIds.RelayRoundtableWarpFlag);
+        evt.Instructions.Add(events.ParseAdd($"WarpPlayer(11, 10, 0, 0, {RoundtablePlayerEntity}, 0)"));
+        EndEvent(evt, events);
+    }
+
+    /// <summary>
+    /// Add the common.emevd event raising the page flag once at game start.
+    /// Its only purpose is that an event of the seed touches the saved flag
+    /// category the page flag belongs to, which is what makes the game
+    /// allocate that category in the save. It waits on nothing and ends.
+    /// </summary>
+    public static void InjectPageEvent(EMEVD commonEmevd, Events events)
+    {
+        var initEvent = commonEmevd.Events.Find(e => e.ID == 0)
+            ?? throw new InvalidOperationException("relay: Event 0 not found in common.emevd");
+
+        int id = SpeedFogIds.RelayEvents.Base + PageEventSlot;
+        var evt = new EMEVD.Event(id);
+        evt.Instructions.Add(events.ParseAdd(
+            $"SetEventFlag(TargetEventFlagType.EventFlag, {SpeedFogIds.RelayPageFlag}, ON)"));
+        evt.Instructions.Add(events.ParseAdd("EndUnconditionally(EventEndType.End)"));
         commonEmevd.Events.Add(evt);
         initEvent.Instructions.Add(EmevdHelper.InitializeEvent(id));
     }
