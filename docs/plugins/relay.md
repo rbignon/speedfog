@@ -293,10 +293,11 @@ no item. The item id is the param id with the item type in its top nibble
 The `gem` key of an item is the raw `EquipParamGem` row id, with no type
 nibble (an ash of war that drops on its own, category 5, is an item of its own
 and has no `gem`); the key is absent from every item without an ash of war,
-and the weapon counts one item. A custom weapon's upgrade level
-(`reinforceLv`) is not carried. An unknown
-category, an id that does not fit below the nibble, or a custom weapon with
-no `EquipParamCustomWeapon` row is skipped. The pickup flags of an entry are
+and the weapon counts one item. A `gemId` above 0 is carried as it is, with
+no check of its own. A custom weapon's upgrade level (`reinforceLv`) is not
+carried. An unknown category, an item id that does not fit below the nibble
+(for a custom weapon, its `baseWepId`), or a custom weapon with no
+`EquipParamCustomWeapon` row is skipped. The pickup flags of an entry are
 the distinct non-zero `getItemFlagId` of every row read and
 `getItemFlagId0N` of every slot given: the flags the game sets when it
 awards those rows, by which a driver can tell a save that already received
