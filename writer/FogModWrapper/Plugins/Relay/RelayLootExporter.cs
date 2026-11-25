@@ -187,7 +187,7 @@ public static class RelayLootExporter
 
                 int category = Convert.ToInt32(row[$"lotItemCategory0{first}"].Value);
                 int itemId = Convert.ToInt32(row[$"lotItemId0{first}"].Value);
-                IReadOnlyList<uint>? encoded;
+                (uint Id, int? Gem)? encoded;
                 if (category == RelayBossLoot.LotCustomWeapon)
                 {
                     if (!customWeapons.TryGetValue(itemId, out var custom))
@@ -201,7 +201,7 @@ public static class RelayLootExporter
                 }
                 else
                 {
-                    encoded = RelayBossLoot.EncodeItem(category, itemId) is uint one ? new[] { one } : null;
+                    encoded = RelayBossLoot.EncodeItem(category, itemId) is uint one ? (one, null) : null;
                 }
                 if (encoded == null)
                 {
@@ -210,8 +210,7 @@ public static class RelayLootExporter
                     continue;
                 }
                 int qty = Math.Max(1, Convert.ToInt32(row[$"lotItemNum0{first}"].Value));
-                foreach (uint given in encoded)
-                    items.Add(new LootItem(given, qty));
+                items.Add(new LootItem(encoded.Value.Id, qty, encoded.Value.Gem));
                 AddPickupFlag(slotFlag);
             }
         }
@@ -245,7 +244,8 @@ public static class RelayLootExporter
     /// <summary>Writes the entries as one JSON object keyed by flag (decimal
     /// string), each value holding <c>runes</c>, <c>rune_speffect</c> (null
     /// when none), <c>received_flag</c>, <c>pickup_flags</c> and
-    /// <c>items</c> (<c>id</c>, <c>qty</c>).</summary>
+    /// <c>items</c> (<c>id</c>, <c>qty</c>, and <c>gem</c> on a weapon with an
+    /// ash of war only).</summary>
     public static void Write(string path, IReadOnlyList<LootEntry> entries)
     {
         using var stream = File.Create(path);
@@ -270,6 +270,8 @@ public static class RelayLootExporter
                 json.WriteStartObject();
                 json.WriteNumber("id", item.Id);
                 json.WriteNumber("qty", item.Qty);
+                if (item.Gem is int gem)
+                    json.WriteNumber("gem", gem);
                 json.WriteEndObject();
             }
             json.WriteEndArray();

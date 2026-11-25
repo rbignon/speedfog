@@ -288,9 +288,13 @@ no item. The item id is the param id with the item type in its top nibble
 | 3 | protector (`EquipParamProtector`) | `0x10000000 \| id` |
 | 4 | accessory, a talisman (`EquipParamAccessory`) | `0x20000000 \| id` |
 | 5 | gem, an ash of war (`EquipParamGem`) | `0x80000000 \| id` |
-| 6 | custom weapon, a weapon with an ash of war (`EquipParamCustomWeapon`) | two items: its `baseWepId` as a weapon, then its `gemId` as a gem when above 0 |
+| 6 | custom weapon, a weapon with an ash of war (`EquipParamCustomWeapon`) | one item: its `baseWepId` as a weapon, with its `gemId` as the item's `gem` key when above 0 |
 
-A custom weapon's upgrade level (`reinforceLv`) is not carried. An unknown
+The `gem` key of an item is the raw `EquipParamGem` row id, with no type
+nibble (an ash of war that drops on its own, category 5, is an item of its own
+and has no `gem`); the key is absent from every item without an ash of war,
+and the weapon counts one item. A custom weapon's upgrade level
+(`reinforceLv`) is not carried. An unknown
 category, an id that does not fit below the nibble, or a custom weapon with
 no `EquipParamCustomWeapon` row is skipped. The pickup flags of an entry are
 the distinct non-zero `getItemFlagId` of every row read and
@@ -422,7 +426,7 @@ as `loot` and deletes it, so the seed ships one description of the plugin:
     "rune_speffect": 755891000,
     "received_flag": 1050297000,
     "pickup_flags": [510012, 510010],
-    "items": [{"id": 1075761852, "qty": 3}, {"id": 2147503848, "qty": 1}, ...]
+    "items": [{"id": 1075761852, "qty": 3}, {"id": 2147503848, "qty": 1}, {"id": 4070000, "qty": 1, "gem": 10300}, ...]
   }
 }
 ```

@@ -53,6 +53,24 @@ def test_patch_merges_the_loot_and_removes_the_side_file(tmp_path):
     assert not loot.exists()
 
 
+def test_patch_carries_the_gem_key_as_it_is_and_adds_none(tmp_path):
+    loot = {
+        "11050850": {
+            **LOOT["11050850"],
+            "items": [
+                {"id": 4070000, "qty": 1, "gem": 10300},
+                {"id": 9000000, "qty": 2},
+                {"id": 0x80000000 | 10000, "qty": 1},
+            ],
+        }
+    }
+    graph, loot_path = _write(tmp_path, GRAPH, loot)
+    patch_graph_relay_loot(graph, loot_path)
+    items = json.loads(graph.read_text())["relay"]["loot"]["11050850"]["items"]
+    assert items == loot["11050850"]["items"]
+    assert [("gem" in i) for i in items] == [True, False, False]
+
+
 def test_patch_without_the_side_file_fails(tmp_path):
     graph, loot = _write(tmp_path, GRAPH, None)
     with pytest.raises(RelayLootError, match="relay_loot.json"):

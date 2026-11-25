@@ -318,7 +318,7 @@ public class RelayLootExporterTests
              (10062, 1, cat: 1, id: 2011020, num: 1, flag: 65420));
 
     [Fact]
-    public void Build_ACustomWeaponGivesItsWeaponThenItsAshOfWar()
+    public void Build_ACustomWeaponGivesOneItemCarryingItsAshOfWar()
     {
         var warnings = new List<string>();
         var entry = Assert.Single(Build(
@@ -327,8 +327,7 @@ public class RelayLootExporterTests
         Assert.Equal(new[]
         {
             new LootItem(0x20000000u | 4012, 1),
-            new LootItem(4070000u, 2),
-            new LootItem(0x80000000u | 10300, 2),
+            new LootItem(4070000u, 2, 10300),
             new LootItem(0x40000000u | 2011020, 1),
         }, entry.Items);
         Assert.Empty(warnings);
@@ -350,6 +349,23 @@ public class RelayLootExporterTests
             new LootItem(0x40000000u | 2011020, 1),
         }, entry.Items);
         Assert.Empty(warnings);
+    }
+
+    [Fact]
+    public void Build_ACustomWeaponCountsOneItemAgainstTheWireLimit()
+    {
+        BossLotsOfCustomWeapons(RelayBossLoot.MaxItems, out var entry);
+        Assert.Equal(RelayBossLoot.MaxItems, entry.Items.Count);
+        Assert.All(entry.Items, i => Assert.Equal(10300, i.Gem));
+        Assert.Throws<InvalidDataException>(() => BossLotsOfCustomWeapons(RelayBossLoot.MaxItems + 1, out _));
+    }
+
+    private static void BossLotsOfCustomWeapons(int count, out LootEntry entry)
+    {
+        var lots = Lots(Enumerable.Range(0, count).Select(i => (10000 + i, 1, 6, 4400000 + i, 1, (uint)600000)).ToArray());
+        var weapons = CustomWeapons(Enumerable.Range(0, count).Select(i => (4400000 + i, 4070000, 10300)).ToArray());
+        entry = Assert.Single(Build(new[] { Sanctuary }, Table((Sanctuary, new[] { 10000 })), lots,
+            Area((Sanctuary, 13000)), _ => { }, weapons));
     }
 
     [Theory]
@@ -411,7 +427,7 @@ public class RelayLootExporterTests
     }
 
     [Theory]
-    [InlineData(6, 1000000)]        // custom weapon: two items, read from its param row
+    [InlineData(6, 1000000)]        // custom weapon: read from its param row
     [InlineData(0, 4012)]
     [InlineData(7, 4012)]
     [InlineData(2, -1)]
@@ -587,6 +603,29 @@ public class RelayLootExporterTests
         Assert.Equal(2, items[1].GetProperty("qty").GetInt32());
 
         Assert.Equal(JsonValueKind.Null, root.GetProperty("21000850").GetProperty("rune_speffect").ValueKind);
+    }
+
+    [Fact]
+    public void Write_GivesTheGemKeyOnACustomWeaponOnly()
+    {
+        using var dir = new TempDir();
+        var path = Path.Combine(dir.Path, "relay_loot.json");
+        var lots = Lots((10060, 1, cat: 6, id: 4407062, num: 1, flag: 0),
+                        (10061, 1, cat: 2, id: 9000000, num: 1, flag: 0),
+                        (10062, 1, cat: 5, id: 10000, num: 1, flag: 0));
+        var entries = Build(new[] { Sanctuary }, Table((Sanctuary, new[] { 10060 })), lots,
+            Area((Sanctuary, 13000)), _ => { }, CustomWeapons((4407062, 4070000, 10300)));
+        RelayLootExporter.Write(path, entries);
+
+        using var doc = JsonDocument.Parse(File.ReadAllText(path));
+        var items = doc.RootElement.GetProperty(Sanctuary.ToString()).GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal(3, items.Length);
+        Assert.Equal(new[] { "gem", "id", "qty" }, items[0].EnumerateObject().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal));
+        Assert.Equal(4070000u, items[0].GetProperty("id").GetUInt32());
+        Assert.Equal(10300, items[0].GetProperty("gem").GetInt32());
+        Assert.Equal(new[] { "id", "qty" }, items[1].EnumerateObject().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal));
+        Assert.Equal(new[] { "id", "qty" }, items[2].EnumerateObject().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal));
+        Assert.Equal(0x80000000u | 10000, items[2].GetProperty("id").GetUInt32());
     }
 
     [Fact]

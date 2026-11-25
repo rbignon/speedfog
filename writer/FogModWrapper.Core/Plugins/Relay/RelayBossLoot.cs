@@ -11,8 +11,10 @@ public sealed record BossLots(IReadOnlyList<int> Lots, int? RuneRow);
 
 /// <summary>One item of a boss's loot: <see cref="Id"/> as
 /// <see cref="RelayBossLoot.EncodeItem"/> encodes it, <see cref="Qty"/>
-/// copies.</summary>
-public sealed record LootItem(uint Id, int Qty);
+/// copies, and for a weapon that comes with an ash of war the
+/// <see cref="Gem"/> mounted on it (the raw EquipParamGem row id, null
+/// when there is none).</summary>
+public sealed record LootItem(uint Id, int Qty, int? Gem = null);
 
 /// <summary>The loot of one boss, keyed by its defeat flag
 /// <see cref="Flag"/>: the runes it pays and the SpEffect row that pays them
@@ -43,16 +45,15 @@ public static class RelayBossLoot
     /// <see cref="EncodeCustomWeapon"/>.</summary>
     public const int LotCustomWeapon = 6;
 
-    /// <summary>The items of an EquipParamCustomWeapon row: its base weapon,
-    /// then its ash of war when <paramref name="gemId"/> is above 0. Null
-    /// when either id cannot be encoded.</summary>
-    public static IReadOnlyList<uint>? EncodeCustomWeapon(int baseWepId, int gemId)
+    /// <summary>The item of an EquipParamCustomWeapon row: its base weapon
+    /// as a weapon, and its ash of war as the raw EquipParamGem row id (null
+    /// when <paramref name="gemId"/> is 0 or below). Null when the base
+    /// weapon cannot be encoded.</summary>
+    public static (uint Id, int? Gem)? EncodeCustomWeapon(int baseWepId, int gemId)
     {
         if (EncodeItem(LotWeapon, baseWepId) is not uint weapon)
             return null;
-        if (gemId <= 0)
-            return new[] { weapon };
-        return EncodeItem(LotGem, gemId) is uint gem ? new[] { weapon, gem } : null;
+        return (weapon, gemId > 0 ? gemId : null);
     }
 
     /// <summary>The item id the racing mod's give function takes: the param
