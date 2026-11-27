@@ -57,13 +57,16 @@ SpeedFog uses a **dedicated base `1050290000`**, in map coordinates m60_50_29_00
 | 1050290500-1050290999 | 0xxx offsets 500-999 | Saved (persistent) | Relay flags raised by the racing mod: lock (500), Chapel warp (501), travel lock (503), Roundtable warp (504), connection warps (510-999); fast travel flag (502, set by the plugin's own event, the opposite of the travel lock); 505-509 free | RelayPlugin |
 | 1050294000-1050294999 | 4xxx offsets 0-999 | Saved (persistent) | Zone tracking, finish event, death markers | ZoneTrackingInjector, RunCompleteInjector, DeathMarkerInjector |
 | 1050297000-1050297999 | 7xxx offsets 0-999 | Saved (persistent) | Relay flags written by the racing mod: boss loot received (0-199, one per `relay.loot` entry), token (900-923, bit b at 900 + b); page flag (999, set by the plugin's own event so the game allocates the category) | RelayPlugin |
+| 1050298000-1050298399 | 8xxx offsets 0-399 | Saved (persistent) | Winter gift arrival flags (one per entrance region, `1050298000 + i`): set before the warp, waited on and cleared by the arrival event | ZoneTrackingInjector (via RegionToFlags), WinterPlugin |
+| 1050298500-1050298549 | 8xxx offsets 500-549 | Saved (persistent) | Winter gift active flags (one per gift kind, `1050298500 + k`): raised by the use event, dropped at the next arrival | WinterPlugin |
 
-All three ranges use saved flags (persist across area reloads):
+All ranges use saved flags (persist across area reloads):
 - Category 1050290 (offset 0-999): persistent mod state (items given, etc.), the race item goods' use/removal flags, the talisman removal flags and the relay flags
 - Category 1050294 (offset 0-999): zone tracking, cleared by racing mod after capture
   (so generator EMEVD must never wait on these: features needing "player entered
   cluster X" set their own 1050290xxx mirror flags, see the Halloween jumpscares)
 - Category 1050297 (offset 0-999): the relay's loot, token and page flags, see `docs/plugins/relay.md` ("Second flag category")
+- Category 1050298 (offsets 0-399 and 500-549): the winter gifts' arrival and active flags, see `docs/plugins/winter.md` ("Gifts"); allocated by the arrival events, which wait on its flags
 
 ### Saved Flags (1050290xxx)
 
@@ -181,7 +184,7 @@ ids, per FMG file).
 ## Risks & Constraints
 
 - **1000 flag budget**: Offsets 0-999 in category 1050294 give 1000 zone tracking flags. Sufficient for large DAGs (60+ layers).
-- **Category allocation**: Categories 1050290 and 1050294 are activated by our injected EMEVD events, category 1050297 by the relay's page flag event. No prior FogRando allocation needed, but if EMEVD injection fails these flags become silent no-ops.
+- **Category allocation**: Categories 1050290 and 1050294 are activated by our injected EMEVD events, category 1050297 by the relay's page flag event, category 1050298 by the winter gift arrival events. No prior FogRando allocation needed, but if EMEVD injection fails these flags become silent no-ops.
 - **FogRando legacy flags**: Flags 1040292051 and 1040299000-002 depend on FogRando's category allocation. Check on FogRando updates if these stop working.
 
 ## References

@@ -33,15 +33,15 @@ MSB only if present") lives in the plugin object, not in the pipeline's
 
 | Hook | Called from | Position and why | Used by |
 |---|---|---|---|
-| `AfterFogModWrite` | `WriteFogModPhase` | Right after `BuildRegionToFlags`: last point where flags can join `RegionToFlags` before `PatchEmevdPhase` injects them | halloween (jumpscare plan + mirror flags) |
+| `AfterFogModWrite` | `WriteFogModPhase` | Right after `BuildRegionToFlags`: last point where flags can join `RegionToFlags` before `PatchEmevdPhase` injects them | halloween (jumpscare plan + mirror flags), winter (gift arrival plan + arrival flags) |
 | `OnPatchEmevd` | `PatchEmevdPhase` | Once per EMEVD file (every map file, then common.emevd in memory), after the core warp patches (zone tracking, boss trap flag, Erdtree and Sealing Tree fixes) so a plugin sees the final warp instructions | relay (lock wait and check in events with a graph warp) |
-| `OnCommonEmevd` | `CommonEmevdPhase` | After the core injectors, before `AlternateFlagPatcher` and the single common.emevd write | weather (event), halloween (darkness event), race_items (use and removal events), relay (warp events to the connections, the Chapel and the Roundtable Hold; fast travel gate event; page flag event) |
-| `OnRegulation` | `RegulationPhase` | Inside the single regulation.bin batch; not called when regulation.bin is unavailable | halloween (greeter, ambusher, jumpscare rows; icons), race_items (goods and SpEffect rows), relay (Chapel and Roundtable Hold fast travel gate; boss loot export: rune SpEffect rows and relay_loot.json) |
-| `TextThemeName` (data, not a method) | `ModDirPhase` | After `BossNameInjector` (themes reskin the ids it allocates by `boss_name`), before `DeathMarkerInjector`; the phase applies the themes in plugin order and warns when several are enabled | summer, halloween |
+| `OnCommonEmevd` | `CommonEmevdPhase` | After the core injectors, before `AlternateFlagPatcher` and the single common.emevd write | weather (event), halloween (darkness event), race_items (use and removal events), relay (warp events to the connections, the Chapel and the Roundtable Hold; fast travel gate event; page flag event), winter (gift arrival, use and loop events) |
+| `OnRegulation` | `RegulationPhase` | Inside the single regulation.bin batch; not called when regulation.bin is unavailable | halloween (greeter, ambusher, jumpscare rows; icons), race_items (goods and SpEffect rows), relay (Chapel and Roundtable Hold fast travel gate; boss loot export: rune SpEffect rows and relay_loot.json), winter (gift goods, marker and effect rows) |
+| `TextThemeName` (data, not a method) | `ModDirPhase` | After `BossNameInjector` (themes reskin the ids it allocates by `boss_name`), before `DeathMarkerInjector`; the phase applies the themes in plugin order and warns when several are enabled | summer, halloween, winter (header-only today) |
 | `OnModDirMsb` | `ModDirPhase` | `Context.GateSides` (fog.txt gate sides) is available. After `DeathMarkerInjector`, before the Untouchable boss MSB repoint and `VanillaWarpRemover` (the decor ground estimate reads vanilla assets the remover deletes) | halloween (ambient pass: decorations, greeters, ambushes, jumpscare actors) |
-| `OnModDirLate` | `ModDirPhase` | After `EventDisabler`, before `VanillaWarpRemover`: historical position, kept so per-map EMEVD rewrites stay in the same order | halloween (darkness fast-loop repoint), race_items (item texts) |
+| `OnModDirLate` | `ModDirPhase` | After `EventDisabler`, before `VanillaWarpRemover`: historical position, kept so per-map EMEVD rewrites stay in the same order | halloween (darkness fast-loop repoint), race_items (item texts), winter (gift goods and reveal texts) |
 
-**Order.** `PluginRegistry` lists `summer`, `weather`, `halloween`, `race_items`, `relay`, and that
+**Order.** `PluginRegistry` lists `summer`, `weather`, `halloween`, `winter`, `race_items`, `relay`, and that
 is the execution order at every hook: weather before halloween keeps their
 common.emevd events in their historical order, summer before halloween lets
 the halloween text theme overwrite colliding summer entries. `race_items`
@@ -69,11 +69,13 @@ halloween). Plugin IDs (events, flags, rows, entities) stay in the central
 `SpeedFogIds` registry, whose tests catch collisions across features and
 plugins.
 
-**No FogModWrapper side.** A plugin may live entirely in another process.
-`winter` has no `SpeedFogPlugin` and no `PluginRegistry` line: its static mod
-is built by StaticModBuilder at bootstrap (`--winter-dir`) and copied into the
-seed by `packaging.py` when `[plugin.winter]` is enabled; the table still
-reaches `graph.json` through the generic passthrough.
+**Spanning two processes.** `winter` has a static mod and a FogModWrapper
+side. The static mod (white ground, frosted foliage, Torrent skin) is built by
+StaticModBuilder at bootstrap (`--winter-dir`) and copied into the seed by
+`packaging.py` when `[plugin.winter]` is enabled. `WinterPlugin` (FogModWrapper,
+`PluginRegistry` line between `halloween` and `race_items`) carries the text
+theme and, with `gifts = true`, the winter gifts (arrival plan, regulation rows,
+common.emevd events, texts). It parses its one setting, `gifts`, on creation.
 
 **Across processes.** A theme can span processes (e.g. text in
 FogModWrapper, an icon overlay built by StaticModBuilder at bootstrap), so
@@ -99,4 +101,4 @@ FogModWrapper side is driven by `HalloweenPlugin` (the text theme through its
 - [race-items.md](race-items.md) - Mario Kart style race items (goods, SpEffects, EMEVD events, texts) for speedfog-racing.
 - [relay.md](relay.md) - flag-driven lock on graph warps, travel lock on fast travel from the Chapel and the Roundtable Hold, warps to any connection entrance, the Chapel and the Roundtable Hold, page flag event, and export of each boss's loot, for speedfog-racing relay races.
 - [weather.md](weather.md) - force a fixed weather, pin the clock hour.
-- [winter.md](winter.md) - white ground and frosted foliage (static mod built at bootstrap); snowfall comes from the weather plugin.
+- [winter.md](winter.md) - white ground and frosted foliage (static mod built at bootstrap), winter gifts (a wrapped gift after every fog gate); snowfall comes from the weather plugin.

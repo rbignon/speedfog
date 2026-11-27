@@ -267,7 +267,7 @@ or, for the Mushroom and the Rune Pouches, to the sender.
 
 ## graph.json `race_items`
 
-Present only when the plugin is enabled (`GRAPH_JSON_VERSION` 4.16; 4.11
+Present only when the plugin is enabled (`GRAPH_JSON_VERSION` 4.17; 4.11
 had one goods per item; 4.14 added `talismans`, `junk_weapons` and `hunter`). `goods` has one entry per goods key, `items` one per
 item key, each item naming its goods by key; `use_flag`, `effect_speffect`
 and `duration_ms` are `null` where the tables above say none. The real value
@@ -383,8 +383,8 @@ large icons.
 
 The icons ship in the shared `data/mods/speedfog-icons/` overlay, together with
 the Halloween icons (see [halloween-icons.md](halloween-icons.md)): one
-`05_dummy.tpf.dcx` per variant (`menu/hi`, `menu/low`), shipped when Halloween
-or race items is enabled. With the flat placeholders it weighed about 0.17 MB
+`05_dummy.tpf.dcx` per variant (`menu/hi`, `menu/low`), shipped when Halloween,
+race items or winter gifts is enabled (the gift icon 60407 is a third source, see [winter.md](winter.md)). With the flat placeholders it weighed about 0.17 MB
 per seed (83 KB per variant), measured with 11 icons, before the item box.
 
 ## Calibration values

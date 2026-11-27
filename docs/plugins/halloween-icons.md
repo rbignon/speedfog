@@ -69,7 +69,8 @@ The overlay is shared with the race items plugin ([race-items.md](race-items.md)
 which ships 19 more icons (ids 60385-60403). ModEngine 2 keeps the first copy
 of a given file, so a second overlay shipping its own `05_dummy.tpf.dcx` would
 hide the other's icons: both icon sets live in ONE file, in ONE overlay,
-`data/mods/speedfog-icons/`, shipped when Halloween OR race items is enabled.
+`data/mods/speedfog-icons/`, shipped when Halloween OR race items OR winter gifts is enabled
+(the winter gift icon, id 60407, is a third source: [winter.md](winter.md)).
 Everything below about the
 patcher and the packaging applies to both sets; the rest of this page is about
 the two Halloween icons.

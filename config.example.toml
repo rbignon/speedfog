@@ -424,8 +424,11 @@ enabled = false
 # bushes, ivy and leaves (half-resolution atlases), base game and DLC. Static mod
 # built at bootstrap into data/mods/speedfog-winter/ (about 22 MB per seed). For
 # snowfall, enable [plugin.weather] with weather = "snow" and freeze_time = false.
+# gifts = true adds a wrapped gift after every fog gate (a bonus, a malus or
+# nothing, until the next fog); it requires enabled = true. Default false.
 [plugin.winter]
 enabled = false
+# gifts = false
 
 # Race items: Mario Kart style items for speedfog-racing (goods, SpEffects,
 # EMEVD events and texts from data/plugins/race_items.toml, ids exported in

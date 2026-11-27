@@ -9,9 +9,10 @@ Opt-in via config:
 enabled = true
 ```
 
-The plugin has no parameter and no FogModWrapper side: everything it ships
-is a static mod built once at bootstrap (`data/mods/speedfog-winter/`) and
-copied into the seed by `speedfog/packaging.py`. Design: [the winter plugin
+The look is a static mod built once at bootstrap (`data/mods/speedfog-winter/`)
+and copied into the seed by `speedfog/packaging.py`. The one parameter,
+`gifts`, adds a gameplay layer built per seed by FogModWrapper (see "Gifts").
+Design: [the winter plugin
 spec](../superpowers/specs/2026-11-10-winter-plugin-design.md). Research
 base (levers, pitfalls, coverage numbers): [winter-rendering.md](../winter-rendering.md).
 
@@ -67,10 +68,11 @@ have no rule.
 
 ## Config
 
-`[plugin.winter] enabled = true` is the whole plugin. Python passes the table
+`[plugin.winter] enabled = true` is the whole look. Python passes the table
 through to `graph.json` like any plugin (see [README.md](README.md)); the
-only consumer is `packaging.py`, which copies the winter folder into the seed
-and registers it in the ModEngine 2 config. Mod order, first wins:
+consumers are `packaging.py`, which copies the winter folder into the seed
+and registers it in the ModEngine 2 config, and `WinterPlugin` in
+FogModWrapper (text theme, gifts). Mod order, first wins:
 `speedfog`, `speedfog-icons`, `speedfog-winter`, `fogmod`, `itemrando`.
 No other mod ships `material/` or `asset/aet/`, so the position does not
 change what renders; it is fixed for determinism.
@@ -97,6 +99,167 @@ and "run tools/bootstrap.py (without --no-winter)", before copying anything.
 This differs from the Halloween overlay, which is silently omitted: a winter
 seed without its files, or with part of them, is a broken seed.
 
+`gifts` (default `false`) adds the gift layer when `true`. It must be a
+boolean and requires `enabled = true`: Python refuses the config otherwise,
+and the C# plugin rejects any other key in the table.
+
+## Gifts
+
+Opt-in with `[plugin.winter] enabled = true, gifts = true`. A seed without
+`gifts` gets no row, event, text, icon or graph.json block from this section.
+
+### The racer's experience
+
+Every forward fog gate leads to an entrance, and each entrance has one
+wrapped gift drawn at generation. On arrival (after the loading screen) the
+player receives a Gift item (a goods, usable from the quick slots) with the
+usual pickup popup. Using it opens it: a blinking message names the gift and
+what it does, and the effect applies until the next fog gate. A gift left
+unopened is lost at the next fog gate. Effects are bonuses, maluses or
+neutral (Coal); a seed shows no hint of what is behind a gate. The final boss
+entrance gives a gift too. Two connections merging on one entrance gate give
+one gift, whichever way the racer comes in.
+
+The 13 gifts (`data/plugins/winter_gifts.toml`, weight 10 each, so uniform):
+
+| Key | Kind | Duration | Effect |
+|---|---|---|---|
+| `reindeer_breath` | bonus | zone | stamina recovery speed 1000 |
+| `warm_wool` | bonus | zone | all damage cut rates 0.6 (-40% damage taken) |
+| `mulled_wine` | bonus | zone | health regeneration, `changeHpPoint = -3` per second (negative heals) |
+| `gold_coins` | bonus | zone | runes gained x2 |
+| `seven_league_boots` | bonus | zone | equip load x2 |
+| `shepherds_star` | bonus | zone | attack power x1.4 (all five types) |
+| `candy_cane` | bonus | instant | 10000 runes |
+| `big_sweater` | malus | zone | equip load x0.35 |
+| `christmas_night` | malus | zone | darkness (gparam override, no effect row) |
+| `hangover` | malus | zone | max HP x0.6 |
+| `frost` | malus | zone | max stamina x0.5, stamina recovery speed -10 |
+| `firecracker` | malus | instant | `changeHpRate = 50`: half of max HP lost, once; can kill a racer below half HP |
+| `coal` | neutral | instant | nothing |
+
+### Mechanism
+
+1. Python draws one gift per distinct entrance (`speedfog/winter_gifts.py`,
+   `random.Random(f"{seed}-winter-gifts")`, weighted by the catalogue) and
+   writes `winter_gifts: {"<connection flag id>": "<gift key>"}` to
+   graph.json 4.17. The connections of a shared entrance carry the same key.
+2. `WinterGiftsPlan` maps each entrance region to its gift and appends one
+   arrival flag per region to `RegionToFlags`, so `ZoneTrackingInjector`
+   sets it before the warp like a zone flag. Only connection flags
+   (`event_map` keys) count: other plugins append mirror flags there first
+   (Halloween jumpscares). An entrance with an alternate side (AlternateFlag)
+   sits in two regions: each gets its own arrival with the same gift.
+3. One arrival event per region (common.emevd) waits its flag, then 2 s, then
+   engine flag 2200 OFF (the world clock runs again after the load). If the
+   darkness gift's active flag is ON it deactivates the gparam override. It
+   then clears every active flag, takes back every gift goods, gives the
+   drawn goods (`DirectlyGivePlayerItem`, flag 6001), clears its arrival
+   flag and restarts.
+4. One use event per gift kind waits the kind's marker SpEffect (applied by
+   the goods on use, `effectEndurance 1`, not saved). Zone kinds raise their
+   active flag, timed and instant kinds apply their effect once. It shows
+   the reveal (`DisplayBlinkingMessage`, message id = goods id), waits the
+   marker off, and restarts.
+5. One loop per zone kind with an effect: while its active flag is on,
+   `SetSpEffect` every 1 s (the effect rows have `effectEndurance 2`, so the
+   effect lapses within about a second of the flag dropping). The darkness
+   loop calls `ActivateGparamOverride(0, 0)` every 2 s while its flag is on
+   and one Deactivate when it drops.
+
+The gparam reset in the arrival event is conditional on purpose: an
+unconditional reset would cancel the vanilla overrides of evergaols, the
+Roundtable Hold, the Specimen Storehouse and Enir-Ilim.
+
+### Catalogue format (`data/plugins/winter_gifts.toml`)
+
+Read by both sides (Python `load_winter_gifts_catalog`, C#
+`WinterGiftsCatalog`), strict on unknown keys.
+
+- `[icon]`: `id` (60407) and `png` (`winter_icon_gift.png`).
+- `[goods]`: `id_base` (1450900), `name`, `info`, `caption` and their `fr_*`
+  twins. One text set for every gift goods: the reveal names the gift.
+- `[[gift]]`: `key`, `name`, `fr_name`, `kind` (`bonus`, `malus`,
+  `neutral`), `weight`, `duration` (`"zone"`, `"instant"` or a number of
+  seconds), `reveal` and `fr_reveal` (the blinking message), and either
+  `effect = { id, template, fields }` or `extra = "darkness"`.
+  `fields` names SpEffectParam fields; an unknown field fails the row write.
+- French texts are optional on both sides: a missing `fr_*` falls back to
+  English.
+- At most 50 gifts; effect ids must lie in 1451000-1451099.
+
+### Ids and flags
+
+| Item | Range |
+|---|---|
+| Gift goods (EquipParamGoods, template 250, the race items' field recipe) | `1450900 + k`, k up to 50 |
+| Marker SpEffects (template 10600, `effectEndurance 1`) | `1450950 + k` |
+| Effect SpEffects (catalogue ids) | 1451001-1451011 (range 1451000-1451099) |
+| Icon | 60407 (`data/plugins/winter_icon_gift.png`) |
+| Arrival flags (saved) | `1050298000 + i`, one per entrance region, up to 400 |
+| Active flags (saved) | `1050298500 + k`, one per gift kind, up to 50 |
+| Arrival events | `755866500 + i` |
+| Use events | `755866900 + k` |
+| Loop events | `755866950 + k` |
+
+Category 1050298 is allocated by the arrival events, which wait on its flags
+(category 1050297 is the relay's). Zone effects have `effectEndurance 2`,
+timed effects their seconds, instant ones keep the template's. Rows are
+written through `ParamCells.SetExact` (shared with race items), which checks
+field names and values against the paramdefs. The racing mod never reads or
+clears the arrival or active flags.
+
+### Texts and icon
+
+`GoodsName`, `GoodsInfo` and `GoodsCaption` go to `item_dlc02.msgbnd.dcx`.
+The reveal texts go to `EventTextForMap.fmg` of `menu_dlc02.msgbnd.dcx` (the
+FMG of the heavy door text 4200), id = goods id, in engus and frafr. The
+icon 60407 is a third source of the shared icons overlay
+(`data/mods/speedfog-icons/`, next to the Halloween pair and
+`race_items.toml [icons]`); the overlay ships when Halloween, race items or
+winter gifts is on, and `stale_icon_overlay` checks the gift icon only when
+gifts are on. The PNG is a 768x768 placeholder drawn by
+`tools/generate_winter_icon.py` (run with `uv run --with pillow`).
+`data/plugins/winter.toml` is the text theme (`TextThemeName = "winter"`); it
+is header-only today and renames nothing (winter boss names are a content
+task).
+
+### Failure modes
+
+The build (or generation) fails, naming the cause, on: gifts on with no
+`winter_gifts` block, a connection flag without a gift, one region with two
+gift keys (a hand-edited graph.json), an unknown gift key, more than 400
+entrance regions, more than 50 gifts, an effect id outside its range, an
+unknown SpEffectParam field. It also fails when `gifts` is on and
+regulation.bin was unavailable (`RegulationPhase` skips every plugin hook
+then, and `WinterPlugin.OnModDirLate` throws). The spoiler gets a WINTER
+GIFTS section (one line per connection) and generation prints `Winter gifts:
+N entrances (key count, ...)`.
+
+### Owed in-game pass
+
+Nothing of the gifts has been checked in game yet.
+
+- Gift popup after a fog: it shows after the loading screen, not during it.
+  If it shows during the load or the gift is missing, the EMEVD read of flag
+  2200 is the suspect (never verified: a permanent ON blocks every gift, a
+  permanent OFF leaves only the 2 s wait).
+- Gift in the quick slot; opening it; the blinking reveal text (engus and
+  frafr).
+- Each of the 13 effects once. Firecracker: HP loss sign and size, and a
+  death at low HP. Mulled Wine: regen rate. Candy Cane: runes.
+- Persistence through a grace rest, a quit-out and a death.
+- The effect ends at the next fog; an unopened gift is discarded there.
+- A shared entrance gives one gift.
+- The final boss entrance gift.
+- Darkness ends at the next fog. A darkness gift still active at a fog into
+  an evergaol, the Roundtable Hold, the Specimen Storehouse or Enir-Ilim: the
+  reset also cancels that area's vanilla look until the area re-applies it
+  (accepted residual).
+- `RemoveItemFromPlayer` on a goods the player does not hold is a no-op (the
+  first arrival removes 13 goods the player never had).
+- A racing session with the mod connected: no cheat flag raised.
+
 ## Racing activation
 
 On the racing side (`../speedfog-racing/tools/pools/_base.toml`) the season
@@ -111,6 +274,9 @@ enabled = true
 weather = "snow"
 freeze_time = false
 ```
+
+For the Christmas pool only, the season block also carries `gifts = true`
+under `[plugin.winter]` (other pools keep the look without the gameplay).
 
 Pools inherit by deep merge (`generate_pool.py`), table by table and key by
 key, so a pool with its own `[plugin.weather]` keeps it: Sunbathing keeps
@@ -349,6 +515,8 @@ Measured in design Appendix E; none built.
 - MSB vegetation model swaps (research lever 5): dropped. FogMod ships only
   285 MSBs per seed, and a static set of swapped MSBs would collide with the
   mod order.
+- Gifts: the Hunter gift and enemy-side effects (nothing in the catalogue
+  touches enemies).
 
 ## Pointers
 
@@ -358,7 +526,11 @@ Measured in design Appendix E; none built.
 - Research: [winter-rendering.md](../winter-rendering.md).
 - Weather: [weather.md](weather.md). Patch-day handling:
   [../game-patch-migration.md](../game-patch-migration.md).
-- Data: `data/plugins/winter_materials.toml`, `data/plugins/winter_textures.toml`.
+- Data: `data/plugins/winter_materials.toml`, `data/plugins/winter_textures.toml`,
+  `data/plugins/winter_gifts.toml`, `data/plugins/winter.toml`.
+- Gifts: `speedfog/winter_gifts.py`, `writer/FogModWrapper.Core/Plugins/Winter/`,
+  `writer/FogModWrapper/Plugins/Winter/`, `writer/FogModWrapper/Common/ParamCells.cs`;
+  design: `docs/superpowers/specs/2026-11-22-winter-gifts-design.md`.
 - Overlay: `data/mods-src/speedfog-winter/` (not tracked yet; `chr/` holds
   the three Torrent skin binders, 6.63 MB). Patch-day note on its frozen
   `c8000.anibnd.dcx`: [../game-patch-migration.md](../game-patch-migration.md).
