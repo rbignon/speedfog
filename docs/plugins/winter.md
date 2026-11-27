@@ -173,7 +173,7 @@ The 13 gifts (`data/plugins/winter_gifts.toml`, weight 10 each, so uniform):
 | `christmas_night` | malus | zone | darkness (gparam override, no effect row) |
 | `hangover` | malus | zone | max HP x0.6 |
 | `frost` | malus | zone | max stamina x0.5, stamina recovery speed -10 |
-| `firecracker` | malus | instant | `changeHpRate = 50`: half of max HP lost, once; can kill a racer below half HP |
+| `firecracker` | malus | instant | copy of 511078, the physick effect of the second Ruptured Crystal Tear (goods 11017), one-tear size: its vanilla chain 511079, 511080, 511081 fires bullet 11101600 about 2.9 s later from dummy poly 220, a 2 m explosion of 800 holy attack power (before the enemies' absorption) and 300 flat HP off the racer (511085, 511086: not reduced by damage negation, can kill a racer below 300 HP). Not the first tear's 511070: it also carries a cycle branch (511071 to 511077) to the two-tear explosion, 4 m, 1750 holy, 700 HP |
 | `coal` | neutral | instant | nothing |
 
 ### Mechanism
@@ -368,8 +368,10 @@ opening; the rest was not reported check by check):
   wait).
 - Gift in the quick slot; opening it; the blinking reveal text (engus and
   frafr).
-- Each of the 13 effects once. Firecracker: HP loss sign and size, and a
-  death at low HP. Mulled Wine: regen rate. Candy Cane: runes.
+- Each of the 13 effects once. Firecracker: the explosion goes off about
+  3 s after opening, 300 HP lost, nearby enemies hit, a death below 300 HP.
+  The chain is only known to run from the flask: no explosion means a copy
+  set by EMEVD does not drive it. Mulled Wine: regen rate. Candy Cane: runes.
 - Persistence through a grace rest, a quit-out and a death.
 - The effect ends at the next fog; an unopened gift is discarded there.
 - A shared entrance gives one gift.

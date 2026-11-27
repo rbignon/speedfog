@@ -140,9 +140,13 @@ fr_name = "Pétard"
 kind = "malus"
 weight = 10
 duration = "instant"
-reveal = "Firecracker: it blew up in your hand, half your health is gone"
-fr_reveal = "Pétard : il t'a explosé dans la main, la moitié de ta vie est partie"
-effect = { id = 1451011, template = 10600, fields = { changeHpRate = 50 } }
+reveal = "Firecracker: the fuse is lit, in 3 seconds you explode (300 HP) along with nearby foes"
+fr_reveal = "Pétard : la mèche est allumée, dans 3 secondes tu exploses (300 PV) avec les ennemis autour"
+# The physick effect of the second Ruptured Crystal Tear (goods 11017), copied
+# as is: its vanilla chain (511079, 511080, 511081) fires the one-tear
+# explosion about 2.9 s later. Not the first tear's 511070: that row also
+# carries a cycle branch to the two-tear explosion (700 HP, 4 m).
+effect = { id = 1451011, template = 511078 }
 
 [[gift]]
 key = "coal"

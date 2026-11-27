@@ -31,6 +31,9 @@ public class WinterGiftsRegulationInjectorTests
         wine["effectEndurance"].Value = -1f;
         wine["motionInterval"].Value = 1f;
         wine["iconId"].Value = 20211;
+        var tear = AddRowFromTemplate(sp, 511078);   // second Ruptured Crystal Tear
+        tear["effectEndurance"].Value = 0.2f;
+        tear["replaceSpEffectId"].Value = 511079;
         var lots = BuildParamFromDef("ItemLotParam", 50000);
         var bell = lots[50000]!;
         bell["lotItemId01"].Value = 9100;
@@ -145,6 +148,12 @@ public class WinterGiftsRegulationInjectorTests
         WinterGiftsRegulationInjector.Apply(goods, sp, lots, WinterGiftsCatalog.Load(ShippedCatalogPath()));
         Assert.Equal(0f, sp[1451007]!["effectEndurance"].Value);   // candy_cane
         Assert.Equal(10000, sp[1451007]!["soul"].Value);
+        // The firecracker's fuse is the tear's chain: its first link must end
+        // on the template's schedule (a zone duration would stretch it to 2 s
+        // and the zone loop would re-apply it) and lead to the next one.
+        var firecracker = sp[1451011]!;
+        Assert.Equal(0.2f, firecracker["effectEndurance"].Value);
+        Assert.Equal(511079, firecracker["replaceSpEffectId"].Value);
     }
 
     [Fact]
