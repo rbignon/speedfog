@@ -63,6 +63,9 @@ public class WinterGiftsPlanTests
                 new GiftArrival(7, Base + 1, Catalog.ByKey("warm_wool")),
             },
             plan);
+        // The delivered flag follows the arrival flag's index.
+        Assert.Equal(SpeedFogIds.WinterGiftDeliveredFlagBase, plan[0].DeliveredFlag);
+        Assert.Equal(SpeedFogIds.WinterGiftDeliveredFlagBase + 1, plan[1].DeliveredFlag);
     }
 
     [Fact]

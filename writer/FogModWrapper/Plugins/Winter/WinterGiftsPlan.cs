@@ -1,8 +1,14 @@
 namespace FogModWrapper.Plugins.Winter;
 
 /// <summary>One gift handed over when the player arrives in an entrance
-/// region: the region, the saved flag that signals the arrival, the gift.</summary>
-public sealed record GiftArrival(int Region, int ArrivalFlag, WinterGift Gift);
+/// region: the region, the saved flag that signals the arrival, the gift.
+/// <see cref="DeliveredFlag"/>, the saved flag raised once the gift was
+/// given, has the arrival flag's index in its own range.</summary>
+public sealed record GiftArrival(int Region, int ArrivalFlag, WinterGift Gift)
+{
+    public int DeliveredFlag =>
+        SpeedFogIds.WinterGiftDeliveredFlagBase + (ArrivalFlag - SpeedFogIds.WinterGiftArrivalFlagBase);
+}
 
 /// <summary>
 /// The arrival plan of [plugin.winter] gifts: one arrival per entrance

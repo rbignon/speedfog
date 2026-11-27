@@ -251,12 +251,16 @@ public static class SpeedFogIds
     public const int RelayRuneSpEffectCount = 200;
 
     /// <summary>Saved flags of the winter gifts (category 1050298, free of the
-    /// relay's 1050297): an arrival flag per distinct entrance of the seed and
-    /// an active flag per gift kind.</summary>
+    /// relay's 1050297): an arrival flag per distinct entrance of the seed
+    /// (offsets 0-399), an active flag per gift kind (500-549), and a
+    /// delivered flag per arrival flag (600-999, same index), raised once the
+    /// entrance's gift was handed over so a re-entry gives nothing.</summary>
     public const int WinterGiftArrivalFlagBase = 1050298000;
     public const int WinterGiftArrivalFlagCount = 400;
     public const int WinterGiftActiveFlagBase = 1050298500;
     public const int WinterGiftActiveFlagCount = 50;
+    public const int WinterGiftDeliveredFlagBase = 1050298600;
+    public const int WinterGiftDeliveredFlagCount = 400;
 
     /// <summary>Winter gifts param ids: EquipParamGoods rows from the goods
     /// base (gift k at base + k), marker SpEffects from the marker base, the
