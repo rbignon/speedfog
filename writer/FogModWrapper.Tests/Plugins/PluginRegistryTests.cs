@@ -27,7 +27,7 @@ public class PluginRegistryTests
             },
         };
 
-        Assert.Equal(new[] { "summer", "halloween" },
+        Assert.Equal(new[] { "summer", "halloween", "winter" },
             PluginRegistry.CreateEnabled(graph).Select(p => p.Name));
     }
 
@@ -121,5 +121,75 @@ public class PluginRegistryTests
 
         Assert.Equal(new[] { "halloween", "race_items" },
             PluginRegistry.CreateEnabled(graph).Select(p => p.Name));
+    }
+
+    [Fact]
+    public void Creates_winter_between_halloween_and_race_items()
+    {
+        var graph = new GraphData
+        {
+            Plugins = new()
+            {
+                ["race_items"] = Enabled(),
+                ["winter"] = Enabled(),
+                ["halloween"] = Enabled(),
+            },
+        };
+
+        Assert.Equal(new[] { "halloween", "winter", "race_items" },
+            PluginRegistry.CreateEnabled(graph).Select(p => p.Name));
+    }
+
+    [Fact]
+    public void Winter_without_gifts_has_the_theme_and_no_gifts()
+    {
+        var graph = new GraphData { Plugins = new() { ["winter"] = Enabled() } };
+
+        var plugin = Assert.IsType<FogModWrapper.Plugins.Winter.WinterPlugin>(
+            Assert.Single(PluginRegistry.CreateEnabled(graph)));
+
+        Assert.False(plugin.Gifts);
+        Assert.Equal("winter", plugin.TextThemeName);
+    }
+
+    [Fact]
+    public void Winter_gifts_true_turns_gifts_on()
+    {
+        var graph = new GraphData { Plugins = new() { ["winter"] = Enabled("""{"gifts": true}""") } };
+
+        var plugin = Assert.IsType<FogModWrapper.Plugins.Winter.WinterPlugin>(
+            Assert.Single(PluginRegistry.CreateEnabled(graph)));
+
+        Assert.True(plugin.Gifts);
+    }
+
+    [Fact]
+    public void WinterPlugin_rejects_a_non_boolean_gifts()
+    {
+        var graph = new GraphData { Plugins = new() { ["winter"] = Enabled("""{"gifts": "yes"}""") } };
+
+        Assert.Throws<InvalidDataException>(() => PluginRegistry.CreateEnabled(graph));
+    }
+
+    [Fact]
+    public void WinterPlugin_rejects_an_unknown_setting()
+    {
+        var graph = new GraphData { Plugins = new() { ["winter"] = Enabled("""{"snow": 1}""") } };
+
+        Assert.Throws<InvalidDataException>(() => PluginRegistry.CreateEnabled(graph));
+    }
+
+    [Fact]
+    public void Shipped_winter_theme_catalogue_loads_empty()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "data", "plugins", "winter.toml")))
+            dir = dir.Parent;
+        Assert.NotNull(dir);
+
+        var catalog = FogModWrapper.Plugins.Themes.TextThemeCatalogLoader.Load(
+            Path.Combine(dir!.FullName, "data", "plugins", "winter.toml"), "winter");
+
+        Assert.True(catalog.IsEmpty);
     }
 }

@@ -177,7 +177,7 @@ speedfog/
 │   │   │   └── PhantomCatalogInjector.cs  # Phantom skins catalog baked into params
 │   │   ├── Plugins/         # C# side of the [plugin.<name>] tables (contract: docs/plugins/README.md)
 │   │   │   ├── SpeedFogPlugin.cs  # Plugin base class: no-op hooks the pipeline phases call
-│   │   │   ├── PluginRegistry.cs  # Enabled plugins in execution order (summer, weather, halloween, race_items, relay)
+│   │   │   ├── PluginRegistry.cs  # Enabled plugins in execution order (summer, weather, halloween, winter, race_items, relay)
 │   │   │   ├── Themes/      # TextTheme: cosmetic text reskins shared by summer and halloween
 │   │   │   ├── Summer/      # SummerPlugin (text theme only)
 │   │   │   ├── Weather/     # WeatherPlugin + WeatherInjector (force weather / pin clock hour)
@@ -411,7 +411,7 @@ speedfog/
 | `OpenSplitInjector` | Tags entrances with `opensplit` before `Graph.Construct` (see `docs/opensplit-overrides.md`) |
 | `MapSplitsInjector` | Injects map_splits.toml synthetic zones/fogs into AnnotationData before `Graph.Construct`, splits EnemyAreas (see `docs/map-splits.md`) |
 | `SpeedFogPlugin` | Base class of the C# side of a `[plugin.<name>]` table: no-op hooks the phases call (`AfterFogModWrite`, `OnPatchEmevd`, `OnCommonEmevd`, `OnRegulation`, `TextThemeName`, `OnModDirMsb`, `OnModDirLate`); plugin state lives in the object (see `docs/plugins/README.md`) |
-| `PluginRegistry` | Creates the enabled, known plugins in execution order (summer, weather, halloween, race_items, relay) at the end of `LoadInputsPhase` and names them from its entries (plugin classes do not repeat their config key); each parses its table on creation |
+| `PluginRegistry` | Creates the enabled, known plugins in execution order (summer, weather, halloween, winter, race_items, relay) at the end of `LoadInputsPhase` and names them from its entries (plugin classes do not repeat their config key); each parses its table on creation |
 | `SummerPlugin` / `WeatherPlugin` / `HalloweenPlugin` / `RaceItemsPlugin` / `RelayPlugin` | The plugins (`RaceItemsPlugin`: see `docs/plugins/race-items.md`; `RelayPlugin`: see `docs/plugins/relay.md`); `HalloweenPlugin` owns the parsed settings, the jumpscare plan and the regulation-to-MSB row guards |
 | `TextTheme` | Cosmetic text reskins per theme, summer + halloween, applied by `ModDirPhase` for each plugin's `TextThemeName` |
 | `MsgBndEditor` | Shared msgbnd editing for the engus + frafr text injectors (`TextTheme`, `BossNameInjector`): mod copy over vanilla, written only on change |

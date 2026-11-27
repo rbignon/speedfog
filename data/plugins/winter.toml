@@ -1,0 +1,4 @@
+# Winter theme text catalogue. Consumed by TextTheme (C#) when
+# [plugin.winter] enabled = true. Same format as summer.toml: [[bosses]]
+# (npc_name_id, name, en, fr) and [[ui]] (fmg, id, en, fr). Empty for now:
+# the winter boss names are a content task.
