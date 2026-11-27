@@ -112,12 +112,47 @@ public class WinterGiftsTextInjectorTests : IDisposable
     }
 
     [Fact]
-    public void Apply_skips_without_a_game_msg_dir()
+    public void Apply_throws_without_a_game_msg_dir()
     {
         var mod = Path.Combine(_root, "mod");
 
-        WinterGiftsTextInjector.Apply(mod, Path.Combine(_root, "nogame"), Catalog());
+        var ex = Assert.Throws<InvalidDataException>(
+            () => WinterGiftsTextInjector.Apply(mod, Path.Combine(_root, "nogame"), Catalog()));
 
+        Assert.StartsWith("winter:", ex.Message);
         Assert.False(Directory.Exists(mod));
+    }
+
+    [Fact]
+    public void Apply_throws_when_a_bnd_lacks_its_fmg()
+    {
+        var game = Path.Combine(_root, "game");
+        WriteVanilla(game, "engus");
+        // frafr's menu bnd has no EventTextForMap.fmg (only the dlc01 one).
+        WriteBnd(game, "frafr", WinterGiftsTextInjector.ItemBnd,
+            "GoodsName.fmg", "GoodsInfo.fmg", "GoodsCaption.fmg");
+        WriteBnd(game, "frafr", WinterGiftsTextInjector.MenuBnd, "EventTextForMap_dlc01.fmg");
+
+        var ex = Assert.Throws<InvalidDataException>(
+            () => WinterGiftsTextInjector.Apply(Path.Combine(_root, "mod"), game, Catalog()));
+
+        Assert.StartsWith("winter:", ex.Message);
+        Assert.Contains(WinterGiftsTextInjector.RevealFmg, ex.Message);
+        Assert.Contains("frafr", ex.Message);
+    }
+
+    [Fact]
+    public void Apply_throws_when_a_language_lacks_a_bnd()
+    {
+        var game = Path.Combine(_root, "game");
+        WriteVanilla(game, "engus");
+        WriteBnd(game, "frafr", WinterGiftsTextInjector.ItemBnd,
+            "GoodsName.fmg", "GoodsInfo.fmg", "GoodsCaption.fmg");
+
+        var ex = Assert.Throws<InvalidDataException>(
+            () => WinterGiftsTextInjector.Apply(Path.Combine(_root, "mod"), game, Catalog()));
+
+        Assert.StartsWith("winter:", ex.Message);
+        Assert.Contains(WinterGiftsTextInjector.MenuBnd, ex.Message);
     }
 }

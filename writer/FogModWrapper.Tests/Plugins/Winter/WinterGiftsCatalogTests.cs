@@ -113,6 +113,44 @@ public class WinterGiftsCatalogTests
     }
 
     [Fact]
+    public void Parse_accepts_a_darkness_gift_lasting_the_zone_without_effect()
+    {
+        var c = WinterGiftsCatalog.Parse(Header + Gift(extraLines: "extra = \"darkness\"", effect: ""));
+        Assert.True(c.Gifts[0].IsDarkness);
+    }
+
+    [Theory]
+    [InlineData("\"instant\"")]
+    [InlineData("20")]
+    public void Parse_rejects_a_darkness_gift_not_lasting_the_zone(string duration)
+    {
+        var ex = Assert.Throws<InvalidDataException>(() => WinterGiftsCatalog.Parse(
+            Header + Gift(duration: duration, extraLines: "extra = \"darkness\"", effect: "")));
+        Assert.Contains("darkness", ex.Message);
+        Assert.Contains("zone", ex.Message);
+    }
+
+    [Fact]
+    public void Parse_rejects_a_darkness_gift_with_an_effect()
+    {
+        var ex = Assert.Throws<InvalidDataException>(
+            () => WinterGiftsCatalog.Parse(Header + Gift(extraLines: "extra = \"darkness\"")));
+        Assert.Contains("darkness", ex.Message);
+        Assert.Contains("effect", ex.Message);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void Parse_rejects_a_non_positive_effect_template(int template)
+    {
+        // GameEditor.AddRow skips the copy for a negative template and writes a default row.
+        var ex = Assert.Throws<InvalidDataException>(() => WinterGiftsCatalog.Parse(
+            Header + Gift(effect: $"effect = {{ id = 1451001, template = {template} }}")));
+        Assert.Contains("template", ex.Message);
+    }
+
+    [Fact]
     public void Load_rejects_an_effect_outside_the_range()
     {
         var toml = Header + Gift(effect: "effect = { id = 1450999, template = 10600 }");

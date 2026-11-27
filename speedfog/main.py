@@ -259,6 +259,15 @@ def run_pipeline(config: Config, args: argparse.Namespace) -> int:
     timer = StepTimer()
     timer.step("Generate DAG")
 
+    # [plugin.winter] gifts is checked here, not by the config loader (plugin
+    # tables are free-form): a mistake is still a config error, reported like
+    # main() reports one, before any work or the seed directory exists.
+    try:
+        gifts_enabled = winter_gifts_enabled(config.plugins)
+    except ValueError as e:
+        print(f"Error: Invalid config {args.config}: {e}", file=sys.stderr)
+        return 1
+
     # Determine output directory: CLI > config > default
     if args.output is not None:
         output_dir = args.output
@@ -304,7 +313,7 @@ def run_pipeline(config: Config, args: argparse.Namespace) -> int:
             race_items_enabled=bool(
                 config.plugins.get("race_items", {}).get("enabled", False)
             ),
-            winter_gifts_enabled=winter_gifts_enabled(config.plugins),
+            winter_gifts_enabled=gifts_enabled,
         )
         if stale_icons:
             for problem in stale_icons:
@@ -554,7 +563,7 @@ def run_pipeline(config: Config, args: argparse.Namespace) -> int:
         load_winter_gifts_catalog(
             project_root / "data" / "plugins" / "winter_gifts.toml"
         )
-        if winter_gifts_enabled(config.plugins)
+        if gifts_enabled
         else None
     )
 

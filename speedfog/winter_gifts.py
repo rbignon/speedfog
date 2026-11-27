@@ -138,7 +138,12 @@ def _effect(entry: dict[str, Any], where: str) -> int:
         raise ValueError(f"winter_gifts: {where}: 'effect' must be a table")
     _check_keys(table, _EFFECT_KEYS, f"{where}: effect")
     effect_id = _int(table, "id", f"{where}: effect")
-    _int(table, "template", f"{where}: effect")
+    # GameEditor.AddRow skips the copy for a negative template id and writes
+    # a default row; 0 is no template either.
+    if _int(table, "template", f"{where}: effect") <= 0:
+        raise ValueError(
+            f"winter_gifts: {where}: effect template must be a positive integer"
+        )
     if not WINTER_GIFT_EFFECT_ID_MIN <= effect_id <= WINTER_GIFT_EFFECT_ID_MAX:
         raise ValueError(
             f"winter_gifts: {where}: effect id {effect_id} outside "
@@ -225,11 +230,23 @@ def load_winter_gifts_catalog(path: Path) -> WinterGiftsCatalog:
                 )
             effect_ids.add(effect_id)
         extra = entry.get("extra")
-        if extra is not None and extra not in EXTRAS:
+        if extra is not None and (not isinstance(extra, str) or extra not in EXTRAS):
             raise ValueError(
                 f"winter_gifts: {where}: extra must be one of {sorted(EXTRAS)}, "
                 f"got {extra!r}"
             )
+        # The darkness has its own loop, driven by the active flag until the
+        # next fog gate: nothing else to apply, nothing timed.
+        if extra == "darkness":
+            if duration != "zone":
+                raise ValueError(
+                    f'winter_gifts: {where}: extra "darkness" must have '
+                    'duration = "zone"'
+                )
+            if effect_id is not None:
+                raise ValueError(
+                    f'winter_gifts: {where}: extra "darkness" must have no effect'
+                )
         gifts.append(
             WinterGift(key, entry["name"], kind, weight, duration, effect_id, extra)
         )

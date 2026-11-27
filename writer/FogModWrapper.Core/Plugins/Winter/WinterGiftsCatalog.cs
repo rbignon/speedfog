@@ -32,7 +32,8 @@ public sealed record WinterGiftGoodsTexts(
 /// <summary>
 /// The winter gifts catalogue (data/plugins/winter_gifts.toml), validated as
 /// the Python loader (speedfog/winter_gifts.py) does: strict keys, kinds,
-/// durations, effect id range and uniqueness, at most
+/// durations, effect id range and uniqueness, positive effect templates, the
+/// darkness gift lasting the zone without an effect, at most
 /// <see cref="SpeedFogIds.WinterGiftMaxKinds"/> gifts.
 /// </summary>
 public sealed record WinterGiftsCatalog(
@@ -116,6 +117,7 @@ public sealed record WinterGiftsCatalog(
                     throw new InvalidDataException($"{Prefix} {where}: duplicate effect id {effect.Id}");
             }
 
+            var duration = ParseDuration(e, where);
             string? extra = null;
             if (e.TryGetValue("extra", out var xObj))
             {
@@ -124,10 +126,20 @@ public sealed record WinterGiftsCatalog(
                     throw new InvalidDataException(
                         $"{Prefix} {where}: extra must be one of {string.Join(", ", Extras)}, got '{xObj}'");
             }
+            // The darkness has its own loop, driven by the active flag until
+            // the next fog gate: nothing else to apply, nothing timed.
+            if (extra == "darkness")
+            {
+                if (duration.Kind != GiftDurationKind.Zone)
+                    throw new InvalidDataException(
+                        $"{Prefix} {where}: extra \"darkness\" must have duration = \"zone\"");
+                if (effect != null)
+                    throw new InvalidDataException($"{Prefix} {where}: extra \"darkness\" must have no effect");
+            }
 
             gifts.Add(new WinterGift(
                 gifts.Count, key, NonEmpty(e, "name", where), OptionalString(e, "fr_name", where), kind, weight,
-                ParseDuration(e, where), NonEmpty(e, "reveal", where), OptionalString(e, "fr_reveal", where),
+                duration, NonEmpty(e, "reveal", where), OptionalString(e, "fr_reveal", where),
                 effect, extra));
         }
 
@@ -173,6 +185,10 @@ public sealed record WinterGiftsCatalog(
         TomlHelpers.CheckKeys(t, $"{where}: effect", Prefix, "id", "template", "fields");
         int id = TomlHelpers.ToInt(t, "id", Prefix);
         int template = TomlHelpers.ToInt(t, "template", Prefix);
+        // GameEditor.AddRow skips the copy for a negative template id and
+        // writes a default row; 0 is no template either.
+        if (template <= 0)
+            throw new InvalidDataException($"{Prefix} {where}: effect template must be a positive integer");
         if (id < SpeedFogIds.WinterGiftEffectIdMin || id > SpeedFogIds.WinterGiftEffectIdMax)
             throw new InvalidDataException(
                 $"{Prefix} {where}: effect id {id} outside "

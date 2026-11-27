@@ -148,6 +148,39 @@ def test_loader_rejects_unknown_extra(tmp_path):
         load_winter_gifts_catalog(_write(tmp_path, _gift(extra="fog")))
 
 
+def test_loader_accepts_a_darkness_gift_lasting_the_zone_without_effect(tmp_path):
+    cat = load_winter_gifts_catalog(_write(tmp_path, _gift(extra="darkness")))
+    assert cat.gifts[0].extra == "darkness"
+
+
+@pytest.mark.parametrize("duration", ['"instant"', "20"])
+def test_loader_rejects_a_darkness_gift_not_lasting_the_zone(tmp_path, duration):
+    path = _write(tmp_path, _gift(duration=duration, extra="darkness"))
+    with pytest.raises(ValueError, match='darkness.*duration = "zone"'):
+        load_winter_gifts_catalog(path)
+
+
+def test_loader_rejects_a_darkness_gift_with_an_effect(tmp_path):
+    path = _write(tmp_path, _gift(effect=_effect(), extra="darkness"))
+    with pytest.raises(ValueError, match="darkness.*no effect"):
+        load_winter_gifts_catalog(path)
+
+
+@pytest.mark.parametrize("extra", ['["darkness"]', "{ kind = 1 }"])
+def test_loader_rejects_an_extra_that_is_not_a_string(tmp_path, extra):
+    path = _write(tmp_path, _gift() + f"extra = {extra}\n")
+    with pytest.raises(ValueError, match="extra must be one of"):
+        load_winter_gifts_catalog(path)
+
+
+@pytest.mark.parametrize("template", [0, -1])
+def test_loader_rejects_a_non_positive_effect_template(tmp_path, template):
+    # GameEditor.AddRow skips the copy for a negative template (default row).
+    effect = f"{{ id = 1451001, template = {template} }}"
+    with pytest.raises(ValueError, match="template must be a positive integer"):
+        load_winter_gifts_catalog(_write(tmp_path, _gift(effect=effect)))
+
+
 def test_loader_rejects_unknown_key(tmp_path):
     path = _write(tmp_path, _gift() + 'colour = "red"\n')
     with pytest.raises(ValueError, match="unknown key 'colour'"):
@@ -209,6 +242,17 @@ def test_draw_covers_every_kind_over_many_seeds():
     conns = [_conn(1050294000 + i, "a", f"z{i}") for i in range(20)]
     seen = {k for s in range(50) for k in draw_gifts(conns, cat, s).values()}
     assert seen == {g.key for g in cat.gifts}
+
+
+def test_draw_follows_the_weights(tmp_path):
+    gifts = [_gift("heavy", weight=1000)] + [
+        _gift(f"light{i}", weight=1) for i in range(3)
+    ]
+    cat = load_winter_gifts_catalog(_write(tmp_path, *gifts))
+    conns = [_conn(1050294000 + i, "a", f"z{i}") for i in range(200)]
+    drawn = list(draw_gifts(conns, cat, 3).values())
+    # 1000/1003 of the draws; a uniform draw would give about a quarter.
+    assert drawn.count("heavy") >= 190
 
 
 def test_shared_entrance_gets_one_draw():

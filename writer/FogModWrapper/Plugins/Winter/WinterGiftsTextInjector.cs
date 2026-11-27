@@ -9,7 +9,8 @@ namespace FogModWrapper.Plugins.Winter;
 /// GoodsName / GoodsInfo / GoodsCaption of item_dlc02.msgbnd.dcx) and one
 /// reveal message per gift (EventTextForMap of menu_dlc02.msgbnd.dcx, id =
 /// goods id, the id the use event passes to DisplayBlinkingMessage). Same
-/// add-or-replace pattern as RaceItemsTextInjector.
+/// add-or-replace pattern as RaceItemsTextInjector, but a missing msg
+/// directory, bnd or FMG fails the build: the gifts would ship nameless.
 /// </summary>
 public static class WinterGiftsTextInjector
 {
@@ -24,10 +25,7 @@ public static class WinterGiftsTextInjector
     {
         var gameMsgDir = Path.Combine(gameDir, "msg");
         if (!Directory.Exists(gameMsgDir))
-        {
-            Console.WriteLine("winter: game msg directory not found, skipping gift texts");
-            return;
-        }
+            throw new InvalidDataException($"winter: game msg directory {gameMsgDir} not found, gifts need their texts");
 
         foreach (var langDir in Directory.GetDirectories(gameMsgDir))
         {
@@ -38,31 +36,37 @@ public static class WinterGiftsTextInjector
             var goods = catalog.Goods;
             var goodsIds = catalog.Gifts.Select(g => g.GoodsId).ToList();
 
-            MsgBndEditor.EditBnd(modDir, langDir, lang, ItemBnd, bnd =>
+            // EditBnd returns 0 only when the vanilla bnd is absent: every
+            // edit below writes at least one entry or throws.
+            int items = MsgBndEditor.EditBnd(modDir, langDir, lang, ItemBnd, bnd =>
             {
                 int n = 0;
-                n += SetEntries(bnd, "GoodsName.fmg", goodsIds.Select(id =>
+                n += SetEntries(bnd, lang, ItemBnd, "GoodsName.fmg", goodsIds.Select(id =>
                     (id, MsgBndEditor.LocalizedText(lang, goods.Name, goods.NameFr))));
-                n += SetEntries(bnd, "GoodsInfo.fmg", goodsIds.Select(id =>
+                n += SetEntries(bnd, lang, ItemBnd, "GoodsInfo.fmg", goodsIds.Select(id =>
                     (id, MsgBndEditor.LocalizedText(lang, goods.Info, goods.InfoFr))));
-                n += SetEntries(bnd, "GoodsCaption.fmg", goodsIds.Select(id =>
+                n += SetEntries(bnd, lang, ItemBnd, "GoodsCaption.fmg", goodsIds.Select(id =>
                     (id, MsgBndEditor.LocalizedText(lang, goods.Caption, goods.CaptionFr))));
                 return n;
             });
+            if (items == 0)
+                throw new InvalidDataException($"winter: {lang}/{ItemBnd} not found in {gameMsgDir}");
 
-            MsgBndEditor.EditBnd(modDir, langDir, lang, MenuBnd, bnd =>
-                SetEntries(bnd, RevealFmg, catalog.Gifts.Select(g =>
+            int reveals = MsgBndEditor.EditBnd(modDir, langDir, lang, MenuBnd, bnd =>
+                SetEntries(bnd, lang, MenuBnd, RevealFmg, catalog.Gifts.Select(g =>
                     (g.GoodsId, MsgBndEditor.LocalizedText(lang, g.Reveal, g.RevealFr)))));
+            if (reveals == 0)
+                throw new InvalidDataException($"winter: {lang}/{MenuBnd} not found in {gameMsgDir}");
         }
     }
 
-    private static int SetEntries(BND4 bnd, string fmgName, IEnumerable<(int Id, string Text)> entries)
+    private static int SetEntries(
+        BND4 bnd, string lang, string bndName, string fmgName, IEnumerable<(int Id, string Text)> entries)
     {
         // Exact file name: GoodsName_dlc01.fmg etc. also contain the base name.
         var file = bnd.Files.Find(f =>
-            Path.GetFileName(f.Name.Replace('\\', '/')) == fmgName);
-        if (file == null)
-            return 0;
+            Path.GetFileName(f.Name.Replace('\\', '/')) == fmgName)
+            ?? throw new InvalidDataException($"winter: {fmgName} not found in {lang}/{bndName}");
 
         var fmg = FMG.Read(file.Bytes);
         int n = 0;

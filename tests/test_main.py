@@ -104,6 +104,30 @@ def test_main_missing_item_preset_returns_1(tmp_path, monkeypatch, capsys):
     assert not out_dir.exists()
 
 
+@pytest.mark.parametrize(
+    ("winter", "message"),
+    [
+        ("gifts = true", "gifts requires enabled = true"),
+        ('enabled = true\ngifts = "yes"', "gifts must be a boolean"),
+    ],
+)
+def test_main_invalid_winter_gifts_returns_1(
+    tmp_path, monkeypatch, capsys, winter, message
+):
+    config_path = tmp_path / "config.toml"
+    config_path.write_text(f"[plugin.winter]\n{winter}\n")
+    out_dir = tmp_path / "out"
+
+    rc = _run_main(monkeypatch, str(config_path), "--no-build", "-o", str(out_dir))
+
+    assert rc == 1
+    err = capsys.readouterr().err
+    assert "Invalid config" in err
+    assert message in err
+    # Refused before the DAG is generated or the seed directory exists
+    assert not out_dir.exists()
+
+
 # --- main(): full pipeline against the real cluster pool ---
 
 
