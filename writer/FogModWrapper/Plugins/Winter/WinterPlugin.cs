@@ -17,6 +17,7 @@ internal sealed class WinterPlugin : SpeedFogPlugin
 {
     private WinterGiftsCatalog? _catalog;
     private IReadOnlyList<GiftArrival>? _plan;
+    private bool _rowsWritten;
 
     public bool Gifts { get; }
 
@@ -52,8 +53,10 @@ internal sealed class WinterPlugin : SpeedFogPlugin
 
     public override void OnRegulation(Context ctx, RegulationEditor reg)
     {
-        if (Gifts)
-            WinterGiftsRegulationInjector.Inject(reg, Catalog(ctx));
+        if (!Gifts)
+            return;
+        WinterGiftsRegulationInjector.Inject(reg, Catalog(ctx));
+        _rowsWritten = true;
     }
 
     public override void OnCommonEmevd(Context ctx)
@@ -66,6 +69,12 @@ internal sealed class WinterPlugin : SpeedFogPlugin
 
     public override void OnModDirLate(Context ctx)
     {
-        // Task 7
+        if (!Gifts)
+            return;
+        // RegulationPhase skips every OnRegulation when regulation.bin is missing.
+        if (!_rowsWritten)
+            throw new InvalidOperationException(
+                "winter: gifts need regulation.bin for their goods and SpEffect rows, and it was unavailable");
+        WinterGiftsTextInjector.Apply(ctx.ModDir, ctx.Config.GameDir, Catalog(ctx));
     }
 }
