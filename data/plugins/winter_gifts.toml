@@ -1,0 +1,155 @@
+# Winter gifts catalogue ([plugin.winter] gifts). See docs/plugins/winter.md.
+[icon]
+id = 60407
+png = "winter_icon_gift.png"
+
+[goods]
+id_base = 1450900
+name = "Gift"
+info = "A wrapped present from the fog."
+caption = "Open it and its content applies until the next fog gate. Leave it and it is lost there."
+fr_name = "Cadeau"
+fr_info = "Un présent emballé, sorti du brouillard."
+fr_caption = "Ouvre-le et son contenu s'applique jusqu'au prochain brouillard. Laisse-le et il est perdu à cet endroit."
+
+[[gift]]
+key = "reindeer_breath"
+name = "Reindeer's Breath"
+fr_name = "Souffle du renne"
+kind = "bonus"
+weight = 10
+duration = "zone"
+reveal = "Reindeer's Breath: stamina recovery greatly increased until the next fog gate"
+fr_reveal = "Souffle du renne : récupération d'endurance très accélérée jusqu'au prochain brouillard"
+effect = { id = 1451001, template = 10600, fields = { staminaRecoverChangeSpeed = 1000 } }
+
+[[gift]]
+key = "warm_wool"
+name = "Woollen Coat"
+fr_name = "Manteau de laine"
+kind = "bonus"
+weight = 10
+duration = "zone"
+reveal = "Woollen Coat: damage taken -40% until the next fog gate"
+fr_reveal = "Manteau de laine : dégâts subis -40 % jusqu'au prochain brouillard"
+effect = { id = 1451002, template = 10600, fields = { slashDamageCutRate = 0.6, blowDamageCutRate = 0.6, thrustDamageCutRate = 0.6, neutralDamageCutRate = 0.6, magicDamageCutRate = 0.6, fireDamageCutRate = 0.6, thunderDamageCutRate = 0.6, darkDamageCutRate = 0.6 } }
+
+[[gift]]
+key = "mulled_wine"
+name = "Mulled Wine"
+fr_name = "Vin chaud"
+kind = "bonus"
+weight = 10
+duration = "zone"
+reveal = "Mulled Wine: slow health regeneration until the next fog gate"
+fr_reveal = "Vin chaud : régénération lente de PV jusqu'au prochain brouillard"
+effect = { id = 1451003, template = 350200, fields = { changeHpPoint = -3 } }
+
+[[gift]]
+key = "gold_coins"
+name = "Gold Coins"
+fr_name = "Pièces d'or"
+kind = "bonus"
+weight = 10
+duration = "zone"
+reveal = "Gold Coins: runes gained x2 until the next fog gate"
+fr_reveal = "Pièces d'or : runes gagnées x2 jusqu'au prochain brouillard"
+effect = { id = 1451004, template = 10600, fields = { soulRate = 2.0 } }
+
+[[gift]]
+key = "seven_league_boots"
+name = "Seven-League Boots"
+fr_name = "Bottes de sept lieues"
+kind = "bonus"
+weight = 10
+duration = "zone"
+reveal = "Seven-League Boots: equip load x2 until the next fog gate"
+fr_reveal = "Bottes de sept lieues : charge d'équipement x2 jusqu'au prochain brouillard"
+effect = { id = 1451005, template = 10600, fields = { equipWeightChangeRate = 2.0 } }
+
+[[gift]]
+key = "shepherds_star"
+name = "Shepherd's Star"
+fr_name = "Étoile du berger"
+kind = "bonus"
+weight = 10
+duration = "zone"
+reveal = "Shepherd's Star: attack power +40% until the next fog gate"
+fr_reveal = "Étoile du berger : puissance d'attaque +40 % jusqu'au prochain brouillard"
+effect = { id = 1451006, template = 10600, fields = { physicsAttackPowerRate = 1.4, magicAttackPowerRate = 1.4, fireAttackPowerRate = 1.4, thunderAttackPowerRate = 1.4, darkAttackPowerRate = 1.4 } }
+
+[[gift]]
+key = "candy_cane"
+name = "Candy Cane"
+fr_name = "Sucre d'orge"
+kind = "bonus"
+weight = 10
+duration = "instant"
+reveal = "Candy Cane: 10000 runes, sweet"
+fr_reveal = "Sucre d'orge : 10000 runes, un vrai régal"
+effect = { id = 1451007, template = 3269, fields = { soul = 10000 } }
+
+[[gift]]
+key = "big_sweater"
+name = "Big Sweater"
+fr_name = "Gros pull"
+kind = "malus"
+weight = 10
+duration = "zone"
+reveal = "Big Sweater: equip load x0.35 until the next fog gate"
+fr_reveal = "Gros pull : charge d'équipement x0,35 jusqu'au prochain brouillard"
+effect = { id = 1451008, template = 10600, fields = { equipWeightChangeRate = 0.35 } }
+
+[[gift]]
+key = "christmas_night"
+name = "Night Before Christmas"
+fr_name = "La nuit d'avant Noël"
+kind = "malus"
+weight = 10
+duration = "zone"
+extra = "darkness"
+reveal = "Night Before Christmas: darkness falls until the next fog gate"
+fr_reveal = "La nuit d'avant Noël : la nuit tombe jusqu'au prochain brouillard"
+
+[[gift]]
+key = "hangover"
+name = "Hangover"
+fr_name = "Gueule de bois"
+kind = "malus"
+weight = 10
+duration = "zone"
+reveal = "Hangover: max HP -40% until the next fog gate"
+fr_reveal = "Gueule de bois : PV max -40 % jusqu'au prochain brouillard"
+effect = { id = 1451009, template = 10600, fields = { maxHpRate = 0.6 } }
+
+[[gift]]
+key = "frost"
+name = "Frost"
+fr_name = "Gel"
+kind = "malus"
+weight = 10
+duration = "zone"
+reveal = "Frost: max stamina -50% and slow recovery until the next fog gate"
+fr_reveal = "Gel : endurance max -50 % et récupération lente jusqu'au prochain brouillard"
+effect = { id = 1451010, template = 10600, fields = { maxStaminaRate = 0.5, staminaRecoverChangeSpeed = -10 } }
+
+[[gift]]
+key = "firecracker"
+name = "Firecracker"
+fr_name = "Pétard"
+kind = "malus"
+weight = 10
+duration = "instant"
+reveal = "Firecracker: it blew up in your hand, half your health is gone"
+fr_reveal = "Pétard : il t'a explosé dans la main, la moitié de ta vie est partie"
+effect = { id = 1451011, template = 10600, fields = { changeHpRate = 50 } }
+
+[[gift]]
+key = "coal"
+name = "Coal"
+fr_name = "Charbon"
+kind = "neutral"
+weight = 10
+duration = "instant"
+reveal = "Coal: just a lump of coal, Krampus says you were not good this year"
+fr_reveal = "Charbon : juste un morceau de charbon, Krampus dit que tu n'as pas été sage cette année"

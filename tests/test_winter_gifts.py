@@ -1,0 +1,216 @@
+"""Winter gifts catalogue loader and draw."""
+
+import re
+from pathlib import Path
+
+import pytest
+
+from speedfog.winter_gifts import (
+    WINTER_GIFT_EFFECT_ID_MAX,
+    WINTER_GIFT_EFFECT_ID_MIN,
+    WINTER_GIFT_GOODS_ID_BASE,
+    WINTER_GIFT_ICON_ID,
+    WINTER_GIFT_MAX_KINDS,
+    draw_gifts,
+    load_winter_gifts_catalog,
+    winter_gifts_enabled,
+)
+
+SHIPPED = Path(__file__).parent.parent / "data" / "plugins" / "winter_gifts.toml"
+CS_IDS = Path(__file__).parent.parent / "writer/FogModWrapper.Core/SpeedFogIds.cs"
+
+HEADER = """
+[icon]
+id = 60407
+png = "winter_icon_gift.png"
+
+[goods]
+id_base = {id_base}
+name = "Gift"
+info = "i"
+caption = "c"
+fr_name = "Cadeau"
+fr_info = "i"
+fr_caption = "c"
+"""
+
+
+def _gift(key="a", kind="bonus", weight=10, duration='"zone"', effect=None, extra=None):
+    text = (
+        f'\n[[gift]]\nkey = "{key}"\nname = "N"\nfr_name = "N"\nkind = "{kind}"\n'
+        f'weight = {weight}\nduration = {duration}\nreveal = "r"\nfr_reveal = "r"\n'
+    )
+    if effect is not None:
+        text += f"effect = {effect}\n"
+    if extra is not None:
+        text += f'extra = "{extra}"\n'
+    return text
+
+
+def _effect(effect_id=1451001):
+    return f"{{ id = {effect_id}, template = 10600, fields = {{ soulRate = 2.0 }} }}"
+
+
+def _write(tmp_path, *gifts, id_base=1450900):
+    path = tmp_path / "winter_gifts.toml"
+    path.write_text(HEADER.format(id_base=id_base) + "".join(gifts), encoding="utf-8")
+    return path
+
+
+def test_shipped_catalog_loads_with_thirteen_gifts():
+    cat = load_winter_gifts_catalog(SHIPPED)
+    assert len(cat.gifts) == 13
+    assert cat.goods_id_base == WINTER_GIFT_GOODS_ID_BASE
+    assert cat.icon_id == WINTER_GIFT_ICON_ID and cat.icon_png == "winter_icon_gift.png"
+    assert {g.kind for g in cat.gifts} == {"bonus", "malus", "neutral"}
+    night = cat.by_key("christmas_night")
+    assert night.extra == "darkness" and night.effect_id is None
+    assert cat.by_key("coal").effect_id is None
+    assert cat.by_key("candy_cane").duration == "instant"
+
+
+def test_loader_accepts_a_minimal_catalog(tmp_path):
+    cat = load_winter_gifts_catalog(_write(tmp_path, _gift(effect=_effect())))
+    assert cat.gifts[0].effect_id == 1451001
+
+
+def test_loader_rejects_duplicate_key(tmp_path):
+    path = _write(tmp_path, _gift("a"), _gift("a"))
+    with pytest.raises(ValueError, match="duplicate gift key"):
+        load_winter_gifts_catalog(path)
+
+
+def test_loader_rejects_bad_kind(tmp_path):
+    with pytest.raises(ValueError, match="kind must be one of"):
+        load_winter_gifts_catalog(_write(tmp_path, _gift(kind="bad")))
+
+
+@pytest.mark.parametrize("weight", [0, -1])
+def test_loader_rejects_non_positive_weight(tmp_path, weight):
+    with pytest.raises(ValueError, match="weight must be positive"):
+        load_winter_gifts_catalog(_write(tmp_path, _gift(weight=weight)))
+
+
+@pytest.mark.parametrize("duration", ['"forever"', "-3", "0", "true"])
+def test_loader_rejects_bad_duration(tmp_path, duration):
+    with pytest.raises(ValueError, match="duration must be"):
+        load_winter_gifts_catalog(_write(tmp_path, _gift(duration=duration)))
+
+
+@pytest.mark.parametrize("duration", ['"instant"', "20", "1.5"])
+def test_loader_accepts_instant_and_timed_durations(tmp_path, duration):
+    cat = load_winter_gifts_catalog(_write(tmp_path, _gift(duration=duration)))
+    assert cat.gifts[0].duration == (
+        duration.strip('"') if '"' in duration else float(duration)
+    )
+
+
+@pytest.mark.parametrize("effect_id", [1450999, 1451100])
+def test_loader_rejects_effect_outside_the_range(tmp_path, effect_id):
+    path = _write(tmp_path, _gift(effect=_effect(effect_id)))
+    with pytest.raises(ValueError, match="outside 1451000-1451099"):
+        load_winter_gifts_catalog(path)
+
+
+def test_loader_rejects_duplicate_effect_id(tmp_path):
+    path = _write(tmp_path, _gift("a", effect=_effect()), _gift("b", effect=_effect()))
+    with pytest.raises(ValueError, match="duplicate effect id"):
+        load_winter_gifts_catalog(path)
+
+
+def test_loader_rejects_unknown_extra(tmp_path):
+    with pytest.raises(ValueError, match="extra must be one of"):
+        load_winter_gifts_catalog(_write(tmp_path, _gift(extra="fog")))
+
+
+def test_loader_rejects_unknown_key(tmp_path):
+    path = _write(tmp_path, _gift() + 'colour = "red"\n')
+    with pytest.raises(ValueError, match="unknown key 'colour'"):
+        load_winter_gifts_catalog(path)
+
+
+def test_loader_rejects_non_numeric_effect_field(tmp_path):
+    effect = '{ id = 1451001, template = 10600, fields = { soulRate = "x" } }'
+    with pytest.raises(ValueError, match="must be numeric"):
+        load_winter_gifts_catalog(_write(tmp_path, _gift(effect=effect)))
+
+
+def test_loader_rejects_more_than_fifty_gifts(tmp_path):
+    gifts = [_gift(f"g{i}") for i in range(WINTER_GIFT_MAX_KINDS + 1)]
+    with pytest.raises(ValueError, match="at most 50"):
+        load_winter_gifts_catalog(_write(tmp_path, *gifts))
+
+
+def test_loader_rejects_a_goods_id_base_other_than_the_reserved_one(tmp_path):
+    with pytest.raises(ValueError, match="id_base"):
+        load_winter_gifts_catalog(_write(tmp_path, _gift(), id_base=1450901))
+
+
+def test_gifts_require_enabled():
+    with pytest.raises(ValueError, match="requires enabled"):
+        winter_gifts_enabled({"winter": {"enabled": False, "gifts": True}})
+
+
+def test_gifts_must_be_a_boolean():
+    with pytest.raises(ValueError, match="must be a boolean"):
+        winter_gifts_enabled({"winter": {"enabled": True, "gifts": "yes"}})
+
+
+def test_gifts_default_off():
+    assert winter_gifts_enabled({}) is False
+    assert winter_gifts_enabled({"winter": {"enabled": True}}) is False
+    assert winter_gifts_enabled({"winter": {"enabled": True, "gifts": True}}) is True
+
+
+def _conn(flag, exit_area, entrance_area, entrance_gate="g"):
+    return {
+        "exit_area": exit_area,
+        "exit_gate": "x",
+        "entrance_area": entrance_area,
+        "entrance_gate": entrance_gate,
+        "flag_id": flag,
+    }
+
+
+def test_draw_is_deterministic_and_keyed_by_flag():
+    cat = load_winter_gifts_catalog(SHIPPED)
+    conns = [_conn(1050294000, "a", "b"), _conn(1050294001, "b", "c")]
+    assert draw_gifts(conns, cat, 42) == draw_gifts(conns, cat, 42)
+    assert set(draw_gifts(conns, cat, 42)) == {"1050294000", "1050294001"}
+
+
+def test_draw_covers_every_kind_over_many_seeds():
+    cat = load_winter_gifts_catalog(SHIPPED)
+    conns = [_conn(1050294000 + i, "a", f"z{i}") for i in range(20)]
+    seen = {k for s in range(50) for k in draw_gifts(conns, cat, s).values()}
+    assert seen == {g.key for g in cat.gifts}
+
+
+def test_shared_entrance_gets_one_draw():
+    cat = load_winter_gifts_catalog(SHIPPED)
+    conns = [
+        _conn(1050294000, "a", "c", "gate"),
+        _conn(1050294001, "b", "c", "gate"),
+        _conn(1050294002, "c", "d"),
+    ]
+    plan = draw_gifts(conns, cat, 7)
+    assert plan["1050294000"] == plan["1050294001"]
+    # the shared pair consumes one draw: same plan as a graph with the pair collapsed
+    collapsed = draw_gifts([conns[0], conns[2]], cat, 7)
+    assert plan["1050294002"] == collapsed["1050294002"]
+
+
+@pytest.mark.xfail(strict=True, reason="Task 3")
+@pytest.mark.parametrize(
+    ("constant", "value"),
+    [
+        ("WinterGiftGoodsIdBase", WINTER_GIFT_GOODS_ID_BASE),
+        ("WinterGiftMaxKinds", WINTER_GIFT_MAX_KINDS),
+        ("WinterGiftEffectIdMin", WINTER_GIFT_EFFECT_ID_MIN),
+        ("WinterGiftEffectIdMax", WINTER_GIFT_EFFECT_ID_MAX),
+        ("WinterGiftIconId", WINTER_GIFT_ICON_ID),
+    ],
+)
+def test_reserved_ranges_match_the_csharp_ones(constant, value):
+    match = re.search(rf"\b{constant}\s*=\s*(\d+)", CS_IDS.read_text(encoding="utf-8"))
+    assert match and int(match.group(1)) == value
