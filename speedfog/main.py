@@ -67,11 +67,16 @@ from speedfog.relay_loot import (
 )
 from speedfog.spoiler import (
     append_boss_placements_to_spoiler,
+    append_winter_gifts_to_spoiler,
     export_spoiler_log,
     format_path_bounds,
 )
 from speedfog.tarnished import build_class_loadout, build_torrent_skins, tarnished_rng
 from speedfog.validator import check_max_path_weight, validate_exclusions
+from speedfog.winter_gifts import (
+    load_winter_gifts_catalog,
+    winter_gifts_enabled,
+)
 
 
 def _path_bounds(
@@ -543,6 +548,15 @@ def run_pipeline(config: Config, args: argparse.Namespace) -> int:
             project_root / "data" / "plugins" / "race_items.toml"
         )
 
+    # Winter gifts catalogue (graph.json winter_gifts), only when enabled.
+    winter_gifts = (
+        load_winter_gifts_catalog(
+            project_root / "data" / "plugins" / "winter_gifts.toml"
+        )
+        if winter_gifts_enabled(config.plugins)
+        else None
+    )
+
     # Export JSON v4 format (for FogModWrapper and visualization)
     json_path = seed_dir / "graph.json"
     starting_goods = config.starting_items.get_starting_goods()
@@ -569,9 +583,26 @@ def run_pipeline(config: Config, args: argparse.Namespace) -> int:
         torrent_skins=torrent_skins,
         tarnished_pack=config.tarnished.enabled,
         race_items=race_items,
+        winter_gifts=winter_gifts,
     )
-    export_json(dag, clusters, json_path, export_options)
+    graph = export_json(dag, clusters, json_path, export_options)
     print(f"Written: {json_path}")
+    if winter_gifts is not None:
+        entrances = {
+            (c["entrance_area"], c["entrance_gate"]) for c in graph["connections"]
+        }
+        drawn: dict[str, int] = {}
+        seen: set[tuple[str, str]] = set()
+        for c in graph["connections"]:
+            entrance = (c["entrance_area"], c["entrance_gate"])
+            if entrance not in seen:
+                seen.add(entrance)
+                key = graph["winter_gifts"][str(c["flag_id"])]
+                drawn[key] = drawn.get(key, 0) + 1
+        counts = ", ".join(
+            f"{g.key} {drawn[g.key]}" for g in winter_gifts.gifts if g.key in drawn
+        )
+        print(f"Winter gifts: {len(entrances)} entrances ({counts})")
     if starting_goods:
         print(f"Starting items: {len(starting_goods)} goods configured")
     if config.starting_items.starting_runes > 0:
@@ -606,6 +637,8 @@ def run_pipeline(config: Config, args: argparse.Namespace) -> int:
             torrent_skins=torrent_skins,
             path_bounds=path_bounds,
         )
+        if winter_gifts is not None:
+            append_winter_gifts_to_spoiler(_spoiler, graph, winter_gifts)
         print(f"Written: {_spoiler}")
 
         from speedfog.generation_log import export_generation_log

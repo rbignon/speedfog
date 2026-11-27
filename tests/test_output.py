@@ -29,11 +29,13 @@ from speedfog.graph_export import (
     _make_fullname,
     dag_to_dict,
     effective_type,
+    export_json,
     load_phantom_skins_catalog,
     load_vanilla_tiers,
     validate_graph_dict,
 )
 from speedfog.spoiler import append_boss_placements_to_spoiler, export_spoiler_log
+from speedfog.winter_gifts import load_winter_gifts_catalog
 
 
 def make_cluster(
@@ -2819,6 +2821,42 @@ class TestDagToDictRelay:
         assert "relay" not in self._export(plugins)
 
 
+SHIPPED_WINTER_GIFTS = (
+    Path(__file__).parent.parent / "data" / "plugins" / "winter_gifts.toml"
+)
+
+
+class TestDagToDictWinterGifts:
+    def _clusters(self, dag):
+        return ClusterPool(
+            clusters=[node.cluster for node in dag.nodes.values()],
+            zone_maps={},
+            zone_names={},
+        )
+
+    def _export(self, options):
+        dag = make_test_dag()
+        return dag_to_dict(dag, self._clusters(dag), options)
+
+    def test_block_written_when_catalog_given(self):
+        cat = load_winter_gifts_catalog(SHIPPED_WINTER_GIFTS)
+        result = self._export(GraphExportOptions(winter_gifts=cat))
+        assert result["version"] == "4.17"
+        assert set(result["winter_gifts"]) == {
+            str(c["flag_id"]) for c in result["connections"]
+        }
+        assert set(result["winter_gifts"].values()) <= {g.key for g in cat.gifts}
+        validate_graph_dict(result)
+
+    def test_block_absent_without_catalog(self):
+        assert "winter_gifts" not in self._export(GraphExportOptions())
+
+    def test_export_json_returns_the_dict(self, tmp_path):
+        dag = make_test_dag()
+        data = export_json(dag, self._clusters(dag), tmp_path / "g.json")
+        assert data == json.loads((tmp_path / "g.json").read_text())
+
+
 class TestDagToDictRaceItems:
     def _clusters(self, dag):
         return ClusterPool(
@@ -2854,7 +2892,7 @@ class TestDagToDictRaceItems:
             dag, self._clusters(dag), GraphExportOptions(race_items=catalog)
         )
         assert result["race_items"] == catalog
-        assert result["version"] == "4.16"
+        assert result["version"] == "4.17"
         validate_graph_dict(result)
 
     def test_dag_to_dict_omits_race_items_when_disabled(self):

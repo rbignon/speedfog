@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from speedfog.spoiler import append_winter_gifts_to_spoiler
 from speedfog.winter_gifts import (
     WINTER_GIFT_EFFECT_ID_MAX,
     WINTER_GIFT_EFFECT_ID_MIN,
@@ -214,3 +215,25 @@ def test_shared_entrance_gets_one_draw():
 def test_reserved_ranges_match_the_csharp_ones(constant, value):
     match = re.search(rf"\b{constant}\s*=\s*(\d+)", CS_IDS.read_text(encoding="utf-8"))
     assert match and int(match.group(1)) == value
+
+
+def test_spoiler_section_lists_one_line_per_connection(tmp_path):
+    spoiler = tmp_path / "spoiler.txt"
+    spoiler.write_text("x\n")
+    graph = {
+        "connections": [_conn(1050294000, "limgrave", "stormveil")],
+        "winter_gifts": {"1050294000": "coal"},
+    }
+    append_winter_gifts_to_spoiler(spoiler, graph, load_winter_gifts_catalog(SHIPPED))
+    text = spoiler.read_text()
+    assert "WINTER GIFTS" in text
+    assert "limgrave -> stormveil: Coal (neutral)" in text
+
+
+def test_spoiler_section_skipped_without_block(tmp_path):
+    spoiler = tmp_path / "spoiler.txt"
+    spoiler.write_text("x\n")
+    append_winter_gifts_to_spoiler(
+        spoiler, {"connections": []}, load_winter_gifts_catalog(SHIPPED)
+    )
+    assert spoiler.read_text() == "x\n"

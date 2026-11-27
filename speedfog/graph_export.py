@@ -31,6 +31,7 @@ from speedfog.constants import (
     RELAY_WARP_FLAG_COUNT,
 )
 from speedfog.dag import Dag, DagNode, FogRef
+from speedfog.winter_gifts import WinterGiftsCatalog, draw_gifts
 
 
 @dataclass
@@ -65,6 +66,7 @@ class GraphExportOptions:
     torrent_skins: dict[str, Any] | None = None
     tarnished_pack: bool = False
     race_items: dict[str, dict[str, dict[str, Any]]] | None = None
+    winter_gifts: WinterGiftsCatalog | None = None
 
 
 def load_phantom_skins_catalog(path: Path) -> dict[str, int]:
@@ -688,6 +690,10 @@ def dag_to_dict(
     if export.race_items is not None:
         result["race_items"] = export.race_items
 
+    # Winter gifts: {connection flag id: gift key}, only when the catalogue is given.
+    if export.winter_gifts is not None:
+        result["winter_gifts"] = draw_gifts(connections, export.winter_gifts, dag.seed)
+
     # Relay plugin flag ids: only present when [plugin.relay] is enabled.
     if export.plugins.get("relay", {}).get("enabled"):
         result["relay"] = relay_block()
@@ -748,6 +754,7 @@ _GRAPH_SCHEMA: dict[str, type] = {
 _GRAPH_OPTIONAL_SCHEMA: dict[str, type] = {
     "race_items": dict,
     "relay": dict,
+    "winter_gifts": dict,
     "class_loadout": dict,
     "torrent_skins": dict,
 }
@@ -812,8 +819,8 @@ def export_json(
     clusters: ClusterPool,
     output_path: Path,
     export: GraphExportOptions | None = None,
-) -> None:
-    """Export a DAG to v4 formatted JSON file.
+) -> dict[str, Any]:
+    """Export a DAG to v4 formatted JSON file and return the written dict.
 
     Validates the emitted dict against the graph.json contract before
     writing. See GraphExportOptions for the optional inputs.
@@ -822,3 +829,4 @@ def export_json(
     validate_graph_dict(data)
     with open(output_path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
+    return data

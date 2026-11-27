@@ -27,7 +27,9 @@ from __future__ import annotations
 # 4.15: optional relay (flag ids of the relay plugin, written when [plugin.relay] is enabled)
 # 4.16: relay gains the travel lock, roundtable warp and token flags, plus the
 #       boss loot merged from FogModWrapper's relay_loot.json after the build
-GRAPH_JSON_VERSION = "4.16"
+# 4.17: optional winter_gifts ({connection flag id: gift key}, written when
+#       [plugin.winter] gifts is enabled)
+GRAPH_JSON_VERSION = "4.17"
 
 # SpeedFog's dedicated flag base: 1050290000 (m60_50_29_00, unclaimed).
 # Saved flags (4xxx): zone tracking, finish event, death markers.

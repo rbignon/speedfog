@@ -11,6 +11,7 @@ from speedfog.care_package import CarePackageItem
 from speedfog.dag import Dag, FogRef
 from speedfog.graph_export import effective_type, get_fog_text
 from speedfog.tarnished import SKIN_FLAGS
+from speedfog.winter_gifts import WinterGiftsCatalog
 
 
 def _build_connection_lines(
@@ -614,6 +615,40 @@ def append_boss_placements_to_spoiler(
 
     for target_id, info in sorted(placements.items()):
         lines.append(f"  Arena #{target_id} -> {info['name']} (#{info['entity_id']})")
+
+    with open(spoiler_path, "a", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+        f.write("\n")
+
+
+def append_winter_gifts_to_spoiler(
+    spoiler_path: Path,
+    graph: dict[str, Any],
+    catalog: WinterGiftsCatalog,
+) -> None:
+    """Append the winter gifts section to an existing spoiler log.
+
+    Args:
+        spoiler_path: Path to existing spoiler.txt
+        graph: The graph.json dict (connections and winter_gifts block)
+        catalog: The winter gifts catalogue the draw used
+    """
+    plan = graph.get("winter_gifts")
+    if not plan or not spoiler_path.exists():
+        return
+
+    lines: list[str] = []
+    lines.append("")
+    lines.append("=" * 60)
+    lines.append("WINTER GIFTS (one per entrance, opened or lost at the next fog gate)")
+    lines.append("=" * 60)
+
+    for conn in sorted(graph["connections"], key=lambda c: c["flag_id"]):
+        gift = catalog.by_key(plan[str(conn["flag_id"])])
+        lines.append(
+            f"  {conn['exit_area']} -> {conn['entrance_area']}: "
+            f"{gift.name} ({gift.kind})"
+        )
 
     with open(spoiler_path, "a", encoding="utf-8") as f:
         f.write("\n".join(lines))
