@@ -149,7 +149,7 @@ public class WinterCatalogLoaderTests
         Assert.All(c.Rules, r => c.Template(r.Twin));
         Assert.Equal(2, c.Template("M[AMSN_V][Mb2][Ov_N][Snow]").UvSets);
         var textures = WinterCatalogLoader.LoadTextures(Path.Combine(plugins, "winter_textures.toml"));
-        Assert.Equal(138, textures.Count);
+        Assert.Equal(139, textures.Count);
         // The shipped catalogue exercises both lists.
         Assert.Contains(textures, t => t.Frost == FrostStrength.Heavy);
     }
