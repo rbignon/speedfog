@@ -28,7 +28,7 @@ base (levers, pitfalls, coverage numbers): [winter-rendering.md](../winter-rende
   `AEG247_004/005` among them (and `AEG247_002/045`, which share their
   matbins); the matbins a skinned mesh draws
   stay vanilla. No new texture is needed for this part.
-- Ships 280 frosted texture packs (140 stems, each with its `_l` twin):
+- Ships 282 frosted texture packs (141 stems, each with its `_l` twin):
   leaf clumps, ivy, vines, leaf litter, grass atlases of the DLC and the
   SpeedTree shrubs turn white while keeping their cut-out shape, and the
   catacomb and Shadow Keep elevators and levers (`AEG027_016/002`,
@@ -57,9 +57,15 @@ base (levers, pitfalls, coverage numbers): [winter-rendering.md](../winter-rende
   and by 211 vertices of one skinned Leyndell mechanism, `AEG227_090`, so
   the conversion leaves it vanilla and its texture `AET220_122` is frosted.
   The other materials of these assets are converted (the carpet
-  `m11_00_565` among them), except `m11_00_760` (atlas `AET220_764`), a
-  skinned exclusion through `AEG227_052/090` left bare by choice (see
-  "Deferred"). Castle Morne's skinned wooden structure `AEG030_858`
+  `m11_00_565` among them), except `m11_00_760`, which draws the stairs
+  (`AEG221_415`, the steps of `AEG221_250`): a skinned exclusion through
+  `AEG227_052/090` (128 097 vertices of the latter), so its atlas
+  `AET220_764` is heavy-frosted as well. The stairs use its plank area
+  only, but the whole atlas is frosted: every face drawn with it turns near
+  white, the carved ornaments, panels and banner strip included, on the 73
+  static binders that draw `m11_00_760` (16 of its assets are placed in the
+  Roundtable Hold itself, its ten map pieces belong to `m11_00`, `m11_05`
+  and `m11_70`) and on the two skinned mechanisms. Castle Morne's skinned wooden structure `AEG030_858`
   (`m60_43_31`, 155 bones, 95 m tall; matbin `m60_fort_239`) has its atlas
   `AET030_092` frosted too, with the normal frost (outdoors in daylight).
 - Replaces Torrent with the Frozen Reindeer mount: three authored binders
@@ -420,7 +426,7 @@ directory. The classes are in `writer/StaticModBuilder/Winter/`.
    `data/plugins/winter_materials.toml` (snow texture paths, the three
    template matbins and their modal snow parameters, 49 conversion rules,
    the retarget table, the terrain selectors and keep list) into a
-   `WinterCatalog`, and `data/plugins/winter_textures.toml` (the 140 TPF
+   `WinterCatalog`, and `data/plugins/winter_textures.toml` (the 141 TPF
    stems in two lists, `tpfs` and `heavy_tpfs`, one frost strength each).
    Retarget targets are verified to exist before anything is built.
 2. **Layout scan.** `MaterialLayoutScanner` reads every mapbnd and geombnd
@@ -551,9 +557,9 @@ Measured on the real game (1.17, a local game copy, Wine):
 |---|---|
 | Material binders | 2.58 MB (base) and 0.52 MB (DLC); vanilla 2.75 MB and 0.61 MB |
 | Matbins | 7180 conversions, 886 retargets, 95 skinned exclusions (38, plus 33 `_Skin` and 24 `_Skin_PaintDecal` matbins drawn by skinned meshes), 11 UV-set exclusions, 0 layout skips |
-| Textures | 280 TPFs, 21.42 MB |
+| Textures | 282 TPFs, 22.31 MB |
 | Overlay (Torrent skin) | 3 binders, 6.63 MB |
-| Folder shipped per seed | 31 MB (31.14 MB); 25 MB (24.51 MB) without the overlay |
+| Folder shipped per seed | 32 MB (32.04 MB); 25 MB (25.41 MB) without the overlay |
 | Scan | 226 s over 24 987 binders, 283 skinned materials, 4841 matbins with fewer than 2 UV sets |
 | Winter step | 240 to 339 s inside the bootstrap step over three runs (scan about 226 s) |
 | Whole bootstrap | 472 s |
@@ -628,8 +634,13 @@ Owed: the Roundtable Hold wooden floor (`aet220_122` in `heavy_tpfs`,
 planks in the Roundtable rooms, in the Leyndell rooms sharing its matbin and
 on the skinned mechanism `AEG227_090`; the converted blends
 `m11_00_568/579/615` bind the same albedo and get it frosted under their
-snow layer. The trims and panels of `m11_00_760` stay bare in the same rooms,
-by choice (see "Deferred").
+snow layer. Then the Roundtable Hold stairs (`aet220_764` in `heavy_tpfs`,
+the atlas of `m11_00_760`, 2026-11-27): the steps should read as frost, not
+as pale wood; the trims and panels that turn near white with them, in the
+Roundtable Hold (16 placed models) and in Leyndell, and the skinned
+`AEG227_052/090`, are the price of that choice. If they read wrong, move
+the stem to `tpfs` for the normal frost or drop it (the stairs go back to
+vanilla).
 
 Owed as well (2026-11-27):
 
@@ -677,12 +688,15 @@ Measured in design Appendix E; none built.
   mod order.
 - Gifts: the Hunter gift and enemy-side effects (nothing in the catalogue
   touches enemies).
-- Leyndell and Roundtable Hold trims (`m11_00_760`, `M[AMSN][Ov_N]`, atlas
-  `AET220_764`: ornaments, wood panels, a carpet strip): a skinned exclusion
-  through `AEG227_052/090`, drawn statically by 73 binders (63 assets, 10
-  map pieces of `m11_00`/`m11_05`/`m11_70`). Left bare by choice
-  (2026-11-27): frosting the atlas would whiten every face that binds it,
-  wall panels included.
+- Snow on top for the static users of a skinned exclusion: a converted copy
+  of the matbin under a new name, the static FLVERs patched to point at it
+  and shipped in the winter mod. It would replace the Roundtable Hold frosts
+  (`m11_00_760` and `761`) with real snow: five geombnds (2.35 MB) for the
+  floor and stairs, 18 (7.73 MB) for every Roundtable Hold model drawing
+  either matbin; the trims that `aet220_764` whitens in the Roundtable Hold
+  and in Leyndell would go back to vanilla. It could serve the other skinned
+  exclusions. Needs new code and an in-game spike first (that
+  the engine resolves a renamed matbin); not built (2026-11-27).
 
 ## Pointers
 

@@ -422,7 +422,7 @@ enabled = false
 
 # Winter: snow on grounds, walls and roofs (vanilla snow shaders), frosted grass,
 # bushes, ivy and leaves (half-resolution atlases), base game and DLC. Static mod
-# built at bootstrap into data/mods/speedfog-winter/ (about 31 MB per seed). For
+# built at bootstrap into data/mods/speedfog-winter/ (about 32 MB per seed). For
 # snowfall, enable [plugin.weather] with weather = "snow" and freeze_time = false.
 # gifts = true adds a wrapped gift after every fog gate (a bonus, a malus or
 # nothing, until the next fog; always a bonus behind the start's exits); it

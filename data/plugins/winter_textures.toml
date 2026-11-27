@@ -1,6 +1,6 @@
 # Winter plugin: frosted texture packs. TPF stems under asset/aet/<family>/; the _l twin of
-# each stem is built too (see docs/plugins/winter.md, design Appendix C). 140 stems: 133 in
-# tpfs (normal frost, which keeps the texture's grain) and 7 in heavy_tpfs (heavy frost).
+# each stem is built too (see docs/plugins/winter.md, design Appendix C). 141 stems: 133 in
+# tpfs (normal frost, which keeps the texture's grain) and 8 in heavy_tpfs (heavy frost).
 
 tpfs = [
   # Chapel and Stormveil leaf clumps, gate ivy, statue vines, leaf litter
@@ -160,10 +160,10 @@ tpfs = [
 ]
 
 # Heavy frost (v = 0.78 + 0.22 lum): the Shadow Keep elevator, lever and storehouse textures and
-# the Roundtable Hold wooden floor. The elevator's and lever's dark planks under the shaft's warm,
-# dim light read as pale wood with the normal frost (checked in game 2026-11-12); the storehouse
-# and the Roundtable floor carry the heavy strength over. The catacomb ones read fine with the
-# normal frost and stay above.
+# the Roundtable Hold wooden floor and stairs. The elevator's and lever's dark planks under the
+# shaft's warm, dim light read as pale wood with the normal frost (checked in game 2026-11-12);
+# the storehouse and the Roundtable floor and stairs carry the heavy strength over. The
+# catacomb ones read fine with the normal frost and stay above.
 heavy_tpfs = [
   "aet420_389",
   "aet420_430",
@@ -186,4 +186,15 @@ heavy_tpfs = [
   # an in-game check. The albedo is also bound by the converted blends m11_00_568/579/615,
   # which get the frosted base under their snow layer, as intended.
   "aet220_122",
+  # The Roundtable Hold stairs (AEG221_415, the steps of AEG221_250) and everything else drawn
+  # with this atlas (carved ornaments, panels, a banner strip): matbin m11_00_760
+  # (M[AMSN][Ov_N]), drawn statically by 73 binders (63 assets, 10 map pieces of
+  # m11_00/m11_05/m11_70), 16 of the assets placed in the Roundtable Hold itself (m11_10), and
+  # by the skinned Leyndell mechanisms AEG227_052 (3 632 vertices) and AEG227_090 (128 097),
+  # which keep the conversion off it. The stairs use the plank area of this atlas only, but
+  # the frost takes the whole atlas: every face drawn with it turns near white, the trims and
+  # panels of the Roundtable Hold and of Leyndell included (chosen 2026-11-27, heavy like the
+  # floor next to it, owed an in-game check; if the trims read wrong, move the stem to tpfs or
+  # drop it). Only m11_00_760 binds it.
+  "aet220_764",
 ]
