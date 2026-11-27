@@ -145,35 +145,6 @@ public static class RaceItemsRegulationInjector
             Set(row, "SpEffectParam", field, value, owner);
     }
 
-    /// <summary>Writes <paramref name="value"/> converted to the cell's own
-    /// type. A value the cell cannot hold exactly is rejected rather than
-    /// rounded: a fraction on an integer cell (0.35 would be written as 0),
-    /// a number outside the cell type's range, or one that is not finite.</summary>
-    private static void Set(PARAM.Row row, string param, string field, double value, string? owner = null)
-    {
-        string where = owner == null ? "" : $"{owner}: ";
-        var cell = row.Cells.FirstOrDefault(c => c.Def.InternalName == field)
-            ?? throw new InvalidDataException(
-                $"race_items: {where}unknown field '{field}' on {param} row {row.ID}");
-        var type = cell.Value.GetType();
-        bool integerCell = type != typeof(float) && type != typeof(double);
-        if (!double.IsFinite(value) || (type == typeof(float) && Math.Abs(value) > float.MaxValue))
-            throw new InvalidDataException(
-                $"race_items: {where}field '{field}' on {param} row {row.ID}: "
-                + $"{value} does not fit a {type.Name}");
-        if (integerCell && value != Math.Truncate(value))
-            throw new InvalidDataException(
-                $"race_items: {where}field '{field}' on {param} row {row.ID} is an integer "
-                + $"({type.Name}), got {value}");
-        try
-        {
-            cell.Value = Convert.ChangeType(value, type);
-        }
-        catch (Exception e) when (e is OverflowException or InvalidCastException)
-        {
-            throw new InvalidDataException(
-                $"race_items: {where}field '{field}' on {param} row {row.ID}: "
-                + $"{value} does not fit a {type.Name}");
-        }
-    }
+    private static void Set(PARAM.Row row, string param, string field, double value, string? owner = null) =>
+        ParamCells.SetExact(row, param, field, value, "race_items:", owner);
 }

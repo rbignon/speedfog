@@ -52,7 +52,8 @@ internal sealed class WinterPlugin : SpeedFogPlugin
 
     public override void OnRegulation(Context ctx, RegulationEditor reg)
     {
-        // Task 5
+        if (Gifts)
+            WinterGiftsRegulationInjector.Inject(reg, Catalog(ctx));
     }
 
     public override void OnCommonEmevd(Context ctx)

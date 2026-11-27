@@ -125,6 +125,16 @@ public class RaceItemsRegulationInjectorTests
         Assert.Contains("stateInfo", ex.Message);
     }
 
+    [Fact]
+    public void RaceItems_still_reject_an_unknown_field_with_their_prefix()
+    {
+        var ex = Assert.Throws<InvalidDataException>(() =>
+            RaceItemsRegulationInjector.Apply(
+                BuildParamFromDef("EquipParamGoods", 250), BuildParamFromDef("SpEffect", 10600),
+                CatalogWithEffectField("nope", 1)));
+        Assert.StartsWith("race_items: item 'x' effect: unknown field 'nope' on SpEffectParam row 1450820", ex.Message);
+    }
+
     [Theory]
     [InlineData(1e300)]                     // finite, but Infinity once cast to a float
     [InlineData(double.PositiveInfinity)]
