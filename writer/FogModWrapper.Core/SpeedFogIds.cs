@@ -265,13 +265,14 @@ public static class SpeedFogIds
     /// <summary>Winter gifts param ids: EquipParamGoods rows from the goods
     /// base (gift k at base + k), marker SpEffects from the marker base, the
     /// catalogue's effect SpEffects within the effect range, and the menu icon
-    /// id. Above the race items' range and the phantom skins.</summary>
+    /// id. Above the race items' range and the phantom skins; the icon id
+    /// right after the race items' icon range (60385-60414).</summary>
     public const int WinterGiftGoodsIdBase = 1450900;
     public const int WinterGiftMaxKinds = 50;
     public const int WinterGiftMarkerIdBase = 1450950;
     public const int WinterGiftEffectIdMin = 1451000;
     public const int WinterGiftEffectIdMax = 1451099;
-    public const int WinterGiftIconId = 60407;
+    public const int WinterGiftIconId = 60415;
 
     /// <summary>Reserved EquipParamGoods and SpEffectParam ids of the race
     /// items (vanilla has neither, adjacent to the phantom skins range).</summary>

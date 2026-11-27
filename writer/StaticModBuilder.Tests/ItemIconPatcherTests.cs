@@ -194,7 +194,7 @@ public class ItemIconPatcherTests
             }
             // 60401 was the Mini's, left free when it went.
             Assert.Equal(
-                new[] { 60383, 60384, 60407 }.Concat(Enumerable.Range(60385, 22).Where(id => id != 60401)).Order(),
+                new[] { 60383, 60384, 60415 }.Concat(Enumerable.Range(60385, 22).Where(id => id != 60401)).Order(),
                 pngById.Keys.Order());
             Assert.Equal("race_items_icon_item_box.png", pngById[60396]);
             foreach (var (variant, large) in variants)
@@ -280,7 +280,7 @@ public class ItemIconPatcherTests
             Assert.Equal(24, icons.Count);
             Assert.Equal("halloween_icon_pumpkin_seed.png", icons[60383].Png);
             Assert.Equal("race_items_icon_item_box.png", icons[60396].Png);
-            Assert.Equal("winter_icon_gift.png", icons[60407].Png);
+            Assert.Equal("winter_icon_gift.png", icons[60415].Png);
             // MakeDataDir gives every PNG its own colour, so its own hash.
             foreach (var (png, sha256) in icons.Values)
             {

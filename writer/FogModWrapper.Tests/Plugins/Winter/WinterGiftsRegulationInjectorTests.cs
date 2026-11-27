@@ -46,7 +46,7 @@ public class WinterGiftsRegulationInjectorTests
 
     private const string Header = """
         [icon]
-        id = 60407
+        id = 60415
         png = "winter_icon_gift.png"
 
         [goods]
@@ -76,7 +76,7 @@ public class WinterGiftsRegulationInjectorTests
         {
             var row = goods[1450900 + k]!;
             Assert.NotNull(row);
-            Assert.Equal((ushort)60407, row["iconId"].Value);
+            Assert.Equal((ushort)60415, row["iconId"].Value);
             Assert.Equal(1450950 + k, row["refId_default"].Value);
             Assert.Equal((byte)2, row["refCategory"].Value);
             Assert.Equal((byte)1, row["isConsume"].Value);

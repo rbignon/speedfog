@@ -7,7 +7,7 @@ public class WinterGiftsPlanTests
 {
     private const string Toml = """
         [icon]
-        id = 60407
+        id = 60415
         png = "winter_icon_gift.png"
 
         [goods]

@@ -51,7 +51,7 @@ public class WinterGiftsTextInjectorTests : IDisposable
             new WinterGift(1, "b", "B", null, "malus", 10, new GiftDuration(GiftDurationKind.Instant, 0),
                 "You feel worse", null, null, null),
         };
-        return new WinterGiftsCatalog(60407, "winter_icon_gift.png", goods, gifts);
+        return new WinterGiftsCatalog(60415, "winter_icon_gift.png", goods, gifts);
     }
 
     private static FMG ReadFmg(string path, string fileName)

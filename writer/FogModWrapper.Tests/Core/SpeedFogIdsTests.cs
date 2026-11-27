@@ -233,6 +233,25 @@ public class SpeedFogIdsTests
     }
 
     [Fact]
+    public void IconIds_DoNotOverlap()
+    {
+        // One namespace, one 05_dummy overlay: ItemIconPatcher replaces
+        // textures by name, so two features on one id would share a texture.
+        var raceItems = Enumerable.Range(
+            SpeedFogIds.RaceItemIconIdMin,
+            SpeedFogIds.RaceItemIconIdMax - SpeedFogIds.RaceItemIconIdMin + 1).ToHashSet();
+        var singles = new[]
+        {
+            SpeedFogIds.HalloweenGoldenSeedIcon,
+            SpeedFogIds.HalloweenSacredTearIcon,
+            SpeedFogIds.WinterGiftIconId,
+        };
+        Assert.Equal(singles.Length, singles.Distinct().Count());
+        Assert.All(singles, id => Assert.DoesNotContain(id, raceItems));
+        Assert.Equal(60415, SpeedFogIds.WinterGiftIconId);
+    }
+
+    [Fact]
     public void RelayRuneSpEffects_StayClearOfEveryOtherSpEffectRow()
     {
         int first = SpeedFogIds.RelayRuneSpEffectBase;

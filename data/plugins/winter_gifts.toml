@@ -1,6 +1,6 @@
 # Winter gifts catalogue ([plugin.winter] gifts). See docs/plugins/winter.md.
 [icon]
-id = 60407
+id = 60415
 png = "winter_icon_gift.png"
 
 [goods]

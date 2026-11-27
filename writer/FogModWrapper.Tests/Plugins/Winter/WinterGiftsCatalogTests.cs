@@ -7,7 +7,7 @@ public class WinterGiftsCatalogTests
 {
     private const string Header = """
         [icon]
-        id = 60407
+        id = 60415
         png = "winter_icon_gift.png"
 
         [goods]
@@ -57,7 +57,7 @@ public class WinterGiftsCatalogTests
     {
         var c = WinterGiftsCatalog.Load(ShippedCatalogPath());
         Assert.Equal(13, c.Gifts.Count);
-        Assert.Equal(60407, c.IconId);
+        Assert.Equal(60415, c.IconId);
         Assert.Equal("winter_icon_gift.png", c.IconPng);
         Assert.Equal(1450900, c.Gifts[0].GoodsId);
         Assert.Equal(1450950, c.Gifts[0].MarkerId);
@@ -149,9 +149,10 @@ public class WinterGiftsCatalogTests
     [Fact]
     public void Parse_rejects_an_icon_id_other_than_the_reserved_one()
     {
-        var toml = (Header + Gift()).Replace("id = 60407", "id = 60408");
+        // 60407, the first id, sat in the race items' reserved icon range.
+        var toml = (Header + Gift()).Replace("id = 60415", "id = 60407");
         var ex = Assert.Throws<InvalidDataException>(() => WinterGiftsCatalog.Parse(toml));
-        Assert.Contains("60407", ex.Message);
+        Assert.Contains("must be 60415", ex.Message);
     }
 
     [Fact]

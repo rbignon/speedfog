@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from speedfog.race_items import ICON_ID_RANGE as RACE_ITEM_ICON_ID_RANGE
 from speedfog.spoiler import append_winter_gifts_to_spoiler
 from speedfog.winter_gifts import (
     WINTER_GIFT_EFFECT_ID_MAX,
@@ -22,7 +23,7 @@ CS_IDS = Path(__file__).parent.parent / "writer/FogModWrapper.Core/SpeedFogIds.c
 
 HEADER = """
 [icon]
-id = 60407
+id = 60415
 png = "winter_icon_gift.png"
 
 [goods]
@@ -237,6 +238,12 @@ def test_shared_entrance_gets_one_draw():
 def test_reserved_ranges_match_the_csharp_ones(constant, value):
     match = re.search(rf"\b{constant}\s*=\s*(\d+)", CS_IDS.read_text(encoding="utf-8"))
     assert match and int(match.group(1)) == value
+
+
+def test_gift_icon_is_outside_the_race_items_icon_range():
+    # One overlay, textures replaced by name: the ids must not meet.
+    assert WINTER_GIFT_ICON_ID == 60415
+    assert WINTER_GIFT_ICON_ID not in RACE_ITEM_ICON_ID_RANGE
 
 
 def test_spoiler_section_lists_one_line_per_connection(tmp_path):

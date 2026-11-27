@@ -806,7 +806,7 @@ def test_stale_icon_overlay_reports_a_catalog_it_cannot_read(tmp_path: Path) -> 
 
 
 _GIFT_PNG = "winter_icon_gift.png"
-_GIFT_ICON_ID = 60407
+_GIFT_ICON_ID = 60415
 
 
 def _add_gift_icon(root: Path, *, record: bool = True) -> None:
