@@ -57,8 +57,9 @@ SpeedFog uses a **dedicated base `1050290000`**, in map coordinates m60_50_29_00
 | 1050290500-1050290999 | 0xxx offsets 500-999 | Saved (persistent) | Relay flags raised by the racing mod: lock (500), Chapel warp (501), travel lock (503), Roundtable warp (504), connection warps (510-999); fast travel flag (502, set by the plugin's own event, the opposite of the travel lock); 505-509 free | RelayPlugin |
 | 1050294000-1050294999 | 4xxx offsets 0-999 | Saved (persistent) | Zone tracking, finish event, death markers | ZoneTrackingInjector, RunCompleteInjector, DeathMarkerInjector |
 | 1050297000-1050297999 | 7xxx offsets 0-999 | Saved (persistent) | Relay flags written by the racing mod: boss loot received (0-199, one per `relay.loot` entry), token (900-923, bit b at 900 + b); page flag (999, set by the plugin's own event so the game allocates the category) | RelayPlugin |
-| 1050298000-1050298399 | 8xxx offsets 0-399 | Saved (persistent) | Winter gift arrival flags (one per entrance region, `1050298000 + i`): set before the warp, waited on and cleared by the arrival event | ZoneTrackingInjector (via RegionToFlags), WinterPlugin |
+| 1050298000-1050298399 | 8xxx offsets 0-399 | Saved (persistent) | Winter gift arrival flags (one per entrance region, `1050298000 + i`): set before the warp, polled and cleared by the arrival event | ZoneTrackingInjector (via RegionToFlags), WinterPlugin |
 | 1050298500-1050298549 | 8xxx offsets 500-549 | Saved (persistent) | Winter gift active flags (one per gift kind, `1050298500 + k`): raised by the use event, dropped at the next arrival | WinterPlugin |
+| 1050298600-1050298999 | 8xxx offsets 600-999 | Saved (persistent) | Winter gift delivered flags (one per arrival flag, `1050298600 + i`, same index): raised by the arrival event once it gave the region's gift; a re-entry with it on gives nothing | WinterPlugin |
 
 All ranges use saved flags (persist across area reloads):
 - Category 1050290 (offset 0-999): persistent mod state (items given, etc.), the race item goods' use/removal flags, the talisman removal flags and the relay flags
@@ -66,7 +67,7 @@ All ranges use saved flags (persist across area reloads):
   (so generator EMEVD must never wait on these: features needing "player entered
   cluster X" set their own 1050290xxx mirror flags, see the Halloween jumpscares)
 - Category 1050297 (offset 0-999): the relay's loot, token and page flags, see `docs/plugins/relay.md` ("Second flag category")
-- Category 1050298 (offsets 0-399 and 500-549): the winter gifts' arrival and active flags, see `docs/plugins/winter.md` ("Gifts"); allocated by the arrival events, which wait on its flags
+- Category 1050298 (offsets 0-399, 500-549 and 600-999): the winter gifts' arrival, active and delivered flags, see `docs/plugins/winter.md` ("Gifts"); allocated by the arrival events, which read its flags
 
 ### Saved Flags (1050290xxx)
 
@@ -137,6 +138,9 @@ Event ID ranges and auxiliary flags are declared centrally in
 | 755865700 | RaceItemsPlugin | common.emevd | Race items (opt-in): use events at `base + n` (usable goods only), removal events at `base + 50 + n`, n = goods id - 1450800 (capacity 100) |
 | 755865800 | RaceItemsPlugin | common.emevd | Race items (opt-in): talisman removal events at `base + n`, n = the talisman's index in `data/plugins/race_items_talismans.toml` (capacity 200) |
 | 755866000 | RelayPlugin | common.emevd | Relay (opt-in): Chapel warp at `base`, fast travel gate at `base + 1`, Roundtable warp at `base + 2`, page flag event at `base + 3`, connection warps at `base + 10 + n`, n = the connection's zone-tracking flag - 1050294000 (capacity 500) |
+| 755866500 | WinterPlugin | common.emevd | Winter gifts (opt-in): one arrival event per entrance region at `base + i`, i = its arrival flag - 1050298000 (capacity 400) |
+| 755866900 | WinterPlugin | common.emevd | Winter gifts (opt-in): one use event per gift kind at `base + k`, k = the gift's index in `data/plugins/winter_gifts.toml` (capacity 50) |
+| 755866950 | WinterPlugin | common.emevd | Winter gifts (opt-in): the effect loop of a zone gift with an effect, or the darkness loop, at `base + k` (capacity 50) |
 
 All events are registered in Event 0 via `InitializeEvent` (bank 2000, id 0),
 built by `EmevdHelper.InitializeEvent`.
@@ -150,6 +154,9 @@ Allocations in regulation.bin params (not event flags). Listed here so future co
 | 1450700-1450799 | PhantomParam, SpEffectVfxParam, SpEffectParam | Phantom skins catalog | `docs/phantom-skins.md` | |
 | 1450800-1450899 | EquipParamGoods, SpEffectParam | RaceItemsPlugin | `SpeedFogIds.RaceItemParamIdMin/Max`, `RaceItemGoodsIdMax`, `RaceItemEffectIdMin/Max`, `data/plugins/race_items.toml` | Race items: goods id = marker SpEffect id, in 1450800-1450819 (1450800 Shield, 1450801 Race Item); item effect SpEffects in 1450820-1450849; vanilla has neither (checked 2026-11-12) |
 | 1450850-1450899 | NpcParam, NpcThinkParam | RaceItemsPlugin | `SpeedFogIds.RaceItemNpcParamIdMin/Max`, `RaceItemHunterTierCount`, `data/plugins/race_items.toml` `[hunter]`, `speedfog/race_items.py` `NPC_PARAM_RANGE` | The Hunter: one NpcParam per tier at 1450850 + (tier - 1), tiers 1 to 34 (1450850-1450883), and NpcThinkParam 1450850; the rest of the range is spare. Separate tables from the goods and SpEffect rows above, which share the numbers |
+| 1450900-1450949 | EquipParamGoods | WinterPlugin | `SpeedFogIds.WinterGiftGoodsIdBase`, `WinterGiftMaxKinds`, `data/plugins/winter_gifts.toml` | Winter gift goods: gift k at 1450900 + k (template 250, the race items' field recipe) |
+| 1450950-1450999 | SpEffectParam | WinterPlugin | `SpeedFogIds.WinterGiftMarkerIdBase` | Winter gift markers: gift k's at 1450950 + k (template 10600, `effectEndurance 1`), applied by the goods on use |
+| 1451000-1451099 | SpEffectParam | WinterPlugin | `SpeedFogIds.WinterGiftEffectIdMin/Max`, `effect` in `data/plugins/winter_gifts.toml` | Winter gift effects, catalogue ids (1451001-1451011 today) |
 | 755890000 | NpcParam | UntouchableBossInjector | `SpeedFogIds.UntouchableBossNpcRow` | Boss clone; outside 5280-band to avoid nerflantern patching |
 | 755890000 | SpEffectParam | UntouchableBossInjector | `SpeedFogIds.UntouchableBossSpEffectRow` | Partial damage-cut state for boss |
 | 755890000 | NpcThinkParam | AmbientSpawnInjector | `SpeedFogIds.HostileGreeterThinkRow` | Greeter think row (species basis: untouchable 52800000 or wormface 45700100, perception capped at `GREETER_AGGRO_DIST`) |
@@ -170,6 +177,7 @@ Menu icon ids (a third namespace, not entity ids nor param rows). Vanilla icon i
 |-------|-------|-----------|-------|
 | 60383-60384 | Halloween plugin | `SpeedFogIds.HalloweenGoldenSeedIcon`, `HalloweenSacredTearIcon` | Golden Seed pumpkin, corrupted Sacred Tear |
 | 60385-60414 | RaceItemsPlugin | `SpeedFogIds.RaceItemIconIdMin/Max`, `[icons]` in `data/plugins/race_items.toml` | One icon per item kind (60385-60395) and the Race Item goods' item box (60396); 60397-60403 the Star, Vanish, Unseen Foes, Slow-mo, (60401 free, the Mini's until it went), Giant and Camera, 60404-60406 the Talisman Thief, Junk Weapon and Hunter, 60407-60414 spare |
+| 60415 | WinterPlugin | `SpeedFogIds.WinterGiftIconId`, `[icon]` in `data/plugins/winter_gifts.toml` | The winter gift, shared by every gift goods; right after the race items' range |
 
 ## Reserved FMG Entry IDs
 
@@ -179,6 +187,8 @@ ids, per FMG file).
 | Range | FMG | Owner | Reference | Notes |
 |-------|-----|-------|-----------|-------|
 | 1450800-1450899 | GoodsName, GoodsInfo, GoodsCaption (engus + frafr) | RaceItemsPlugin | `data/plugins/race_items.toml` | Entry id = goods id (the Shield and the Race Item; items have no texts of their own) |
+| 1450900-1450949 | GoodsName, GoodsInfo, GoodsCaption (item_dlc02.msgbnd.dcx, engus + frafr) | WinterPlugin | `[goods]` in `data/plugins/winter_gifts.toml` | Entry id = gift goods id; one text set for every gift |
+| 1450900-1450949 | EventTextForMap (menu_dlc02.msgbnd.dcx, engus + frafr) | WinterPlugin | `reveal` in `data/plugins/winter_gifts.toml` | The blinking reveal message of gift k, entry id = its goods id (the id the use event passes to `DisplayBlinkingMessage`) |
 | 755890000-755890099 | NpcName (item_dlc02.msgbnd.dcx, engus + frafr) | BossNameInjector | `SpeedFogIds.BossNameFmgIds` | Healthbar names of relocated enemies with no vanilla NpcName entry of that text, one id per distinct name (`docs/boss-healthbar-names.md`). Vanilla NpcName ids sit in the 9xxxxxxxx band; the Item Randomizer's `editnames` allocator (off) starts at 907770000 |
 
 ## Risks & Constraints

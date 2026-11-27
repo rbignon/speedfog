@@ -120,6 +120,14 @@ neutral (Coal); a seed shows no hint of what is behind a gate. The final boss
 entrance gives a gift too. Two connections merging on one entrance gate give
 one gift, whichever way the racer comes in.
 
+A gift is delivered once per entrance. Walking back through the fog and in
+again, or dying before resting at a grace of the new zone and walking back
+in, gives nothing and keeps the current effect: a malus cannot be shed and
+Candy Cane cannot be farmed. Accepted residual: a racer who backtracks to
+another branch and comes back into an already visited zone keeps the gift
+state of the last new zone (say A to B, back to A, A to C, back to A, A to B
+again: the racer is in B with C's gift).
+
 The 13 gifts (`data/plugins/winter_gifts.toml`, weight 10 each, so uniform):
 
 | Key | Kind | Duration | Effect |
@@ -150,12 +158,20 @@ The 13 gifts (`data/plugins/winter_gifts.toml`, weight 10 each, so uniform):
    (`event_map` keys) count: other plugins append mirror flags there first
    (Halloween jumpscares). An entrance with an alternate side (AlternateFlag)
    sits in two regions: each gets its own arrival with the same gift.
-3. One arrival event per region (common.emevd) waits its flag, then 2 s, then
-   engine flag 2200 OFF (the world clock runs again after the load). If the
-   darkness gift's active flag is ON it deactivates the gparam override. It
-   then clears every active flag, takes back every gift goods, gives the
-   drawn goods (`DirectlyGivePlayerItem`, flag 6001), clears its arrival
-   flag and restarts.
+3. One arrival event per region (common.emevd) reads its arrival flag every
+   10 frames (`ARRIVAL_POLL_FRAMES`) instead of waiting on it: a common.emevd
+   wait misses a flag changed during a loading screen (seen in game by the
+   relay, see `RelayInjector.InjectFastTravelEvent`), and zone tracking sets
+   the flag in the frame of the warp. When the flag is ON and the region's
+   delivered flag is already ON (a re-entry), it clears the arrival flag and
+   restarts without touching anything else. Otherwise it waits 2 s, then
+   engine flag 2200 OFF (the world clock runs again after the load) or 15 s
+   (`ARRIVAL_LOAD_TIMEOUT_SECONDS`), whichever comes first. If the darkness
+   gift's active flag is ON it deactivates the gparam override. It then
+   clears every active flag, takes back every gift goods, gives the drawn
+   goods (`DirectlyGivePlayerItem`, flag 6001), raises its delivered flag,
+   clears its arrival flag and restarts. The two flags change last, so a
+   quit-out in the middle of the sequence replays it on the next load.
 4. One use event per gift kind waits the kind's marker SpEffect (applied by
    the goods on use, `effectEndurance 1`, not saved). Zone kinds raise their
    active flag, timed and instant kinds apply their effect once. It shows
@@ -176,7 +192,7 @@ Roundtable Hold, the Specimen Storehouse and Enir-Ilim.
 Read by both sides (Python `load_winter_gifts_catalog`, C#
 `WinterGiftsCatalog`), strict on unknown keys.
 
-- `[icon]`: `id` (60407) and `png` (`winter_icon_gift.png`).
+- `[icon]`: `id` (60415) and `png` (`winter_icon_gift.png`).
 - `[goods]`: `id_base` (1450900), `name`, `info`, `caption` and their `fr_*`
   twins. One text set for every gift goods: the reveal names the gift.
 - `[[gift]]`: `key`, `name`, `fr_name`, `kind` (`bonus`, `malus`,
@@ -184,6 +200,10 @@ Read by both sides (Python `load_winter_gifts_catalog`, C#
   seconds), `reveal` and `fr_reveal` (the blinking message), and either
   `effect = { id, template, fields }` or `extra = "darkness"`.
   `fields` names SpEffectParam fields; an unknown field fails the row write.
+  `template` is the SpEffectParam row copied and must be a positive integer
+  (`GameEditor.AddRow` writes a default row for a negative one).
+- `extra = "darkness"` requires `duration = "zone"` and no `effect`: its
+  loop runs on the active flag until the next fog gate.
 - French texts are optional on both sides: a missing `fr_*` falls back to
   English.
 - At most 50 gifts; effect ids must lie in 1451000-1451099.
@@ -195,26 +215,29 @@ Read by both sides (Python `load_winter_gifts_catalog`, C#
 | Gift goods (EquipParamGoods, template 250, the race items' field recipe) | `1450900 + k`, k up to 50 |
 | Marker SpEffects (template 10600, `effectEndurance 1`) | `1450950 + k` |
 | Effect SpEffects (catalogue ids) | 1451001-1451011 (range 1451000-1451099) |
-| Icon | 60407 (`data/plugins/winter_icon_gift.png`) |
+| Icon | 60415 (`data/plugins/winter_icon_gift.png`), right after the race items' range 60385-60414 |
 | Arrival flags (saved) | `1050298000 + i`, one per entrance region, up to 400 |
 | Active flags (saved) | `1050298500 + k`, one per gift kind, up to 50 |
+| Delivered flags (saved) | `1050298600 + i`, one per arrival flag (same index), up to 400 |
 | Arrival events | `755866500 + i` |
 | Use events | `755866900 + k` |
 | Loop events | `755866950 + k` |
 
-Category 1050298 is allocated by the arrival events, which wait on its flags
+Category 1050298 is allocated by the arrival events, which read its flags
 (category 1050297 is the relay's). Zone effects have `effectEndurance 2`,
 timed effects their seconds, instant ones keep the template's. Rows are
 written through `ParamCells.SetExact` (shared with race items), which checks
 field names and values against the paramdefs. The racing mod never reads or
-clears the arrival or active flags.
+clears the arrival, active or delivered flags.
 
 ### Texts and icon
 
 `GoodsName`, `GoodsInfo` and `GoodsCaption` go to `item_dlc02.msgbnd.dcx`.
 The reveal texts go to `EventTextForMap.fmg` of `menu_dlc02.msgbnd.dcx` (the
-FMG of the heavy door text 4200), id = goods id, in engus and frafr. The
-icon 60407 is a third source of the shared icons overlay
+FMG of the heavy door text 4200), id = goods id, in engus and frafr. Other
+game languages get no gift text (a nameless gift and an empty reveal), a
+limit shared with the race items. The icon 60415 is a third source of the
+shared icons overlay
 (`data/mods/speedfog-icons/`, next to the Halloween pair and
 `race_items.toml [icons]`); the overlay ships when Halloween, race items or
 winter gifts is on, and `stale_icon_overlay` checks the gift icon only when
@@ -224,15 +247,30 @@ gifts are on. The PNG is a 768x768 placeholder drawn by
 is header-only today and renames nothing (winter boss names are a content
 task).
 
+### Deployment
+
+A generating host must republish FogModWrapper and StaticModBuilder and
+re-run the bootstrap before its first gifts seed. A stale
+`FogModWrapper.exe` that predates the winter plugin ignores the gifts (an
+unknown plugin table; graph.json 4.17 only gets a version warning) and
+nothing catches it. The bootstrap rebuilds the icons overlay with the gift
+icon; an overlay built before the icon moved to 60415 records 60407, and
+`stale_icon_overlay` refuses a gifts seed until it is rebuilt.
+
 ### Failure modes
 
 The build (or generation) fails, naming the cause, on: gifts on with no
 `winter_gifts` block, a connection flag without a gift, one region with two
 gift keys (a hand-edited graph.json), an unknown gift key, more than 400
 entrance regions, more than 50 gifts, an effect id outside its range, an
-unknown SpEffectParam field. It also fails when `gifts` is on and
-regulation.bin was unavailable (`RegulationPhase` skips every plugin hook
-then, and `WinterPlugin.OnModDirLate` throws). The spoiler gets a WINTER
+effect template that is not a positive integer, a darkness gift with another
+duration or an effect, an unknown SpEffectParam field, a common.emevd
+without event 0, a game msg directory, bnd or FMG missing for the texts. It
+also fails when `gifts` is on and regulation.bin was unavailable
+(`RegulationPhase` skips every plugin hook then, and
+`WinterPlugin.OnModDirLate` throws). A `[plugin.winter]` mistake (`gifts`
+without `enabled = true`, a non-boolean `gifts`) is reported by `speedfog`
+as an invalid config, exit code 1, before the DAG is generated. The spoiler gets a WINTER
 GIFTS section (one line per connection) and generation prints `Winter gifts:
 N entrances (key count, ...)`.
 
@@ -241,9 +279,11 @@ N entrances (key count, ...)`.
 Nothing of the gifts has been checked in game yet.
 
 - Gift popup after a fog: it shows after the loading screen, not during it.
-  If it shows during the load or the gift is missing, the EMEVD read of flag
-  2200 is the suspect (never verified: a permanent ON blocks every gift, a
-  permanent OFF leaves only the 2 s wait).
+  If it shows during the load or the gift is missing, two suspects: the
+  arrival flag (polled every 10 frames; a flag the event never sees ON gives
+  nothing) and the EMEVD read of flag 2200 (never verified: a permanent ON
+  delays every gift to the 15 s bound, a permanent OFF leaves only the 2 s
+  wait).
 - Gift in the quick slot; opening it; the blinking reveal text (engus and
   frafr).
 - Each of the 13 effects once. Firecracker: HP loss sign and size, and a
@@ -251,6 +291,8 @@ Nothing of the gifts has been checked in game yet.
 - Persistence through a grace rest, a quit-out and a death.
 - The effect ends at the next fog; an unopened gift is discarded there.
 - A shared entrance gives one gift.
+- Re-entering an entrance after a backtrack, and after a death without a
+  rested grace in the new zone: no new gift, the current effect kept.
 - The final boss entrance gift.
 - Darkness ends at the next fog. A darkness gift still active at a fog into
   an evergaol, the Roundtable Hold, the Specimen Storehouse or Enir-Ilim: the
@@ -259,6 +301,8 @@ Nothing of the gifts has been checked in game yet.
 - `RemoveItemFromPlayer` on a goods the player does not hold is a no-op (the
   first arrival removes 13 goods the player never had).
 - A racing session with the mod connected: no cheat flag raised.
+- A game language other than English and French: a nameless gift and an
+  empty reveal (known limit, shared with the race items).
 
 ## Racing activation
 

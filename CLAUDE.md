@@ -64,6 +64,7 @@ speedfog/
 │   ├── tarnished.py         # Tarnished Pack showcase: class loadout + Torrent skin draws
 │   ├── race_items.py        # Race items catalog loader (data/plugins/race_items.toml -> graph.json race_items)
 │   ├── relay_loot.py        # Merge FogModWrapper's relay_loot.json (each boss's loot) into graph.json relay.loot after the build, then delete it
+│   ├── winter_gifts.py      # Winter gifts catalogue loader (data/plugins/winter_gifts.toml) + per-entrance gift draw (graph.json winter_gifts)
 │   ├── boss_arena_constraints.py  # Boss/arena tag model, compat check, matcher
 │   ├── fog_mod.py           # FogMod wrapper (runs FogModWrapper.exe)
 │   ├── item_randomizer.py   # Item Randomizer integration
@@ -111,7 +112,7 @@ speedfog/
 │   │   └── script/<name>-luabnd-dcx/  # WitchyBND-unpacked layout, repacked at bootstrap
 │   ├── mods-src/speedfog-winter/  # Winter overlay: authored binders copied verbatim into data/mods/speedfog-winter/ at bootstrap (chr/: Frozen Reindeer Torrent skin, three binders, 6.6 MB; not tracked yet, copy the folder onto a generating host by hand; without it the bootstrap warns and the build ships no skin)
 │   ├── mods/speedfog/       # StaticModBuilder output + WitchyBND repacks + user overrides (gitignored)
-│   ├── mods/speedfog-icons/  # Item icon overlay (05_dummy.tpf.dcx superset: Halloween + race item icons), built at bootstrap, shipped only when [plugin.halloween] or [plugin.race_items] is enabled (gitignored; the sibling speedfog-icons.inputs.json records the icon ids and PNG hashes it was built from, which speedfog compares to the sources before generating a seed)
+│   ├── mods/speedfog-icons/  # Item icon overlay (05_dummy.tpf.dcx superset: Halloween, race item and winter gift icons), built at bootstrap, shipped only when [plugin.halloween], [plugin.race_items] or [plugin.winter] gifts is enabled (gitignored; the sibling speedfog-icons.inputs.json records the icon ids and PNG hashes it was built from, which speedfog compares to the sources before generating a seed)
 │   └── mods/speedfog-winter/  # Winter static mod (two converted material binders + 276 frosted TPFs + the overlay's chr/ Torrent skin, ~30 MB), built at bootstrap, shipped only when [plugin.winter] is enabled (gitignored; built in a sibling speedfog-winter.building/ and moved into place, so it is complete or absent; the sibling speedfog-winter.report.txt lists the skinned exclusions, per-binder and per-rule counts, per-stem texture counts)
 ├── writer/                  # C# - Mod file generation
 │   ├── lib/                 # DLLs (FogMod, RandomizerCommon, SoulsFormats, etc.)
@@ -122,7 +123,7 @@ speedfog/
 │   │   ├── ShopIdAllocator.cs  # Shop ID allocation utilities
 │   │   ├── MapSplitsLoader.cs  # Load data/map_splits.toml (synthetic zones/fogs)
 │   │   ├── PhaseTimer.cs    # Per-phase timing (standard timer, no ad-hoc Stopwatches)
-│   │   └── Plugins/         # Plugin catalogue loaders and records: Themes/ (TextThemeCatalogLoader, TextThemeCatalog), Halloween/ (HalloweenDecorLoader), RaceItems/ (RaceItemsCatalog), Relay/ (RelayBossLoot.cs: the boss loot table loader RelayBossLootTable, the loot records, the item id encoding)
+│   │   └── Plugins/         # Plugin catalogue loaders and records: Themes/ (TextThemeCatalogLoader, TextThemeCatalog), Halloween/ (HalloweenDecorLoader), RaceItems/ (RaceItemsCatalog), Relay/ (RelayBossLoot.cs: the boss loot table loader RelayBossLootTable, the loot records, the item id encoding), Winter/ (WinterGiftsCatalog)
 │   ├── FogModWrapper/       # Fog gate writer - thin wrapper calling FogMod.dll
 │   │   ├── Program.cs       # CLI entry point + ordered list of pipeline phases
 │   │   ├── Pipeline/        # Context (shared phase state) + one class per phase (LoadInputs ... ModDir)
@@ -182,7 +183,7 @@ speedfog/
 │   │   ├── Plugins/         # C# side of the [plugin.<name>] tables (contract: docs/plugins/README.md)
 │   │   │   ├── SpeedFogPlugin.cs  # Plugin base class: no-op hooks the pipeline phases call
 │   │   │   ├── PluginRegistry.cs  # Enabled plugins in execution order (summer, weather, halloween, winter, race_items, relay)
-│   │   │   ├── Themes/      # TextTheme: cosmetic text reskins shared by summer and halloween
+│   │   │   ├── Themes/      # TextTheme: cosmetic text reskins shared by summer, halloween and winter (header-only)
 │   │   │   ├── Summer/      # SummerPlugin (text theme only)
 │   │   │   ├── Weather/     # WeatherPlugin + WeatherInjector (force weather / pin clock hour)
 │   │   │   ├── RaceItems/   # RaceItemsPlugin + injectors (regulation rows, EMEVD use and removal events, texts) for [plugin.race_items]
@@ -330,7 +331,7 @@ speedfog/
 | `docs/plugins/halloween-icons.md` | Halloween item icon redirect (Golden Seed, Sacred Tear): 05_dummy overlay + iconId redirect, EXPERIMENT status, revert path, fallbacks |
 | `docs/plugins/halloween-jumpscares.md` | Halloween jumpscares: layer draw (JumpscarePlanner), hidden c5280 actors, warp-onto-player event, ids, owed in-game checks |
 | `docs/plugins/halloween-darkness.md` | Halloween darkness: vanilla evergaol gparam override re-applied from common.emevd, area interactions, rejected custom-gparam approach, owed in-game checks |
-| `docs/plugins/winter.md` | Winter plugin: static mod built at bootstrap (scan of the vertex layouts, two matbin binders, 276 frosted half-resolution TPFs), `[plugin.winter]` + weather companion, winter gifts (`gifts = true`: a wrapped gift after every fog gate, catalogue, mechanism, ids and flags, owed in-game pass), racing activation lines, `WINTER FAILED` and `--no-winter`, measured sizes and times, validation status (offline diff against the spike, in-game pass done November 2026), deferred families and trees |
+| `docs/plugins/winter.md` | Winter plugin: static mod built at bootstrap (scan of the vertex layouts, two matbin binders, 276 frosted half-resolution TPFs), `[plugin.winter]` + weather companion, winter gifts (`gifts = true`: a wrapped gift after every fog gate, delivered once per entrance, catalogue, mechanism, ids and flags, deployment, owed in-game pass), racing activation lines, `WINTER FAILED` and `--no-winter`, measured sizes and times, validation status (offline diff against the spike, in-game pass done November 2026), deferred families and trees |
 | `docs/plugins/relay.md` | Relay plugin: lock flag on graph warps, travel lock and the Chapel and Roundtable fast travel gate, per-connection, Chapel and Roundtable warp events, flag derivation, second flag category (loot, token and page flags), boss loot export (lot table and its regeneration, warnings, graph.json merge), in-game checks |
 | `docs/plugins/race-items.md` | Race items plugin: goods and item tables, reserved ids and flags, goods/SpEffect rows, use and removal events, texts, icon replacement, calibration values, in-game checks |
 | `docs/plugins/weather.md` | Weather plugin: force weather + pin clock hour, accepted names, event mechanism |
@@ -419,12 +420,12 @@ speedfog/
 | `SpeedFogPlugin` | Base class of the C# side of a `[plugin.<name>]` table: no-op hooks the phases call (`AfterFogModWrite`, `OnPatchEmevd`, `OnCommonEmevd`, `OnRegulation`, `TextThemeName`, `OnModDirMsb`, `OnModDirLate`); plugin state lives in the object (see `docs/plugins/README.md`) |
 | `PluginRegistry` | Creates the enabled, known plugins in execution order (summer, weather, halloween, winter, race_items, relay) at the end of `LoadInputsPhase` and names them from its entries (plugin classes do not repeat their config key); each parses its table on creation |
 | `SummerPlugin` / `WeatherPlugin` / `HalloweenPlugin` / `WinterPlugin` / `RaceItemsPlugin` / `RelayPlugin` | The plugins (`WinterPlugin`: text theme and `[plugin.winter] gifts`, see `docs/plugins/winter.md`; `RaceItemsPlugin`: see `docs/plugins/race-items.md`; `RelayPlugin`: see `docs/plugins/relay.md`); `HalloweenPlugin` owns the parsed settings, the jumpscare plan and the regulation-to-MSB row guards |
-| `WinterGiftsPlan` | Builds the gift arrival plan from `RegionToFlags`, `event_map` and graph.json `winter_gifts` (connection flags only; an alternate side gets its own arrival; fails on a flag without a gift, a region with two keys, more than 400 regions) and appends the arrival flags (1050298000 + i) to `RegionToFlags` |
+| `WinterGiftsPlan` | Builds the gift arrival plan from `RegionToFlags`, `event_map` and graph.json `winter_gifts` (connection flags only; an alternate side gets its own arrival; fails on a flag without a gift, a region with two keys, more than 400 regions) and appends the arrival flags (1050298000 + i) to `RegionToFlags`; each arrival's delivered flag (1050298600 + i) follows from its index |
 | `WinterGiftsRegulationInjector` | Writes the gift goods (1450900 + k), marker SpEffects (1450950 + k) and effect SpEffects (catalogue ids in 1451000-1451099) into regulation.bin through `ParamCells` |
-| `WinterGiftsEmevdInjector` | Writes the per-region arrival events, per-kind use events and effect/darkness loops into common.emevd (see `docs/plugins/winter.md`, "Gifts") |
+| `WinterGiftsEmevdInjector` | Writes the per-region arrival events (arrival flag polled every 10 frames, gift delivered once per region through its delivered flag 1050298600 + i, load wait on flag 2200 bounded at 15 s), per-kind use events and effect/darkness loops into common.emevd (see `docs/plugins/winter.md`, "Gifts") |
 | `WinterGiftsTextInjector` | Gift goods texts (item_dlc02.msgbnd.dcx) and the blinking reveal texts (EventTextForMap.fmg of menu_dlc02.msgbnd.dcx), engus + frafr |
 | `ParamCells` | `SetExact`: writes a param cell by field name, refusing unknown fields and values the cell type cannot hold exactly; shared by `RaceItemsPlugin` and the winter gift rows |
-| `TextTheme` | Cosmetic text reskins per theme, summer + halloween, applied by `ModDirPhase` for each plugin's `TextThemeName` |
+| `TextTheme` | Cosmetic text reskins per theme, summer + halloween + winter (header-only, renames nothing), applied by `ModDirPhase` for each plugin's `TextThemeName` |
 | `MsgBndEditor` | Shared msgbnd editing for the engus + frafr text injectors (`TextTheme`, `BossNameInjector`): mod copy over vanilla, written only on change |
 | `BossNameInjector` | Healthbar names of relocated enemies (graph.json `boss_names`): resolves each name to a NpcName id (exact vanilla engus match, else a `SpeedFogIds.BossNameFmgIds` entry written to engus + frafr) and repoints the arena's `DisplayBossHealthBar` nameId in the map EMEVD, leaving alone the arenas the randomizer already named; runs before `TextTheme` and hands it the allocated {name -> id} so a theme can reskin them by `boss_name` (see `docs/boss-healthbar-names.md`) |
 | `TextThemeCatalogLoader` | Loads and validates `data/plugins/<theme>.toml` |
@@ -476,7 +477,7 @@ speedfog/
 | `WinterTextureBuilder` / `FrostEncoder` / `DdsImage` | Frost 276 TPFs (foliage, elevator, lever and staircase textures) at half resolution (albedos re-encoded BC1 1-bit alpha at the catalogue's `FrostStrength`, normal or heavy; other textures lose their top mip) |
 | `WinterOverlay` | Copies every file under `data/mods-src/speedfog-winter/` (the Torrent skin binders) verbatim into the winter build; optional folder, a collision with a built file fails the build |
 | `WinterReport` | Writes `data/mods/speedfog-winter.report.txt` (not shipped) |
-| `ItemIconPatcher` | Ships the Halloween icons (Golden Seed/Sacred Tear) and the 21 race item icons (20 item icons + the Race Item goods' item box) as one 05_dummy.tpf.dcx superset, a 160x160 `MENU_ItemIcon_<id>` and a `MENU_Knowledge_<id>` (inventory detail panel; 160x160 too, reusing the small encode: the vanilla 1024/512 sizes cost minutes of BC7 under Wine) per icon, both from one square PNG; records the id, PNG name and SHA-256 of every icon in the sibling `<icons-dir>.inputs.json` once both variants are written, the record `stale_icon_overlay` (`speedfog/packaging.py`) compares to the sources (`--icons-dir`, opt-in overlay output, see `docs/plugins/halloween-icons.md` and `docs/plugins/race-items.md`) |
+| `ItemIconPatcher` | Ships the Halloween icons (Golden Seed/Sacred Tear), the 21 race item icons (20 item icons + the Race Item goods' item box) and the winter gift icon (60415, `[icon]` of `data/plugins/winter_gifts.toml`) as one 05_dummy.tpf.dcx superset, a 160x160 `MENU_ItemIcon_<id>` and a `MENU_Knowledge_<id>` (inventory detail panel; 160x160 too, reusing the small encode: the vanilla 1024/512 sizes cost minutes of BC7 under Wine) per icon, both from one square PNG; records the id, PNG name and SHA-256 of every icon in the sibling `<icons-dir>.inputs.json` once both variants are written, the record `stale_icon_overlay` (`speedfog/packaging.py`) compares to the sources (`--icons-dir`, opt-in overlay output, see `docs/plugins/halloween-icons.md`, `docs/plugins/race-items.md` and `docs/plugins/winter.md`) |
 | `DdsAtlas` | DX10 DDS header parsing + block-aligned BC7 extract + standalone DDS build |
 | `LayoutFile` | Menu .layout XML helpers (find/remove SubTexture entries) |
 

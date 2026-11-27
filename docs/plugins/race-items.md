@@ -384,7 +384,7 @@ large icons.
 The icons ship in the shared `data/mods/speedfog-icons/` overlay, together with
 the Halloween icons (see [halloween-icons.md](halloween-icons.md)): one
 `05_dummy.tpf.dcx` per variant (`menu/hi`, `menu/low`), shipped when Halloween,
-race items or winter gifts is enabled (the gift icon 60407 is a third source, see [winter.md](winter.md)). With the flat placeholders it weighed about 0.17 MB
+race items or winter gifts is enabled (the gift icon 60415, right after the race items' range, is a third source, see [winter.md](winter.md)). With the flat placeholders it weighed about 0.17 MB
 per seed (83 KB per variant), measured with 11 icons, before the item box.
 
 ## Calibration values
