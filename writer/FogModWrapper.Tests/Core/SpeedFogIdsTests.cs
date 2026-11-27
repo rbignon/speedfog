@@ -171,6 +171,59 @@ public class SpeedFogIdsTests
     }
 
     [Fact]
+    public void WinterGiftFlags_StayClearOfEveryOtherSavedFlagAndHaveAnEventPerSlot()
+    {
+        int arrivalFirst = SpeedFogIds.WinterGiftArrivalFlagBase;
+        int arrivalLast = arrivalFirst + SpeedFogIds.WinterGiftArrivalFlagCount - 1;
+        int activeFirst = SpeedFogIds.WinterGiftActiveFlagBase;
+        int activeLast = activeFirst + SpeedFogIds.WinterGiftActiveFlagCount - 1;
+        Assert.Equal(1050298000, arrivalFirst);
+        Assert.Equal(1050298399, arrivalLast);
+        Assert.Equal(1050298500, activeFirst);
+        Assert.Equal(1050298549, activeLast);
+        Assert.True(arrivalLast < activeFirst);
+
+        foreach (int other in new[] {
+                     SpeedFogIds.ResourcesGivenFlag, SpeedFogIds.BannerShownFlag,
+                     SpeedFogIds.RaceItemUseFlagBase, SpeedFogIds.RaceItemRemoveFlagBase,
+                     SpeedFogIds.RaceItemTalismanRemoveFlagBase, SpeedFogIds.RelayLockFlag,
+                     SpeedFogIds.RelayWarpFlagBase + SpeedFogIds.RelayWarpFlagCount - 1,
+                     SpeedFogIds.ZoneFlagBase, SpeedFogIds.ZoneFlagBase + 999,
+                     SpeedFogIds.RelayLootFlagBase, SpeedFogIds.RelayLootFlagBase + SpeedFogIds.RelayLootFlagCount - 1,
+                     SpeedFogIds.RelayTokenFlagBase, SpeedFogIds.RelayTokenFlagBase + SpeedFogIds.RelayTokenBits - 1,
+                     SpeedFogIds.RelayPageFlag })
+        {
+            Assert.False(other >= arrivalFirst && other <= arrivalLast, $"{other}");
+            Assert.False(other >= activeFirst && other <= activeLast, $"{other}");
+        }
+
+        Assert.Equal(SpeedFogIds.WinterGiftArrivalFlagCount, SpeedFogIds.WinterGiftArrivalEvents.Capacity);
+        Assert.Equal(SpeedFogIds.WinterGiftActiveFlagCount, SpeedFogIds.WinterGiftUseEvents.Capacity);
+        Assert.Equal(SpeedFogIds.WinterGiftActiveFlagCount, SpeedFogIds.WinterGiftLoopEvents.Capacity);
+        Assert.Equal(SpeedFogIds.WinterGiftMaxKinds, SpeedFogIds.WinterGiftActiveFlagCount);
+
+        // The relay's events end right before the gifts' first range.
+        Assert.True(SpeedFogIds.RelayEvents.Base + SpeedFogIds.RelayEvents.Capacity <= SpeedFogIds.WinterGiftArrivalEvents.Base);
+        Assert.Contains(SpeedFogIds.WinterGiftArrivalEvents, SpeedFogIds.EventRanges);
+        Assert.Contains(SpeedFogIds.WinterGiftUseEvents, SpeedFogIds.EventRanges);
+        Assert.Contains(SpeedFogIds.WinterGiftLoopEvents, SpeedFogIds.EventRanges);
+    }
+
+    [Fact]
+    public void WinterGiftParamIds_StayClearOfTheRaceItems()
+    {
+        int goodsEnd = SpeedFogIds.WinterGiftGoodsIdBase + SpeedFogIds.WinterGiftMaxKinds - 1;
+        int markerFirst = SpeedFogIds.WinterGiftMarkerIdBase;
+        int markerEnd = markerFirst + SpeedFogIds.WinterGiftMaxKinds - 1;
+        Assert.True(SpeedFogIds.WinterGiftGoodsIdBase > SpeedFogIds.RaceItemParamIdMax);
+        Assert.True(goodsEnd < markerFirst);
+        Assert.True(markerEnd < SpeedFogIds.WinterGiftEffectIdMin);
+        Assert.True(SpeedFogIds.WinterGiftEffectIdMin <= SpeedFogIds.WinterGiftEffectIdMax);
+        Assert.True(SpeedFogIds.WinterGiftGoodsIdBase > PhantomCatalogLoader.IdRangeEnd
+                    || SpeedFogIds.WinterGiftEffectIdMax < PhantomCatalogLoader.IdRangeStart);
+    }
+
+    [Fact]
     public void RelayRuneSpEffects_StayClearOfEveryOtherSpEffectRow()
     {
         int first = SpeedFogIds.RelayRuneSpEffectBase;

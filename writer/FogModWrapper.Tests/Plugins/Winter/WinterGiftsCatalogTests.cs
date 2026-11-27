@@ -1,0 +1,172 @@
+using FogModWrapper.Plugins.Winter;
+using Xunit;
+
+namespace FogModWrapper.Tests.Plugins.Winter;
+
+public class WinterGiftsCatalogTests
+{
+    private const string Header = """
+        [icon]
+        id = 60407
+        png = "winter_icon_gift.png"
+
+        [goods]
+        id_base = 1450900
+        name = "Gift"
+        info = "info"
+        caption = "caption"
+        fr_name = "Cadeau"
+        fr_info = "info fr"
+        fr_caption = "caption fr"
+
+        """;
+
+    private static string Gift(
+        string key = "coal", string kind = "malus", string duration = "\"zone\"",
+        string extraLines = "", string effect = "effect = { id = 1451001, template = 10600, fields = { soulRate = 2.0 } }") =>
+        $"""
+        [[gift]]
+        key = "{key}"
+        name = "Name {key}"
+        fr_name = "Nom {key}"
+        kind = "{kind}"
+        weight = 10
+        duration = {duration}
+        reveal = "reveal {key}"
+        fr_reveal = "reveal fr {key}"
+        {extraLines}
+        {effect}
+
+        """;
+
+    private static string ShippedCatalogPath()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null)
+        {
+            var candidate = Path.Combine(dir.FullName, "data", "plugins", "winter_gifts.toml");
+            if (File.Exists(candidate))
+                return candidate;
+            dir = dir.Parent;
+        }
+        throw new FileNotFoundException("data/plugins/winter_gifts.toml not found above " + AppContext.BaseDirectory);
+    }
+
+    [Fact]
+    public void Shipped_catalog_has_thirteen_gifts_with_derived_ids()
+    {
+        var c = WinterGiftsCatalog.Load(ShippedCatalogPath());
+        Assert.Equal(13, c.Gifts.Count);
+        Assert.Equal(60407, c.IconId);
+        Assert.Equal("winter_icon_gift.png", c.IconPng);
+        Assert.Equal(1450900, c.Gifts[0].GoodsId);
+        Assert.Equal(1450950, c.Gifts[0].MarkerId);
+        Assert.Equal(1050298500, c.Gifts[0].ActiveFlag);
+        Assert.True(c.ByKey("christmas_night").IsDarkness);
+        Assert.Equal(GiftDurationKind.Instant, c.ByKey("candy_cane").Duration.Kind);
+        Assert.Equal(GiftDurationKind.Zone, c.ByKey("warm_wool").Duration.Kind);
+        Assert.Equal("Cadeau", c.Goods.NameFr);
+        Assert.Equal(1450901, c.Gifts[1].GoodsId);
+        Assert.All(c.Gifts.Select((g, i) => (g, i)), t => Assert.Equal(t.i, t.g.Index));
+    }
+
+    [Fact]
+    public void Parse_reads_a_timed_duration()
+    {
+        var c = WinterGiftsCatalog.Parse(Header + Gift(duration: "20"));
+        Assert.Equal(GiftDurationKind.Timed, c.Gifts[0].Duration.Kind);
+        Assert.Equal(20, c.Gifts[0].Duration.Seconds);
+        Assert.Equal(1451001, c.Gifts[0].Effect!.Id);
+        Assert.Equal(2.0, c.Gifts[0].Effect!.Fields["soulRate"]);
+    }
+
+    [Theory]
+    [InlineData("\"forever\"")]
+    [InlineData("-1")]
+    public void Parse_rejects_a_bad_duration(string d)
+    {
+        var ex = Assert.Throws<InvalidDataException>(() => WinterGiftsCatalog.Parse(Header + Gift(duration: d)));
+        Assert.Contains("duration", ex.Message);
+    }
+
+    [Fact]
+    public void Parse_rejects_duplicate_keys()
+    {
+        var toml = Header + Gift() + Gift(effect: "effect = { id = 1451002, template = 10600 }");
+        var ex = Assert.Throws<InvalidDataException>(() => WinterGiftsCatalog.Parse(toml));
+        Assert.Contains("duplicate gift key 'coal'", ex.Message);
+    }
+
+    [Fact]
+    public void Parse_rejects_an_unknown_kind()
+    {
+        var ex = Assert.Throws<InvalidDataException>(() => WinterGiftsCatalog.Parse(Header + Gift(kind: "weird")));
+        Assert.Contains("kind", ex.Message);
+    }
+
+    [Fact]
+    public void Parse_rejects_an_unknown_extra()
+    {
+        var ex = Assert.Throws<InvalidDataException>(
+            () => WinterGiftsCatalog.Parse(Header + Gift(extraLines: "extra = \"snow\"")));
+        Assert.Contains("extra", ex.Message);
+    }
+
+    [Fact]
+    public void Load_rejects_an_effect_outside_the_range()
+    {
+        var toml = Header + Gift(effect: "effect = { id = 1450999, template = 10600 }");
+        var ex = Assert.Throws<InvalidDataException>(() => WinterGiftsCatalog.Parse(toml));
+        Assert.Contains("1451000-1451099", ex.Message);
+    }
+
+    [Fact]
+    public void Parse_rejects_a_duplicate_effect_id()
+    {
+        var toml = Header + Gift() + Gift(key: "b");
+        var ex = Assert.Throws<InvalidDataException>(() => WinterGiftsCatalog.Parse(toml));
+        Assert.Contains("duplicate effect id 1451001", ex.Message);
+    }
+
+    [Fact]
+    public void Load_rejects_more_than_fifty_gifts()
+    {
+        var sb = new System.Text.StringBuilder(Header);
+        for (int i = 0; i < 51; i++)
+            sb.Append(Gift(key: $"g{i}", effect: ""));
+        var ex = Assert.Throws<InvalidDataException>(() => WinterGiftsCatalog.Parse(sb.ToString()));
+        Assert.Contains("at most 50", ex.Message);
+    }
+
+    [Fact]
+    public void Parse_rejects_a_goods_id_base_other_than_the_reserved_one()
+    {
+        var toml = (Header + Gift()).Replace("id_base = 1450900", "id_base = 1450901");
+        var ex = Assert.Throws<InvalidDataException>(() => WinterGiftsCatalog.Parse(toml));
+        Assert.Contains("id_base", ex.Message);
+    }
+
+    [Fact]
+    public void Parse_rejects_an_icon_id_other_than_the_reserved_one()
+    {
+        var toml = (Header + Gift()).Replace("id = 60407", "id = 60408");
+        var ex = Assert.Throws<InvalidDataException>(() => WinterGiftsCatalog.Parse(toml));
+        Assert.Contains("60407", ex.Message);
+    }
+
+    [Fact]
+    public void Parse_rejects_an_unknown_key()
+    {
+        var ex = Assert.Throws<InvalidDataException>(
+            () => WinterGiftsCatalog.Parse(Header + Gift(extraLines: "colour = 1")));
+        Assert.Contains("unknown key 'colour'", ex.Message);
+    }
+
+    [Fact]
+    public void ByKey_throws_on_an_unknown_key()
+    {
+        var c = WinterGiftsCatalog.Parse(Header + Gift());
+        var ex = Assert.Throws<InvalidDataException>(() => c.ByKey("x"));
+        Assert.Equal("winter_gifts: unknown gift 'x'", ex.Message);
+    }
+}

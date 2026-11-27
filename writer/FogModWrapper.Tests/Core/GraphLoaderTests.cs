@@ -248,6 +248,38 @@ public class GraphLoaderTests
         {
             var data = GraphLoader.Parse(json);
             Assert.Equal("4.16", data.Version);
+            Assert.Null(data.WinterGifts);
+        }
+        finally
+        {
+            Console.SetOut(original);
+        }
+
+        Assert.DoesNotContain("Warning: Expected graph.json version", captured.ToString());
+    }
+
+    [Fact]
+    public void Load_Version417WithWinterGifts_LoadsWithoutWarning()
+    {
+        var json = """
+            {
+                "version": "4.17",
+                "seed": 42,
+                "event_map": {},
+                "finish_event": 9000001,
+                "connections": [],
+                "winter_gifts": { "1050294000": "coal" }
+            }
+            """;
+
+        var original = Console.Out;
+        var captured = new StringWriter();
+        Console.SetOut(captured);
+        try
+        {
+            var data = GraphLoader.Parse(json);
+            Assert.Equal("4.17", data.Version);
+            Assert.Equal("coal", data.WinterGifts!["1050294000"]);
         }
         finally
         {

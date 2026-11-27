@@ -1,0 +1,200 @@
+using Tomlyn;
+using Tomlyn.Model;
+
+namespace FogModWrapper.Plugins.Winter;
+
+public enum GiftDurationKind { Zone, Timed, Instant }
+
+/// <summary>How long a gift lasts: until the next fog gate, a number of
+/// seconds (<see cref="Seconds"/>), or no time at all (an instant action).</summary>
+public sealed record GiftDuration(GiftDurationKind Kind, double Seconds);
+
+/// <summary>A SpEffectParam row cloned from <see cref="Template"/> with
+/// <see cref="Fields"/> (paramdef field name to value) overridden.</summary>
+public sealed record WinterGiftEffect(int Id, int Template, IReadOnlyDictionary<string, double> Fields);
+
+/// <summary>One gift kind. <see cref="Index"/> is its position in the
+/// catalogue; its goods row, marker SpEffect and active flag follow from it.</summary>
+public sealed record WinterGift(
+    int Index, string Key, string Name, string? NameFr, string Kind, int Weight,
+    GiftDuration Duration, string Reveal, string? RevealFr, WinterGiftEffect? Effect, string? Extra)
+{
+    public int GoodsId => SpeedFogIds.WinterGiftGoodsIdBase + Index;
+    public int MarkerId => SpeedFogIds.WinterGiftMarkerIdBase + Index;
+    public int ActiveFlag => SpeedFogIds.WinterGiftActiveFlagBase + Index;
+    public bool IsDarkness => Extra == "darkness";
+}
+
+/// <summary>The texts shared by every gift goods row.</summary>
+public sealed record WinterGiftGoodsTexts(
+    string Name, string Info, string Caption, string? NameFr, string? InfoFr, string? CaptionFr);
+
+/// <summary>
+/// The winter gifts catalogue (data/plugins/winter_gifts.toml), validated as
+/// the Python loader (speedfog/winter_gifts.py) does: strict keys, kinds,
+/// durations, effect id range and uniqueness, at most
+/// <see cref="SpeedFogIds.WinterGiftMaxKinds"/> gifts.
+/// </summary>
+public sealed record WinterGiftsCatalog(
+    int IconId, string IconPng, WinterGiftGoodsTexts Goods, IReadOnlyList<WinterGift> Gifts)
+{
+    private const string Prefix = "winter_gifts:";
+    private static readonly string[] Kinds = { "bonus", "malus", "neutral" };
+    private static readonly string[] Extras = { "darkness" };
+
+    public static WinterGiftsCatalog Load(string path)
+    {
+        var catalog = Parse(File.ReadAllText(path));
+        Console.WriteLine($"{Prefix} loaded {catalog.Gifts.Count} gifts from {path}");
+        return catalog;
+    }
+
+    public WinterGift ByKey(string key) =>
+        Gifts.FirstOrDefault(g => g.Key == key)
+        ?? throw new InvalidDataException($"{Prefix} unknown gift '{key}'");
+
+    public static WinterGiftsCatalog Parse(string toml)
+    {
+        var model = Toml.ToModel(toml);
+        if (model is not TomlTable root)
+            throw new InvalidDataException($"{Prefix} top-level TOML must be a table");
+        TomlHelpers.CheckKeys(root, "catalogue", Prefix, "icon", "goods", "gift");
+
+        var icon = Table(root, "icon");
+        TomlHelpers.CheckKeys(icon, "[icon]", Prefix, "id", "png");
+        int iconId = TomlHelpers.ToInt(icon, "id", Prefix);
+        if (iconId != SpeedFogIds.WinterGiftIconId)
+            throw new InvalidDataException(
+                $"{Prefix} [icon]: id {iconId} must be {SpeedFogIds.WinterGiftIconId}");
+        string iconPng = NonEmpty(icon, "png", "[icon]");
+
+        var goods = Table(root, "goods");
+        TomlHelpers.CheckKeys(goods, "[goods]", Prefix,
+            "id_base", "name", "info", "caption", "fr_name", "fr_info", "fr_caption");
+        int idBase = TomlHelpers.ToInt(goods, "id_base", Prefix);
+        if (idBase != SpeedFogIds.WinterGiftGoodsIdBase)
+            throw new InvalidDataException(
+                $"{Prefix} [goods]: id_base {idBase} must be {SpeedFogIds.WinterGiftGoodsIdBase}");
+        var texts = new WinterGiftGoodsTexts(
+            NonEmpty(goods, "name", "[goods]"), NonEmpty(goods, "info", "[goods]"),
+            NonEmpty(goods, "caption", "[goods]"),
+            OptionalString(goods, "fr_name", "[goods]"), OptionalString(goods, "fr_info", "[goods]"),
+            OptionalString(goods, "fr_caption", "[goods]"));
+
+        var entries = TomlHelpers.Tables(root, "gift", Prefix);
+        if (entries.Count == 0)
+            throw new InvalidDataException($"{Prefix} no [[gift]] entry");
+        if (entries.Count > SpeedFogIds.WinterGiftMaxKinds)
+            throw new InvalidDataException(
+                $"{Prefix} {entries.Count} gifts, at most {SpeedFogIds.WinterGiftMaxKinds}");
+
+        var gifts = new List<WinterGift>();
+        var keys = new HashSet<string>();
+        var effectIds = new HashSet<int>();
+        foreach (var e in entries)
+        {
+            string key = NonEmpty(e, "key", "[[gift]]");
+            string where = $"gift '{key}'";
+            TomlHelpers.CheckKeys(e, where, Prefix,
+                "key", "name", "fr_name", "kind", "weight", "duration", "reveal", "fr_reveal", "effect", "extra");
+            if (!keys.Add(key))
+                throw new InvalidDataException($"{Prefix} duplicate gift key '{key}'");
+
+            string kind = NonEmpty(e, "kind", where);
+            if (!Kinds.Contains(kind))
+                throw new InvalidDataException(
+                    $"{Prefix} {where}: kind must be one of {string.Join(", ", Kinds)}, got '{kind}'");
+            int weight = TomlHelpers.ToInt(e, "weight", Prefix);
+            if (weight <= 0)
+                throw new InvalidDataException($"{Prefix} {where}: weight must be positive");
+
+            WinterGiftEffect? effect = null;
+            if (e.ContainsKey("effect"))
+            {
+                effect = ParseEffect(e["effect"], where);
+                if (!effectIds.Add(effect.Id))
+                    throw new InvalidDataException($"{Prefix} {where}: duplicate effect id {effect.Id}");
+            }
+
+            string? extra = null;
+            if (e.TryGetValue("extra", out var xObj))
+            {
+                extra = xObj as string;
+                if (extra == null || !Extras.Contains(extra))
+                    throw new InvalidDataException(
+                        $"{Prefix} {where}: extra must be one of {string.Join(", ", Extras)}, got '{xObj}'");
+            }
+
+            gifts.Add(new WinterGift(
+                gifts.Count, key, NonEmpty(e, "name", where), OptionalString(e, "fr_name", where), kind, weight,
+                ParseDuration(e, where), NonEmpty(e, "reveal", where), OptionalString(e, "fr_reveal", where),
+                effect, extra));
+        }
+
+        return new WinterGiftsCatalog(iconId, iconPng, texts, gifts);
+    }
+
+    private static TomlTable Table(TomlTable root, string name) =>
+        root.TryGetValue(name, out var o) && o is TomlTable t
+            ? t
+            : throw new InvalidDataException($"{Prefix} missing [{name}] table");
+
+    private static string NonEmpty(TomlTable t, string field, string where)
+    {
+        if (!t.TryGetValue(field, out var v))
+            throw new InvalidDataException($"{Prefix} {where}: missing field '{field}'");
+        return v is string s && s.Length > 0
+            ? s
+            : throw new InvalidDataException($"{Prefix} {where}: '{field}' must be a non-empty string");
+    }
+
+    private static string? OptionalString(TomlTable t, string field, string where) =>
+        t.ContainsKey(field) ? NonEmpty(t, field, where) : null;
+
+    private static GiftDuration ParseDuration(TomlTable e, string where)
+    {
+        if (!e.TryGetValue("duration", out var v))
+            throw new InvalidDataException($"{Prefix} {where}: missing field 'duration'");
+        switch (v)
+        {
+            case "zone": return new GiftDuration(GiftDurationKind.Zone, 0);
+            case "instant": return new GiftDuration(GiftDurationKind.Instant, 0);
+        }
+        if (AsNumber(v) is double seconds && seconds > 0)
+            return new GiftDuration(GiftDurationKind.Timed, seconds);
+        throw new InvalidDataException(
+            $"{Prefix} {where}: duration must be \"zone\", \"instant\" or a positive number, got {v}");
+    }
+
+    private static WinterGiftEffect ParseEffect(object? obj, string where)
+    {
+        if (obj is not TomlTable t)
+            throw new InvalidDataException($"{Prefix} {where}: 'effect' must be a table");
+        TomlHelpers.CheckKeys(t, $"{where}: effect", Prefix, "id", "template", "fields");
+        int id = TomlHelpers.ToInt(t, "id", Prefix);
+        int template = TomlHelpers.ToInt(t, "template", Prefix);
+        if (id < SpeedFogIds.WinterGiftEffectIdMin || id > SpeedFogIds.WinterGiftEffectIdMax)
+            throw new InvalidDataException(
+                $"{Prefix} {where}: effect id {id} outside "
+                + $"{SpeedFogIds.WinterGiftEffectIdMin}-{SpeedFogIds.WinterGiftEffectIdMax}");
+
+        var fields = new Dictionary<string, double>();
+        if (t.TryGetValue("fields", out var fObj))
+        {
+            if (fObj is not TomlTable fTable)
+                throw new InvalidDataException($"{Prefix} {where}: 'effect.fields' must be a table");
+            foreach (var (name, value) in fTable)
+                fields[name] = AsNumber(value) ?? throw new InvalidDataException(
+                    $"{Prefix} {where}: 'effect.fields.{name}' must be numeric");
+        }
+        return new WinterGiftEffect(id, template, fields);
+    }
+
+    private static double? AsNumber(object? value) => value switch
+    {
+        double d when double.IsFinite(d) => d,
+        long l => l,
+        int i => i,
+        _ => null
+    };
+}

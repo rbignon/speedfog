@@ -201,7 +201,6 @@ def test_shared_entrance_gets_one_draw():
     assert plan["1050294002"] == collapsed["1050294002"]
 
 
-@pytest.mark.xfail(strict=True, reason="Task 3")
 @pytest.mark.parametrize(
     ("constant", "value"),
     [

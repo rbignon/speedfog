@@ -113,6 +113,19 @@ public static class SpeedFogIds
     public static readonly IdRange RelayEvents =
         new("RelayPlugin", 755866000, 500);
 
+    /// <summary>[plugin.winter] gifts: slot i is the arrival event of the
+    /// i-th distinct entrance of the seed.</summary>
+    public static readonly IdRange WinterGiftArrivalEvents =
+        new("WinterPlugin arrivals", 755866500, 400);
+
+    /// <summary>One use event per gift kind (slot k = the gift's index).</summary>
+    public static readonly IdRange WinterGiftUseEvents =
+        new("WinterPlugin use", 755866900, 50);
+
+    /// <summary>One loop event per gift kind (slot k = the gift's index).</summary>
+    public static readonly IdRange WinterGiftLoopEvents =
+        new("WinterPlugin loops", 755866950, 50);
+
     /// <summary>All event ranges, for the disjointness test.</summary>
     public static readonly IReadOnlyList<IdRange> EventRanges = new[]
     {
@@ -130,6 +143,9 @@ public static class SpeedFogIds
         RaceItemEvents,
         RaceItemTalismanEvents,
         RelayEvents,
+        WinterGiftArrivalEvents,
+        WinterGiftUseEvents,
+        WinterGiftLoopEvents,
     };
 
     // --- Auxiliary one-shot flags (FogMod band 104029xxxx, top slice) ---
@@ -233,6 +249,25 @@ public static class SpeedFogIds
     /// <see cref="RelayRuneSpEffectCount"/> rows from this base.</summary>
     public const int RelayRuneSpEffectBase = 755891000;
     public const int RelayRuneSpEffectCount = 200;
+
+    /// <summary>Saved flags of the winter gifts (category 1050298, free of the
+    /// relay's 1050297): an arrival flag per distinct entrance of the seed and
+    /// an active flag per gift kind.</summary>
+    public const int WinterGiftArrivalFlagBase = 1050298000;
+    public const int WinterGiftArrivalFlagCount = 400;
+    public const int WinterGiftActiveFlagBase = 1050298500;
+    public const int WinterGiftActiveFlagCount = 50;
+
+    /// <summary>Winter gifts param ids: EquipParamGoods rows from the goods
+    /// base (gift k at base + k), marker SpEffects from the marker base, the
+    /// catalogue's effect SpEffects within the effect range, and the menu icon
+    /// id. Above the race items' range and the phantom skins.</summary>
+    public const int WinterGiftGoodsIdBase = 1450900;
+    public const int WinterGiftMaxKinds = 50;
+    public const int WinterGiftMarkerIdBase = 1450950;
+    public const int WinterGiftEffectIdMin = 1451000;
+    public const int WinterGiftEffectIdMax = 1451099;
+    public const int WinterGiftIconId = 60407;
 
     /// <summary>Reserved EquipParamGoods and SpEffectParam ids of the race
     /// items (vanilla has neither, adjacent to the phantom skins range).</summary>

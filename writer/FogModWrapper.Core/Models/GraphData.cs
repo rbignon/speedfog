@@ -200,6 +200,12 @@ public class GraphData
     [JsonPropertyName("helper_models")]
     public Dictionary<string, List<string>> HelperModels { get; set; } = new();
 
+    /// <summary>Winter gifts plan (graph.json v4.17, optional): connection
+    /// flag id (decimal string) to the key of the gift waiting behind that
+    /// connection's entrance; null without [plugin.winter] gifts.</summary>
+    [JsonPropertyName("winter_gifts")]
+    public Dictionary<string, string>? WinterGifts { get; set; }
+
     /// <summary>True when the named plugin is present and enabled.</summary>
     public bool IsPluginEnabled(string name)
         => Plugins != null && Plugins.TryGetValue(name, out var p) && p.Enabled;
