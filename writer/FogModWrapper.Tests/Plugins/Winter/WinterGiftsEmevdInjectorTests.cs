@@ -51,17 +51,28 @@ public class WinterGiftsEmevdInjectorTests
         Assert.Equal("IfEventFlag(MAIN, OFF, TargetEventFlagType.EventFlag, 2200)", lines[2]);
 
         Assert.Equal(13, Catalog.Gifts.Count);
+        var dark = Catalog.ByKey("christmas_night");
+        Assert.Equal($"SkipIfEventFlag(1, OFF, TargetEventFlagType.EventFlag, {dark.ActiveFlag})", lines[3]);
+        Assert.Equal("DeactivateGparamOverride(0)", lines[4]);
         for (int i = 0; i < 13; i++)
         {
             var g = Catalog.Gifts[i];
-            Assert.Equal($"SetEventFlag(TargetEventFlagType.EventFlag, {g.ActiveFlag}, OFF)", lines[3 + 2 * i]);
-            Assert.Equal($"RemoveItemFromPlayer(ItemType.Goods, {g.GoodsId}, 1)", lines[4 + 2 * i]);
+            Assert.Equal($"SetEventFlag(TargetEventFlagType.EventFlag, {g.ActiveFlag}, OFF)", lines[5 + 2 * i]);
+            Assert.Equal($"RemoveItemFromPlayer(ItemType.Goods, {g.GoodsId}, 1)", lines[6 + 2 * i]);
         }
-        Assert.Equal("DeactivateGparamOverride(0)", lines[29]);
-        Assert.Equal($"DirectlyGivePlayerItem(ItemType.Goods, {wool.GoodsId}, 6001, 1)", lines[30]);
-        Assert.Equal("SetEventFlag(TargetEventFlagType.EventFlag, 1050298000, OFF)", lines[31]);
-        Assert.Equal("EndUnconditionally(EventEndType.Restart)", lines[32]);
-        Assert.Equal(33, lines.Length);
+        Assert.Equal($"DirectlyGivePlayerItem(ItemType.Goods, {wool.GoodsId}, 6001, 1)", lines[31]);
+        Assert.Equal("SetEventFlag(TargetEventFlagType.EventFlag, 1050298000, OFF)", lines[32]);
+        Assert.Equal("EndUnconditionally(EventEndType.Restart)", lines[33]);
+        Assert.Equal(34, lines.Length);
+    }
+
+    [Fact]
+    public void ArrivalLines_without_a_darkness_gift_have_no_gparam_reset()
+    {
+        var plain = Catalog with { Gifts = Catalog.Gifts.Where(g => !g.IsDarkness).ToList() };
+        var lines = WinterGiftsEmevdInjector.ArrivalLines(
+            new GiftArrival(3, 1050298000, plain.Gifts[0]), plain);
+        Assert.DoesNotContain(lines, l => l.StartsWith("SkipIfEventFlag") || l.StartsWith("DeactivateGparam"));
     }
 
     [Fact]

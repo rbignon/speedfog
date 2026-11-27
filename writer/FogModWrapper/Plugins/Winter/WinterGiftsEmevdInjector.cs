@@ -36,13 +36,19 @@ public static class WinterGiftsEmevdInjector
             $"WaitFixedTimeSeconds({ARRIVAL_SETTLE_SECONDS})",
             $"IfEventFlag(MAIN, OFF, TargetEventFlagType.EventFlag, {LOADING_FLAG})",
         };
+        // Reset the gparam override only when the darkness gift was active:
+        // vanilla overrides (evergaols, Roundtable Hold...) must survive.
+        var darkness = c.Gifts.FirstOrDefault(g => g.IsDarkness);
+        if (darkness != null)
+        {
+            lines.Add($"SkipIfEventFlag(1, OFF, TargetEventFlagType.EventFlag, {darkness.ActiveFlag})");
+            lines.Add("DeactivateGparamOverride(0)");
+        }
         foreach (var g in c.Gifts.OrderBy(g => g.Index))
         {
             lines.Add($"SetEventFlag(TargetEventFlagType.EventFlag, {g.ActiveFlag}, OFF)");
             lines.Add($"RemoveItemFromPlayer(ItemType.Goods, {g.GoodsId}, 1)");
         }
-        if (c.Gifts.Any(g => g.IsDarkness))
-            lines.Add("DeactivateGparamOverride(0)");
         lines.Add($"DirectlyGivePlayerItem(ItemType.Goods, {a.Gift.GoodsId}, 6001, 1)");
         lines.Add($"SetEventFlag(TargetEventFlagType.EventFlag, {a.ArrivalFlag}, OFF)");
         lines.Add(Restart);

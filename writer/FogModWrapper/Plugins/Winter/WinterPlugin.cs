@@ -16,7 +16,7 @@ namespace FogModWrapper.Plugins.Winter;
 internal sealed class WinterPlugin : SpeedFogPlugin
 {
     private WinterGiftsCatalog? _catalog;
-    private IReadOnlyList<GiftArrival> _plan = Array.Empty<GiftArrival>();
+    private IReadOnlyList<GiftArrival>? _plan;
 
     public bool Gifts { get; }
 
@@ -58,10 +58,10 @@ internal sealed class WinterPlugin : SpeedFogPlugin
 
     public override void OnCommonEmevd(Context ctx)
     {
-        if (Gifts)
-            WinterGiftsEmevdInjector.Inject(
-                ctx.CommonEmevd, ctx.Events, Catalog(ctx),
-                _plan ?? throw new InvalidOperationException("winter: AfterFogModWrite did not run"));
+        if (!Gifts)
+            return;
+        var plan = _plan ?? throw new InvalidOperationException("winter: AfterFogModWrite did not run");
+        WinterGiftsEmevdInjector.Inject(ctx.CommonEmevd, ctx.Events, Catalog(ctx), plan);
     }
 
     public override void OnModDirLate(Context ctx)
