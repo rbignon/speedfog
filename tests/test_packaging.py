@@ -262,6 +262,25 @@ def test_icons_overlay_shipped_for_either_plugin(
     assert content.count('name = "speedfog-icons"') == 1
 
 
+def test_icons_overlay_shipped_for_winter_gifts(tmp_path: Path) -> None:
+    project_root = tmp_path / "project"
+    seed_dir = tmp_path / "seed"
+    _make_packaging_tree(project_root)
+    overlay = project_root / "data" / "mods" / "speedfog-icons"
+    (overlay / "menu" / "hi").mkdir(parents=True)
+    (overlay / "menu" / "hi" / "05_dummy.tpf.dcx").write_bytes(b"x")
+
+    package_seed(project_root, seed_dir, winter_gifts_enabled=True)
+
+    assert (
+        seed_dir / "mods" / "speedfog-icons" / "menu" / "hi" / "05_dummy.tpf.dcx"
+    ).exists()
+    content = (seed_dir / "modengine2" / "config_speedfog.toml").read_text(
+        encoding="utf-8"
+    )
+    assert content.count('name = "speedfog-icons"') == 1
+
+
 def test_package_seed_omits_icons_overlay_when_no_plugin_needs_it(
     tmp_path: Path,
 ) -> None:
@@ -784,3 +803,72 @@ def test_stale_icon_overlay_reports_a_catalog_it_cannot_read(tmp_path: Path) -> 
 
     assert len(problems) == 1
     assert "race_items.toml" in problems[0]
+
+
+_GIFT_PNG = "winter_icon_gift.png"
+_GIFT_ICON_ID = 60407
+
+
+def _add_gift_icon(root: Path, *, record: bool = True) -> None:
+    """The real gifts catalogue and its icon PNG, listed in the record or not."""
+    plugins = root / "data" / "plugins"
+    catalog = plugins / "winter_gifts.toml"
+    catalog.write_text(
+        (
+            Path(__file__).resolve().parent.parent / "data/plugins/winter_gifts.toml"
+        ).read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    png = plugins / _GIFT_PNG
+    png.write_bytes(b"gift")
+    for source in (catalog, png):
+        os.utime(source, (1_000, 1_000))
+    if record:
+        path = root / _ICON_RECORD
+        data = json.loads(path.read_text())
+        data["icons"].append(
+            {
+                "icon_id": _GIFT_ICON_ID,
+                "png": _GIFT_PNG,
+                "sha256": hashlib.sha256(b"gift").hexdigest(),
+            }
+        )
+        path.write_text(json.dumps(data))
+
+
+def _stale_icons_with_gifts(root: Path) -> list[str]:
+    return stale_icon_overlay(
+        root,
+        halloween_enabled=False,
+        race_items_enabled=False,
+        winter_gifts_enabled=True,
+    )
+
+
+def test_stale_icon_overlay_accepts_an_overlay_holding_the_gift_icon(
+    tmp_path: Path,
+) -> None:
+    _make_icon_tree(tmp_path)
+    _add_gift_icon(tmp_path)
+    assert _stale_icons_with_gifts(tmp_path) == []
+
+
+def test_stale_icon_overlay_flags_a_missing_gift_icon(tmp_path: Path) -> None:
+    _make_icon_tree(tmp_path)
+    _add_gift_icon(tmp_path, record=False)
+
+    problems = _stale_icons_with_gifts(tmp_path)
+
+    assert len(problems) == 1
+    assert _GIFT_PNG in problems[0]
+    assert str(_GIFT_ICON_ID) in problems[0]
+    assert "lacks" in problems[0]
+
+
+def test_stale_icon_overlay_ignores_the_gift_icon_when_gifts_are_off(
+    tmp_path: Path,
+) -> None:
+    _make_icon_tree(tmp_path)
+    _add_gift_icon(tmp_path, record=False)
+
+    assert _stale_icons(tmp_path) == []

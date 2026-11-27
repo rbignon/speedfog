@@ -8,6 +8,7 @@ import shutil
 from pathlib import Path
 
 from speedfog.race_items import load_race_items_catalog
+from speedfog.winter_gifts import load_winter_gifts_catalog
 
 
 class PackagingError(RuntimeError):
@@ -88,14 +89,18 @@ def _built_icon_inputs(record: Path) -> dict[str, tuple[int, str]] | None:
 
 
 def stale_icon_overlay(
-    project_root: Path, *, halloween_enabled: bool, race_items_enabled: bool
+    project_root: Path,
+    *,
+    halloween_enabled: bool,
+    race_items_enabled: bool,
+    winter_gifts_enabled: bool = False,
 ) -> list[str]:
     """The icons overlay is missing or built from other inputs, when one is needed.
 
     tools/bootstrap.py (ItemIconPatcher) builds data/mods/speedfog-icons from
-    data/plugins/halloween_icon_*.png and race_items_icon_*.png, the race item
-    icons and their ids being the ones the goods and items of race_items.toml
-    use. A host that has not re-run bootstrap since one of them changed would
+    data/plugins/halloween_icon_*.png, race_items_icon_*.png and the winter
+    gift icon (winter_gifts.toml [icon]), the race item icons and their ids
+    being the ones the goods and items of race_items.toml use. A host that has not re-run bootstrap since one of them changed would
     ship stale placeholders or no icons, with nothing to show for it.
 
     ItemIconPatcher records what it built from in the sibling
@@ -103,10 +108,10 @@ def stale_icon_overlay(
     the comparison is on those contents: a catalog edit that leaves the icons
     alone (a duration, a text) or a file merely rewritten (a branch switch) is
     not a stale overlay. One message per difference, relative to
-    project_root. Nothing to check when neither the Halloween nor the race
-    items plugin is enabled.
+    project_root. Nothing to check when none of the Halloween plugin, the race
+    items plugin and the winter gifts is enabled.
     """
-    if not (halloween_enabled or race_items_enabled):
+    if not (halloween_enabled or race_items_enabled or winter_gifts_enabled):
         return []
     plugins = project_root / "data" / "plugins"
     overlay = project_root / "data" / "mods" / "speedfog-icons"
@@ -148,16 +153,28 @@ def stale_icon_overlay(
         f"{RACE_ITEM_ICON_PREFIX}{entry['icon']}.png": entry["icon_id"]
         for entry in (*race_items["goods"].values(), *race_items["items"].values())
     }
+    gift_catalog = plugins / "winter_gifts.toml"
+    gift_png: str | None = None
+    if winter_gifts_enabled:
+        try:
+            gifts = load_winter_gifts_catalog(gift_catalog)
+        except (OSError, ValueError) as error:
+            return [
+                f"the winter gifts catalog ({rel(gift_catalog)}) cannot be "
+                f"loaded: {error}"
+            ]
+        gift_png = gifts.icon_png
+        wanted[gift_png] = gifts.icon_id
     held = {
         png: icon_id
         for png, (icon_id, _) in built.items()
-        if png.startswith(RACE_ITEM_ICON_PREFIX)
+        if png.startswith(RACE_ITEM_ICON_PREFIX) or png == gift_png
     }
     for png in sorted(wanted.keys() | held.keys()):
         if png not in held:
             problems.append(
                 f"{rel(overlay)}/ lacks {png} (icon id {wanted[png]}), which "
-                f"{rel(catalog)} uses"
+                f"{rel(gift_catalog if png == gift_png else catalog)} uses"
             )
         elif png not in wanted:
             problems.append(
@@ -166,7 +183,7 @@ def stale_icon_overlay(
         elif held[png] != wanted[png]:
             problems.append(
                 f"{rel(overlay)}/ has {png} under icon id {held[png]}, "
-                f"{rel(catalog)} says {wanted[png]}"
+                f"{rel(gift_catalog if png == gift_png else catalog)} says {wanted[png]}"
             )
     return problems
 
@@ -322,6 +339,7 @@ def package_seed(
     halloween_enabled: bool = False,
     race_items_enabled: bool = False,
     winter_enabled: bool = False,
+    winter_gifts_enabled: bool = False,
 ) -> None:
     """Assemble the static mod, ModEngine 2, launcher, DLLs, and config."""
     print()
@@ -343,7 +361,7 @@ def package_seed(
             " building seed without static patches"
         )
 
-    # The icons overlay holds the Halloween and the race item icons in ONE
+    # The icons overlay holds the Halloween, race item and winter gift icons in ONE
     # 05_dummy.tpf.dcx (ModEngine 2 keeps the first copy of a file, so two
     # overlays would hide each other's icons). It is only shipped when a plugin
     # that needs it is enabled AND the overlay was actually built at bootstrap
@@ -351,7 +369,7 @@ def package_seed(
     # without it, must not register an empty/missing mod directory with
     # ModEngine 2).
     icons_mod_enabled = (
-        halloween_enabled or race_items_enabled
+        halloween_enabled or race_items_enabled or winter_gifts_enabled
     ) and _copy_optional_mod(project_root, seed_dir, "speedfog-icons", "icons overlay")
 
     # Unlike the icons overlay (silently omitted), a winter seed without

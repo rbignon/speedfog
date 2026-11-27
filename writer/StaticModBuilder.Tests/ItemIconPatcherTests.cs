@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using FogModWrapper;
 using FogModWrapper.Plugins.RaceItems;
+using FogModWrapper.Plugins.Winter;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
 using SoulsFormats;
@@ -113,7 +114,7 @@ public class ItemIconPatcherTests
     /// <summary>
     /// A data dir with the real race items catalog and one opaque PNG per icon,
     /// each of its own colour (returned by file name): the Halloween PNGs at
-    /// halloweenSize, the race item PNGs at raceItemWidth x raceItemHeight.
+    /// halloweenSize, the race item PNGs and the winter gift PNG at raceItemWidth x raceItemHeight.
     /// </summary>
     private static (string DataDir, Dictionary<string, Rgba32> Colors) MakeDataDir(
         string root, int halloweenSize, int raceItemWidth, int raceItemHeight)
@@ -122,7 +123,11 @@ public class ItemIconPatcherTests
         Directory.CreateDirectory(plugins);
         var toml = FindRaceItemsToml();
         File.Copy(toml, Path.Combine(plugins, "race_items.toml"));
-        var names = new List<string> { "halloween_icon_pumpkin_seed.png", "halloween_icon_profane_tear.png" };
+        File.Copy(Path.Combine(Path.GetDirectoryName(toml)!, "winter_gifts.toml"), Path.Combine(plugins, "winter_gifts.toml"));
+        var names = new List<string>
+        {
+            "halloween_icon_pumpkin_seed.png", "halloween_icon_profane_tear.png", "winter_icon_gift.png",
+        };
         var catalog = RaceItemsCatalog.Load(toml);
         names.AddRange(catalog.Goods.Select(g => g.Icon).Concat(catalog.Items.Select(i => i.Icon))
             .Distinct().Select(icon => $"race_items_icon_{icon}.png"));
@@ -130,7 +135,7 @@ public class ItemIconPatcherTests
         foreach (var (name, k) in names.Select((name, k) => (name, k)))
         {
             var color = new Rgba32((byte)(16 + 17 * k), (byte)(240 - 13 * k), (byte)(40 + 5 * k), 255);
-            bool race = name.StartsWith("race_items_");
+            bool race = name.StartsWith("race_items_") || name == "winter_icon_gift.png";
             using var img = new Image<Rgba32>(
                 race ? raceItemWidth : halloweenSize, race ? raceItemHeight : halloweenSize, color);
             img.SaveAsPng(Path.Combine(plugins, name));
@@ -172,13 +177,14 @@ public class ItemIconPatcherTests
 
             int written = ItemIconPatcher.Patch(gameDir, iconsDir, dataDir, small, variants);
 
-            // 23 icons (2 Halloween + 21 race item: the Race Item's item box
-            // and the 20 item icons), 2 textures each, 2 variants.
-            Assert.Equal(92, written);
+            // 24 icons (2 Halloween + 21 race item: the Race Item's item box
+            // and the 20 item icons + the winter gift), 2 textures each, 2 variants.
+            Assert.Equal(96, written);
             var pngById = new Dictionary<int, string>
             {
                 [SpeedFogIds.HalloweenGoldenSeedIcon] = "halloween_icon_pumpkin_seed.png",
                 [SpeedFogIds.HalloweenSacredTearIcon] = "halloween_icon_profane_tear.png",
+                [SpeedFogIds.WinterGiftIconId] = "winter_icon_gift.png",
             };
             var catalog = RaceItemsCatalog.Load(FindRaceItemsToml());
             foreach (var (icon, iconId) in catalog.Goods.Select(g => (g.Icon, g.IconId))
@@ -188,7 +194,7 @@ public class ItemIconPatcherTests
             }
             // 60401 was the Mini's, left free when it went.
             Assert.Equal(
-                new[] { 60383, 60384 }.Concat(Enumerable.Range(60385, 22).Where(id => id != 60401)),
+                new[] { 60383, 60384, 60407 }.Concat(Enumerable.Range(60385, 22).Where(id => id != 60401)).Order(),
                 pngById.Keys.Order());
             Assert.Equal("race_items_icon_item_box.png", pngById[60396]);
             foreach (var (variant, large) in variants)
@@ -202,10 +208,10 @@ public class ItemIconPatcherTests
                 Assert.Contains(tpf.Textures, t => t.Name == "MENU_DummyTransparent");
             }
 
-            // A rerun replaces by name: still 46 icon textures + the template.
+            // A rerun replaces by name: still 48 icon textures + the template.
             ItemIconPatcher.Patch(gameDir, iconsDir, dataDir, small, variants);
             var again = TPF.Read(Path.Combine(iconsDir, "menu", "hi", "05_dummy.tpf.dcx"));
-            Assert.Equal(47, again.Textures.Count);
+            Assert.Equal(49, again.Textures.Count);
         }
         finally
         {
@@ -227,7 +233,7 @@ public class ItemIconPatcherTests
             var iconsDir = Path.Combine(root, "icons");
             Directory.CreateDirectory(iconsDir);
 
-            Assert.Equal(92, ItemIconPatcher.Patch(gameDir, iconsDir, dataDir, small, variants));
+            Assert.Equal(96, ItemIconPatcher.Patch(gameDir, iconsDir, dataDir, small, variants));
             foreach (var (variant, _) in variants)
             {
                 var tpf = TPF.Read(Path.Combine(iconsDir, "menu", variant, "05_dummy.tpf.dcx"));
@@ -271,9 +277,10 @@ public class ItemIconPatcherTests
             // speedfog's stale overlay check (speedfog/packaging.py) reads this
             // record: next to the overlay, which is shipped as is, not inside it.
             var icons = ReadInputsRecord(Path.Combine(root, "icons.inputs.json"));
-            Assert.Equal(23, icons.Count);
+            Assert.Equal(24, icons.Count);
             Assert.Equal("halloween_icon_pumpkin_seed.png", icons[60383].Png);
             Assert.Equal("race_items_icon_item_box.png", icons[60396].Png);
+            Assert.Equal("winter_icon_gift.png", icons[60407].Png);
             // MakeDataDir gives every PNG its own colour, so its own hash.
             foreach (var (png, sha256) in icons.Values)
             {
@@ -331,8 +338,8 @@ public class ItemIconPatcherTests
             var record = Path.Combine(root, "icons.inputs.json");
             File.WriteAllText(record, "{\"icons\": []}");
 
-            // 23 icons, 2 textures each, in menu/hi only.
-            Assert.Equal(46, ItemIconPatcher.Patch(gameDir, iconsDir, dataDir, small, variants));
+            // 24 icons, 2 textures each, in menu/hi only.
+            Assert.Equal(48, ItemIconPatcher.Patch(gameDir, iconsDir, dataDir, small, variants));
 
             Assert.True(File.Exists(Path.Combine(iconsDir, "menu", "hi", "05_dummy.tpf.dcx")));
             Assert.False(File.Exists(record));

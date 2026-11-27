@@ -293,7 +293,7 @@ def run_pipeline(config: Config, args: argparse.Namespace) -> int:
             )
             return 1
 
-        # The icons overlay (Halloween and race item icons) is built by
+        # The icons overlay (Halloween, race item and winter gift icons) is built by
         # bootstrap too; a missing one, or one built from other icons, ships
         # stale icons silently.
         stale_icons = stale_icon_overlay(
@@ -304,6 +304,7 @@ def run_pipeline(config: Config, args: argparse.Namespace) -> int:
             race_items_enabled=bool(
                 config.plugins.get("race_items", {}).get("enabled", False)
             ),
+            winter_gifts_enabled=winter_gifts_enabled(config.plugins),
         )
         if stale_icons:
             for problem in stale_icons:
@@ -838,6 +839,7 @@ def run_pipeline(config: Config, args: argparse.Namespace) -> int:
                 winter_enabled=bool(
                     config.plugins.get("winter", {}).get("enabled", False)
                 ),
+                winter_gifts_enabled=winter_gifts is not None,
             )
         except PackagingError as e:
             print(f"Error: {e}", file=sys.stderr)
