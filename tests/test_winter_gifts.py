@@ -75,6 +75,29 @@ def test_loader_accepts_a_minimal_catalog(tmp_path):
     assert cat.gifts[0].effect_id == 1451001
 
 
+def test_french_texts_are_optional(tmp_path):
+    text = HEADER.format(id_base=1450900) + _gift()
+    for field in ("fr_name", "fr_info", "fr_caption", "fr_reveal"):
+        text = "\n".join(
+            line for line in text.splitlines() if not line.startswith(f"{field} =")
+        )
+    path = tmp_path / "winter_gifts.toml"
+    path.write_text(text, encoding="utf-8")
+    assert len(load_winter_gifts_catalog(path).gifts) == 1
+
+
+@pytest.mark.parametrize("where", ["goods", "gift"])
+def test_present_french_text_must_not_be_empty(tmp_path, where):
+    text = HEADER.format(id_base=1450900) + _gift()
+    old = 'fr_name = "Cadeau"' if where == "goods" else 'fr_name = "N"\nkind'
+    new = 'fr_name = ""' if where == "goods" else 'fr_name = ""\nkind'
+    assert old in text
+    path = tmp_path / "winter_gifts.toml"
+    path.write_text(text.replace(old, new), encoding="utf-8")
+    with pytest.raises(ValueError, match="fr_name"):
+        load_winter_gifts_catalog(path)
+
+
 def test_loader_rejects_duplicate_key(tmp_path):
     path = _write(tmp_path, _gift("a"), _gift("a"))
     with pytest.raises(ValueError, match="duplicate gift key"):

@@ -178,6 +178,8 @@ def load_winter_gifts_catalog(path: Path) -> WinterGiftsCatalog:
             f"{WINTER_GIFT_GOODS_ID_BASE}"
         )
     for field in _GOODS_KEYS - {"id_base"}:
+        if field.startswith("fr_") and field not in goods:
+            continue
         _str(goods, field, "[goods]")
 
     entries = data.get("gift", [])
@@ -201,6 +203,8 @@ def load_winter_gifts_catalog(path: Path) -> WinterGiftsCatalog:
             raise ValueError(f"winter_gifts: duplicate gift key '{key}'")
         keys.add(key)
         for field in ("name", "fr_name", "reveal", "fr_reveal"):
+            if field.startswith("fr_") and field not in entry:
+                continue
             _str(entry, field, where)
         kind = _str(entry, "kind", where)
         if kind not in KINDS:

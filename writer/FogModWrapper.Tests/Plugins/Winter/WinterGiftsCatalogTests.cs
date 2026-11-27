@@ -163,6 +163,26 @@ public class WinterGiftsCatalogTests
     }
 
     [Fact]
+    public void Parse_accepts_a_catalogue_without_french_texts()
+    {
+        var toml = string.Join("\n", (Header + Gift()).Split('\n').Where(l => !l.TrimStart().StartsWith("fr_")));
+        var c = WinterGiftsCatalog.Parse(toml);
+        Assert.Null(c.Gifts[0].NameFr);
+        Assert.Null(c.Gifts[0].RevealFr);
+        Assert.Null(c.Goods.NameFr);
+    }
+
+    [Theory]
+    [InlineData("fr_name = \"Cadeau\"")]
+    [InlineData("fr_name = \"Nom coal\"")]
+    public void Parse_rejects_an_empty_french_text(string line)
+    {
+        var toml = (Header + Gift()).Replace(line, "fr_name = \"\"");
+        var ex = Assert.Throws<InvalidDataException>(() => WinterGiftsCatalog.Parse(toml));
+        Assert.Contains("fr_name", ex.Message);
+    }
+
+    [Fact]
     public void ByKey_throws_on_an_unknown_key()
     {
         var c = WinterGiftsCatalog.Parse(Header + Gift());
