@@ -126,11 +126,13 @@ public class WinterGiftsRegulationInjectorTests
     }
 
     [Fact]
-    public void Apply_gives_zone_effects_a_two_second_endurance()
+    public void Apply_makes_zone_effects_permanent()
     {
+        // Applied once and cleared at the next fog: a short effect the loop
+        // re-applies makes the HP and stamina bars flicker.
         var (_, sp, _) = ApplyShipped();
-        Assert.Equal(2f, sp[1451002]!["effectEndurance"].Value);   // warm_wool
-        Assert.Equal(2f, sp[1451003]!["effectEndurance"].Value);   // mulled wine, template had -1
+        Assert.Equal(-1f, sp[1451002]!["effectEndurance"].Value);   // warm_wool
+        Assert.Equal(-1f, sp[1451009]!["effectEndurance"].Value);   // hangover
     }
 
     [Fact]

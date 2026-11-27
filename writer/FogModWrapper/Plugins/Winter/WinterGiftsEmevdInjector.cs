@@ -10,15 +10,17 @@ namespace FogModWrapper.Plugins.Winter;
 /// arrival event polls that flag, gives nothing when the entrance's delivered
 /// flag is already on (a re-entry), otherwise waits for the load and for the
 /// gift marker to be off (a gift opened right before), takes back
-/// the gift still held, clears every active and wrapped flag and the
-/// darkness, raises the drawn kind's wrapped flag, awards the gift goods
+/// the gift still held, clears every active and wrapped flag, the zone
+/// effects and the darkness, raises the drawn kind's wrapped flag, awards the gift goods
 /// through its item lot (the pickup popup) and raises the delivered flag.
 /// Every kind shares the one gift goods: using it applies its marker
 /// SpEffect, and the use event of the kind whose wrapped flag is on detects
 /// it, clears that flag, raises the kind's active flag (zone gifts) or
 /// applies its effect (timed and instant ones) and shows the kind's reveal
-/// message. A loop per zone gift with an effect
-/// re-applies it every second while its active flag is on; the darkness gift
+/// message. A loop per zone gift with an effect (a permanent SpEffect)
+/// applies it, once a second, while its active flag is on and the player
+/// lacks it (a load removed it, the rows are not saved, or a death), and
+/// takes it off when the flag drops; the darkness gift
 /// has its own loop on the evergaol gparam override (as HalloweenDarknessInjector).
 /// Event ids: arrival <c>WinterGiftArrivalEvents.Base + i</c>, use
 /// <c>WinterGiftUseEvents.Base + gift.Index</c>, loop
@@ -79,6 +81,10 @@ public static class WinterGiftsEmevdInjector
             lines.Add($"SetEventFlag(TargetEventFlagType.EventFlag, {g.ActiveFlag}, OFF)");
             lines.Add($"SetEventFlag(TargetEventFlagType.EventFlag, {g.WrappedFlag}, OFF)");
         }
+        // Zone effects are permanent: take them off once their flags are
+        // down, so their loops cannot put them back.
+        foreach (var g in c.Gifts.Where(IsZoneEffect).OrderBy(g => g.Index))
+            lines.Add($"ClearSpEffect({PLAYER}, {g.Effect!.Id})");
         lines.Add($"RemoveItemFromPlayer(ItemType.Goods, {SpeedFogIds.WinterGiftGoodsId}, 1)");
         lines.Add($"SetEventFlag(TargetEventFlagType.EventFlag, {a.Gift.WrappedFlag}, ON)");
         // An item lot shows the pickup dialog; DirectlyGivePlayerItem gives silently.
@@ -116,11 +122,23 @@ public static class WinterGiftsEmevdInjector
         return lines.ToArray();
     }
 
+    private static bool IsZoneEffect(WinterGift g) =>
+        g.Duration.Kind == GiftDurationKind.Zone && g.Effect != null;
+
+    /// <summary>Apply the effect only when the player lacks it: a 2 s effect
+    /// re-applied every second made the max HP and stamina bars flicker in
+    /// game (a reset on re-application or a lapse between passes). The effect
+    /// is permanent, so the loop also takes it off when the flag drops (the
+    /// arrival clears it already; this covers any other path), as the
+    /// darkness loop does.</summary>
     public static string[] LoopLines(WinterGift g) => new[]
     {
         $"IfEventFlag(MAIN, ON, TargetEventFlagType.EventFlag, {g.ActiveFlag})",
+        $"SkipIfCharacterHasSpEffect(1, {PLAYER}, {g.Effect!.Id}, true, ComparisonType.Equal, 1)",
         $"SetSpEffect({PLAYER}, {g.Effect!.Id})",
         $"WaitFixedTimeSeconds({LOOP_INTERVAL_SECONDS})",
+        $"EndIfEventFlag(EventEndType.Restart, ON, TargetEventFlagType.EventFlag, {g.ActiveFlag})",
+        $"ClearSpEffect({PLAYER}, {g.Effect!.Id})",
         Restart,
     };
 
@@ -162,7 +180,7 @@ public static class WinterGiftsEmevdInjector
                     DarknessLoopLines(g));
                 loops++;
             }
-            else if (g.Duration.Kind == GiftDurationKind.Zone && g.Effect != null)
+            else if (IsZoneEffect(g))
             {
                 AddEvent(commonEmevd, initEvent, events, SpeedFogIds.WinterGiftLoopEvents.Base + g.Index,
                     LoopLines(g));

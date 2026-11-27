@@ -29,8 +29,10 @@ public static class WinterGiftsRegulationInjector
     /// hidden goods (9006, 9012-9015, 9031), so 1 is assumed to mean always; no
     /// vanilla goods uses it (see the owed in-game pass in docs/plugins/winter.md).</summary>
     private const int DialogAlways = 1;
-    /// <summary>A zone effect lives two seconds and the zone loop re-applies it every second.</summary>
-    private const float ZoneEndurance = 2f;
+    /// <summary>A zone effect is permanent: the zone loop applies it when the
+    /// player lacks it and the next fog's arrival clears it. A 2 s one
+    /// re-applied every second made the max HP and stamina bars flicker in game.</summary>
+    private const float ZoneEndurance = -1f;
 
     public static void Inject(RegulationEditor reg, WinterGiftsCatalog catalog)
     {

@@ -207,7 +207,9 @@ The 13 gifts (`data/plugins/winter_gifts.toml`, weight 10 each, so uniform):
    new gift as soon as its wrapped flag rises, and the wait lets the opened
    gift's own use event fire first. If the darkness gift's active flag is ON
    it deactivates the gparam override. It then
-   clears every active and wrapped flag, takes back the gift goods, raises
+   clears every active and wrapped flag, then the zone effects
+   (`ClearSpEffect`, after their flags so their loops cannot put them back),
+   takes back the gift goods, raises
    the drawn kind's wrapped flag, awards the gift through its item lot
    (`AwardItemLot(1450900)`), raises its delivered flag, clears its arrival
    flag and restarts. The two flags change last, so a quit-out in the middle
@@ -226,9 +228,15 @@ The 13 gifts (`data/plugins/winter_gifts.toml`, weight 10 each, so uniform):
    build had one goods per kind: the inventory grew an entry per kind ever
    received, each left at 0 once opened or taken back (seen in game), the
    lesson the race items had learned with their quick slots.
-5. One loop per zone kind with an effect: while its active flag is on,
-   `SetSpEffect` every 1 s (the effect rows have `effectEndurance 2`, so the
-   effect lapses within about a second of the flag dropping). The darkness
+5. One loop per zone kind with an effect: while its active flag is on, it
+   checks every 1 s that the player holds the effect and applies it when
+   missing (`SkipIfCharacterHasSpEffect`; a load removed it, the rows are not
+   saved, or a death). The effect rows are permanent (`effectEndurance -1`):
+   the next arrival clears them, and the loop clears its effect too when it
+   finds the flag down after its wait (any other path that drops the flag). The first build re-applied a 2 s effect every
+   second, and the max HP and stamina bars of Hangover and Frost flickered
+   (seen in game): either a re-application resets the effect or it lapsed
+   between two passes; the race items, applied once, never flickered. The darkness
    loop calls `ActivateGparamOverride(0, 0)` every 2 s while its flag is on
    and one Deactivate when it drops.
 
@@ -278,7 +286,7 @@ Read by both sides (Python `load_winter_gifts_catalog`, C#
 | Loop events | `755866950 + k` |
 
 Category 1050298 is allocated by the arrival events, which read its flags
-(category 1050297 is the relay's). Zone effects have `effectEndurance 2`,
+(category 1050297 is the relay's). Zone effects have `effectEndurance -1`,
 timed effects their seconds, instant ones keep the template's. Rows are
 written through `ParamCells.SetExact` (shared with race items), which checks
 field names and values against the paramdefs. The racing mod never reads or
@@ -334,8 +342,16 @@ N entrances (key count, ...)`.
 A first pass (2026-11-27, seed 203613064, `-winter-gifts-v2` build) found the
 gifts working and two problems, both fixed since: no pickup popup
 (`DirectlyGivePlayerItem` is silent, now an item lot) and one inventory entry
-per gift kind, piling up at 0 (now one goods for every kind). Checks for the
-fixed build:
+per gift kind, piling up at 0 (now one goods for every kind). A second pass
+(`-v5` build) found the max HP and stamina bars of Hangover and Frost
+flickering, addressed since (permanent zone effects, applied only when
+missing), not yet checked in game. Checks for that build:
+
+- Hangover and Frost: the bar shrinks once and stays shrunk; it comes back
+  to full at the next fog. The effect stays through a grace rest (the rows
+  have `eraseOnBonfireRecover 0`); after a death and a quit-out in the zone
+  it is back within about a second. Mulled Wine: the regen ticks once a
+  second (the old loop may have reset its timer).
 
 - The pickup dialog on every gift, not only the first. Its value
   (`showDialogCondType = 1`, always) is inferred: the enum is not published,

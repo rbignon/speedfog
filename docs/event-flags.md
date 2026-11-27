@@ -141,7 +141,7 @@ Event ID ranges and auxiliary flags are declared centrally in
 | 755866000 | RelayPlugin | common.emevd | Relay (opt-in): Chapel warp at `base`, fast travel gate at `base + 1`, Roundtable warp at `base + 2`, page flag event at `base + 3`, connection warps at `base + 10 + n`, n = the connection's zone-tracking flag - 1050294000 (capacity 500) |
 | 755866500 | WinterPlugin | common.emevd | Winter gifts (opt-in): one arrival event per entrance region at `base + i`, i = its arrival flag - 1050298000 (capacity 400) |
 | 755866900 | WinterPlugin | common.emevd | Winter gifts (opt-in): one use event per gift kind at `base + k`, k = the gift's index in `data/plugins/winter_gifts.toml` (capacity 50) |
-| 755866950 | WinterPlugin | common.emevd | Winter gifts (opt-in): the effect loop of a zone gift with an effect, or the darkness loop, at `base + k` (capacity 50) |
+| 755866950 | WinterPlugin | common.emevd | Winter gifts (opt-in): the effect loop of a zone gift with an effect (applies the permanent effect when the player lacks it, clears it once the flag drops), or the darkness loop, at `base + k` (capacity 50) |
 
 All events are registered in Event 0 via `InitializeEvent` (bank 2000, id 0),
 built by `EmevdHelper.InitializeEvent`.
