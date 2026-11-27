@@ -58,7 +58,10 @@ internal sealed class WinterPlugin : SpeedFogPlugin
 
     public override void OnCommonEmevd(Context ctx)
     {
-        // Task 6
+        if (Gifts)
+            WinterGiftsEmevdInjector.Inject(
+                ctx.CommonEmevd, ctx.Events, Catalog(ctx),
+                _plan ?? throw new InvalidOperationException("winter: AfterFogModWrite did not run"));
     }
 
     public override void OnModDirLate(Context ctx)

@@ -1,0 +1,167 @@
+using FogModWrapper.Plugins.Winter;
+using SoulsFormats;
+using SoulsIds;
+using Xunit;
+
+namespace FogModWrapper.Tests.Plugins.Winter;
+
+/// <summary>
+/// The line builders are pure and tested on their strings; the Inject test
+/// parses every line through SoulsIds' Events, which needs the gitignored
+/// data/er-common.emedf.json and skips (early return) when it is absent.
+/// </summary>
+public class WinterGiftsEmevdInjectorTests
+{
+    private static string ShippedCatalogPath()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null)
+        {
+            var candidate = Path.Combine(dir.FullName, "data", "plugins", "winter_gifts.toml");
+            if (File.Exists(candidate))
+                return candidate;
+            dir = dir.Parent;
+        }
+        throw new FileNotFoundException("data/plugins/winter_gifts.toml not found above " + AppContext.BaseDirectory);
+    }
+
+    private static Events? BuildEvents()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null)
+        {
+            var candidate = Path.Combine(dir.FullName, "data", "er-common.emedf.json");
+            if (File.Exists(candidate))
+                return new Events(candidate, darkScriptMode: true, paramAwareMode: true);
+            dir = dir.Parent;
+        }
+        return null;
+    }
+
+    private static readonly WinterGiftsCatalog Catalog = WinterGiftsCatalog.Load(ShippedCatalogPath());
+
+    [Fact]
+    public void ArrivalLines_clear_every_kind_then_give_the_drawn_gift()
+    {
+        var wool = Catalog.ByKey("warm_wool");
+        var lines = WinterGiftsEmevdInjector.ArrivalLines(new GiftArrival(3, 1050298000, wool), Catalog);
+
+        Assert.Equal("IfEventFlag(MAIN, ON, TargetEventFlagType.EventFlag, 1050298000)", lines[0]);
+        Assert.Equal("WaitFixedTimeSeconds(2)", lines[1]);
+        Assert.Equal("IfEventFlag(MAIN, OFF, TargetEventFlagType.EventFlag, 2200)", lines[2]);
+
+        Assert.Equal(13, Catalog.Gifts.Count);
+        for (int i = 0; i < 13; i++)
+        {
+            var g = Catalog.Gifts[i];
+            Assert.Equal($"SetEventFlag(TargetEventFlagType.EventFlag, {g.ActiveFlag}, OFF)", lines[3 + 2 * i]);
+            Assert.Equal($"RemoveItemFromPlayer(ItemType.Goods, {g.GoodsId}, 1)", lines[4 + 2 * i]);
+        }
+        Assert.Equal("DeactivateGparamOverride(0)", lines[29]);
+        Assert.Equal($"DirectlyGivePlayerItem(ItemType.Goods, {wool.GoodsId}, 6001, 1)", lines[30]);
+        Assert.Equal("SetEventFlag(TargetEventFlagType.EventFlag, 1050298000, OFF)", lines[31]);
+        Assert.Equal("EndUnconditionally(EventEndType.Restart)", lines[32]);
+        Assert.Equal(33, lines.Length);
+    }
+
+    [Fact]
+    public void UseLines_of_a_zone_gift_raise_its_flag_and_show_its_message()
+    {
+        var g = Catalog.ByKey("warm_wool");
+        Assert.Equal(new[]
+        {
+            $"IfCharacterHasSpEffect(MAIN, 10000, {g.MarkerId}, true, ComparisonType.Equal, 1)",
+            $"SetEventFlag(TargetEventFlagType.EventFlag, {g.ActiveFlag}, ON)",
+            $"DisplayBlinkingMessage({g.GoodsId})",
+            $"IfCharacterHasSpEffect(MAIN, 10000, {g.MarkerId}, false, ComparisonType.Equal, 1)",
+            "EndUnconditionally(EventEndType.Restart)",
+        }, WinterGiftsEmevdInjector.UseLines(g, Catalog));
+    }
+
+    [Fact]
+    public void UseLines_of_an_instant_gift_apply_the_effect_without_a_flag()
+    {
+        var g = Catalog.ByKey("candy_cane");
+        var lines = WinterGiftsEmevdInjector.UseLines(g, Catalog);
+        Assert.Contains($"SetSpEffect(10000, {g.Effect!.Id})", lines);
+        Assert.DoesNotContain(lines, l => l.StartsWith("SetEventFlag"));
+        Assert.Contains($"DisplayBlinkingMessage({g.GoodsId})", lines);
+    }
+
+    [Fact]
+    public void UseLines_of_coal_only_show_the_message()
+    {
+        var g = Catalog.ByKey("coal");
+        var lines = WinterGiftsEmevdInjector.UseLines(g, Catalog);
+        Assert.DoesNotContain(lines, l => l.StartsWith("SetEventFlag") || l.StartsWith("SetSpEffect"));
+        Assert.Contains($"DisplayBlinkingMessage({g.GoodsId})", lines);
+        Assert.Equal(4, lines.Length);
+    }
+
+    [Fact]
+    public void UseLines_of_the_darkness_gift_raise_its_flag()
+    {
+        var g = Catalog.ByKey("christmas_night");
+        Assert.Contains(
+            $"SetEventFlag(TargetEventFlagType.EventFlag, {g.ActiveFlag}, ON)",
+            WinterGiftsEmevdInjector.UseLines(g, Catalog));
+    }
+
+    [Fact]
+    public void LoopLines_reapply_every_second()
+    {
+        var g = Catalog.ByKey("warm_wool");
+        Assert.Equal(new[]
+        {
+            $"IfEventFlag(MAIN, ON, TargetEventFlagType.EventFlag, {g.ActiveFlag})",
+            $"SetSpEffect(10000, {g.Effect!.Id})",
+            "WaitFixedTimeSeconds(1)",
+            "EndUnconditionally(EventEndType.Restart)",
+        }, WinterGiftsEmevdInjector.LoopLines(g));
+    }
+
+    [Fact]
+    public void DarknessLoopLines_deactivate_when_the_flag_drops()
+    {
+        var g = Catalog.ByKey("christmas_night");
+        Assert.Equal(new[]
+        {
+            $"IfEventFlag(MAIN, ON, TargetEventFlagType.EventFlag, {g.ActiveFlag})",
+            "ActivateGparamOverride(0, 0)",
+            "WaitFixedTimeSeconds(2)",
+            $"EndIfEventFlag(EventEndType.Restart, ON, TargetEventFlagType.EventFlag, {g.ActiveFlag})",
+            "DeactivateGparamOverride(0)",
+            "EndUnconditionally(EventEndType.Restart)",
+        }, WinterGiftsEmevdInjector.DarknessLoopLines(g));
+    }
+
+    [Fact]
+    public void Inject_creates_one_event_per_arrival_use_and_loop_and_parses()
+    {
+        var events = BuildEvents();
+        if (events == null)
+            return;
+
+        var plan = new[]
+        {
+            new GiftArrival(10, 1050298000, Catalog.ByKey("warm_wool")),
+            new GiftArrival(11, 1050298001, Catalog.ByKey("coal")),
+        };
+        var emevd = new EMEVD();
+        emevd.Events.Add(new EMEVD.Event(0));
+        WinterGiftsEmevdInjector.Inject(emevd, events, Catalog, plan);
+
+        int zoneLoops = Catalog.Gifts.Count(g =>
+            g.Duration.Kind == GiftDurationKind.Zone && g.Effect != null && !g.IsDarkness);
+        int expected = plan.Length + Catalog.Gifts.Count + zoneLoops + 1;
+        Assert.Equal(1 + expected, emevd.Events.Count);
+
+        var inits = emevd.Events.Single(e => e.ID == 0).Instructions
+            .Where(i => i.Bank == 2000 && i.ID == 0)
+            .Select(i => (long)BitConverter.ToInt32(i.ArgData, 4)).ToList();
+        Assert.Equal(expected, inits.Count);
+        Assert.Contains(SpeedFogIds.WinterGiftArrivalEvents.Base + 1L, inits);
+        var dark = Catalog.ByKey("christmas_night");
+        Assert.Contains(SpeedFogIds.WinterGiftLoopEvents.Base + (long)dark.Index, inits);
+    }
+}
