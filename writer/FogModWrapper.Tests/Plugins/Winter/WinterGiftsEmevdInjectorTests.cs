@@ -63,7 +63,7 @@ public class WinterGiftsEmevdInjectorTests
     }
 
     [Fact]
-    public void ArrivalLines_wait_the_load_with_a_bound_then_clear_every_kind_and_give_the_drawn_gift()
+    public void ArrivalLines_wait_the_load_with_a_bound_then_clear_every_kind_and_award_the_drawn_gift()
     {
         var wool = Catalog.ByKey("warm_wool");
         var lines = WinterGiftsEmevdInjector.ArrivalLines(new GiftArrival(3, 1050298000, wool), Catalog);
@@ -72,23 +72,31 @@ public class WinterGiftsEmevdInjectorTests
         Assert.Equal("IfEventFlag(OR_01, OFF, TargetEventFlagType.EventFlag, 2200)", lines[7]);
         Assert.Equal("IfElapsedSeconds(OR_01, 15)", lines[8]);
         Assert.Equal("IfConditionGroup(MAIN, PASS, OR_01)", lines[9]);
+        // The shared marker off before any wrapped flag moves: a gift opened
+        // right before the arrival must not open the new one too.
+        Assert.Equal("IfCharacterHasSpEffect(MAIN, 10000, 1450950, false, ComparisonType.Equal, 1)", lines[10]);
 
         Assert.Equal(13, Catalog.Gifts.Count);
         var dark = Catalog.ByKey("christmas_night");
-        Assert.Equal($"SkipIfEventFlag(1, OFF, TargetEventFlagType.EventFlag, {dark.ActiveFlag})", lines[10]);
-        Assert.Equal("DeactivateGparamOverride(0)", lines[11]);
+        Assert.Equal($"SkipIfEventFlag(1, OFF, TargetEventFlagType.EventFlag, {dark.ActiveFlag})", lines[11]);
+        Assert.Equal("DeactivateGparamOverride(0)", lines[12]);
         for (int i = 0; i < 13; i++)
         {
             var g = Catalog.Gifts[i];
-            Assert.Equal($"SetEventFlag(TargetEventFlagType.EventFlag, {g.ActiveFlag}, OFF)", lines[12 + 2 * i]);
-            Assert.Equal($"RemoveItemFromPlayer(ItemType.Goods, {g.GoodsId}, 1)", lines[13 + 2 * i]);
+            Assert.Equal($"SetEventFlag(TargetEventFlagType.EventFlag, {g.ActiveFlag}, OFF)", lines[13 + 2 * i]);
+            Assert.Equal($"SetEventFlag(TargetEventFlagType.EventFlag, {g.WrappedFlag}, OFF)", lines[14 + 2 * i]);
         }
-        Assert.Equal($"DirectlyGivePlayerItem(ItemType.Goods, {wool.GoodsId}, 6001, 1)", lines[38]);
+        // One goods for every kind: take back the unopened one, mark the new
+        // kind, award it through its item lot (the pickup popup).
+        Assert.Equal("RemoveItemFromPlayer(ItemType.Goods, 1450900, 1)", lines[39]);
+        Assert.Equal($"SetEventFlag(TargetEventFlagType.EventFlag, {wool.WrappedFlag}, ON)", lines[40]);
+        Assert.Equal("AwardItemLot(1450900)", lines[41]);
         // Delivered and arrival flags change last, so a quit-out mid-sequence replays it.
-        Assert.Equal("SetEventFlag(TargetEventFlagType.EventFlag, 1050298600, ON)", lines[39]);
-        Assert.Equal("SetEventFlag(TargetEventFlagType.EventFlag, 1050298000, OFF)", lines[40]);
-        Assert.Equal("EndUnconditionally(EventEndType.Restart)", lines[41]);
-        Assert.Equal(42, lines.Length);
+        Assert.Equal("SetEventFlag(TargetEventFlagType.EventFlag, 1050298600, ON)", lines[42]);
+        Assert.Equal("SetEventFlag(TargetEventFlagType.EventFlag, 1050298000, OFF)", lines[43]);
+        Assert.Equal("EndUnconditionally(EventEndType.Restart)", lines[44]);
+        Assert.Equal(45, lines.Length);
+        Assert.DoesNotContain(lines, l => l.StartsWith("DirectlyGivePlayerItem"));
     }
 
     [Fact]
@@ -98,20 +106,26 @@ public class WinterGiftsEmevdInjectorTests
         var lines = WinterGiftsEmevdInjector.ArrivalLines(
             new GiftArrival(3, 1050298000, plain.Gifts[0]), plain);
         Assert.DoesNotContain(lines, l => l.StartsWith("SkipIfEventFlag(1,") || l.StartsWith("DeactivateGparam"));
-        // Polling, delivered check, bounded load wait, 12 pairs, give, delivered, arrival, restart.
-        Assert.Equal(10 + 2 * plain.Gifts.Count + 4, lines.Length);
+        // Polling, delivered check, bounded load wait, marker wait, 12 pairs,
+        // remove, wrap, award, delivered, arrival, restart.
+        Assert.Equal(11 + 2 * plain.Gifts.Count + 6, lines.Length);
     }
 
     [Fact]
-    public void UseLines_of_a_zone_gift_raise_its_flag_and_show_its_message()
+    public void UseLines_of_a_zone_gift_wait_its_wrapped_flag_and_the_marker_together_then_raise_its_flag()
     {
         var g = Catalog.ByKey("warm_wool");
+        Assert.Equal(1050298551, g.WrappedFlag);
+        Assert.Equal(1450901, g.RevealTextId);
         Assert.Equal(new[]
         {
-            $"IfCharacterHasSpEffect(MAIN, 10000, {g.MarkerId}, true, ComparisonType.Equal, 1)",
+            "IfEventFlag(AND_01, ON, TargetEventFlagType.EventFlag, 1050298551)",
+            "IfCharacterHasSpEffect(AND_01, 10000, 1450950, true, ComparisonType.Equal, 1)",
+            "IfConditionGroup(MAIN, PASS, AND_01)",
+            "SetEventFlag(TargetEventFlagType.EventFlag, 1050298551, OFF)",
             $"SetEventFlag(TargetEventFlagType.EventFlag, {g.ActiveFlag}, ON)",
-            $"DisplayBlinkingMessage({g.GoodsId})",
-            $"IfCharacterHasSpEffect(MAIN, 10000, {g.MarkerId}, false, ComparisonType.Equal, 1)",
+            "DisplayBlinkingMessage(1450901)",
+            "IfCharacterHasSpEffect(MAIN, 10000, 1450950, false, ComparisonType.Equal, 1)",
             "EndUnconditionally(EventEndType.Restart)",
         }, WinterGiftsEmevdInjector.UseLines(g, Catalog));
     }
@@ -122,8 +136,10 @@ public class WinterGiftsEmevdInjectorTests
         var g = Catalog.ByKey("candy_cane");
         var lines = WinterGiftsEmevdInjector.UseLines(g, Catalog);
         Assert.Contains($"SetSpEffect(10000, {g.Effect!.Id})", lines);
-        Assert.DoesNotContain(lines, l => l.StartsWith("SetEventFlag"));
-        Assert.Contains($"DisplayBlinkingMessage({g.GoodsId})", lines);
+        Assert.Equal(
+            $"SetEventFlag(TargetEventFlagType.EventFlag, {g.WrappedFlag}, OFF)",
+            Assert.Single(lines, l => l.StartsWith("SetEventFlag")));
+        Assert.Contains($"DisplayBlinkingMessage({g.RevealTextId})", lines);
     }
 
     [Fact]
@@ -131,9 +147,12 @@ public class WinterGiftsEmevdInjectorTests
     {
         var g = Catalog.ByKey("coal");
         var lines = WinterGiftsEmevdInjector.UseLines(g, Catalog);
-        Assert.DoesNotContain(lines, l => l.StartsWith("SetEventFlag") || l.StartsWith("SetSpEffect"));
-        Assert.Contains($"DisplayBlinkingMessage({g.GoodsId})", lines);
-        Assert.Equal(4, lines.Length);
+        Assert.DoesNotContain(lines, l => l.StartsWith("SetSpEffect"));
+        Assert.Equal(
+            $"SetEventFlag(TargetEventFlagType.EventFlag, {g.WrappedFlag}, OFF)",
+            Assert.Single(lines, l => l.StartsWith("SetEventFlag")));
+        Assert.Contains($"DisplayBlinkingMessage({g.RevealTextId})", lines);
+        Assert.Equal(7, lines.Length);
     }
 
     [Fact]
@@ -215,7 +234,11 @@ public class WinterGiftsEmevdInjectorTests
         // The bounded load wait: IF Elapsed Seconds (1[00]) and IF Condition
         // Group (0[00]) on OR_01 (-1), the group MAIN (0) waits on as PASS (1).
         var arrival = emevd.Events.Single(e => e.ID == SpeedFogIds.WinterGiftArrivalEvents.Base);
-        Assert.Equal(42, arrival.Instructions.Count);
+        Assert.Equal(45, arrival.Instructions.Count);
+        // Award Item Lot is 2003[04].
+        var award = arrival.Instructions[41];
+        Assert.Equal((2003, 4), (award.Bank, award.ID));
+        Assert.Equal(1450900, BitConverter.ToInt32(award.ArgData, 0));
         var flagWait = arrival.Instructions[7];
         Assert.Equal((sbyte)-1, (sbyte)flagWait.ArgData[0]);
         var elapsed = arrival.Instructions[8];
@@ -225,5 +248,13 @@ public class WinterGiftsEmevdInjectorTests
         var group = arrival.Instructions[9];
         Assert.Equal((0, 0), (group.Bank, group.ID));
         Assert.Equal(new byte[] { 0, 1, 0xFF }, group.ArgData.Take(3).ToArray());
+
+        // The use event waits the wrapped flag and the marker in one group:
+        // AND_01 (1), which MAIN (0) waits on as PASS (1).
+        var use = emevd.Events.Single(e => e.ID == SpeedFogIds.WinterGiftUseEvents.Base);
+        Assert.Equal((sbyte)1, (sbyte)use.Instructions[0].ArgData[0]);
+        Assert.Equal((sbyte)1, (sbyte)use.Instructions[1].ArgData[0]);
+        Assert.Equal((0, 0), (use.Instructions[2].Bank, use.Instructions[2].ID));
+        Assert.Equal(new byte[] { 0, 1, 1 }, use.Instructions[2].ArgData.Take(3).ToArray());
     }
 }

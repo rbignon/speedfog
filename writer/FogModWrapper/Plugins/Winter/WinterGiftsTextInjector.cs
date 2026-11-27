@@ -4,11 +4,11 @@ using SoulsFormats;
 namespace FogModWrapper.Plugins.Winter;
 
 /// <summary>
-/// Writes the winter gift texts for engus and frafr: the one name, info and
-/// caption shared by every gift goods row (FMG entry id = goods id, base
-/// GoodsName / GoodsInfo / GoodsCaption of item_dlc02.msgbnd.dcx) and one
-/// reveal message per gift (EventTextForMap of menu_dlc02.msgbnd.dcx, id =
-/// goods id, the id the use event passes to DisplayBlinkingMessage). Same
+/// Writes the winter gift texts for engus and frafr: the name, info and
+/// caption of the gift goods row (FMG entry id = goods id, base GoodsName /
+/// GoodsInfo / GoodsCaption of item_dlc02.msgbnd.dcx) and one reveal message
+/// per gift kind (EventTextForMap of menu_dlc02.msgbnd.dcx, id = the kind's
+/// RevealTextId, which its use event passes to DisplayBlinkingMessage). Same
 /// add-or-replace pattern as RaceItemsTextInjector, but a missing msg
 /// directory, bnd or FMG fails the build: the gifts would ship nameless.
 /// </summary>
@@ -34,19 +34,19 @@ public static class WinterGiftsTextInjector
                 continue;
 
             var goods = catalog.Goods;
-            var goodsIds = catalog.Gifts.Select(g => g.GoodsId).ToList();
+            int goodsId = SpeedFogIds.WinterGiftGoodsId;
 
             // EditBnd returns 0 only when the vanilla bnd is absent: every
             // edit below writes at least one entry or throws.
             int items = MsgBndEditor.EditBnd(modDir, langDir, lang, ItemBnd, bnd =>
             {
                 int n = 0;
-                n += SetEntries(bnd, lang, ItemBnd, "GoodsName.fmg", goodsIds.Select(id =>
-                    (id, MsgBndEditor.LocalizedText(lang, goods.Name, goods.NameFr))));
-                n += SetEntries(bnd, lang, ItemBnd, "GoodsInfo.fmg", goodsIds.Select(id =>
-                    (id, MsgBndEditor.LocalizedText(lang, goods.Info, goods.InfoFr))));
-                n += SetEntries(bnd, lang, ItemBnd, "GoodsCaption.fmg", goodsIds.Select(id =>
-                    (id, MsgBndEditor.LocalizedText(lang, goods.Caption, goods.CaptionFr))));
+                n += SetEntries(bnd, lang, ItemBnd, "GoodsName.fmg", new[] {
+                    (goodsId, MsgBndEditor.LocalizedText(lang, goods.Name, goods.NameFr)) });
+                n += SetEntries(bnd, lang, ItemBnd, "GoodsInfo.fmg", new[] {
+                    (goodsId, MsgBndEditor.LocalizedText(lang, goods.Info, goods.InfoFr)) });
+                n += SetEntries(bnd, lang, ItemBnd, "GoodsCaption.fmg", new[] {
+                    (goodsId, MsgBndEditor.LocalizedText(lang, goods.Caption, goods.CaptionFr)) });
                 return n;
             });
             if (items == 0)
@@ -54,7 +54,7 @@ public static class WinterGiftsTextInjector
 
             int reveals = MsgBndEditor.EditBnd(modDir, langDir, lang, MenuBnd, bnd =>
                 SetEntries(bnd, lang, MenuBnd, RevealFmg, catalog.Gifts.Select(g =>
-                    (g.GoodsId, MsgBndEditor.LocalizedText(lang, g.Reveal, g.RevealFr)))));
+                    (g.RevealTextId, MsgBndEditor.LocalizedText(lang, g.Reveal, g.RevealFr)))));
             if (reveals == 0)
                 throw new InvalidDataException($"winter: {lang}/{MenuBnd} not found in {gameMsgDir}");
         }

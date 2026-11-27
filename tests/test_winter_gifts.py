@@ -10,7 +10,7 @@ from speedfog.spoiler import append_winter_gifts_to_spoiler
 from speedfog.winter_gifts import (
     WINTER_GIFT_EFFECT_ID_MAX,
     WINTER_GIFT_EFFECT_ID_MIN,
-    WINTER_GIFT_GOODS_ID_BASE,
+    WINTER_GIFT_GOODS_ID,
     WINTER_GIFT_ICON_ID,
     WINTER_GIFT_MAX_KINDS,
     draw_gifts,
@@ -27,7 +27,7 @@ id = 60415
 png = "winter_icon_gift.png"
 
 [goods]
-id_base = {id_base}
+id = {goods_id}
 name = "Gift"
 info = "i"
 caption = "c"
@@ -53,16 +53,16 @@ def _effect(effect_id=1451001):
     return f"{{ id = {effect_id}, template = 10600, fields = {{ soulRate = 2.0 }} }}"
 
 
-def _write(tmp_path, *gifts, id_base=1450900):
+def _write(tmp_path, *gifts, goods_id=1450900):
     path = tmp_path / "winter_gifts.toml"
-    path.write_text(HEADER.format(id_base=id_base) + "".join(gifts), encoding="utf-8")
+    path.write_text(HEADER.format(goods_id=goods_id) + "".join(gifts), encoding="utf-8")
     return path
 
 
 def test_shipped_catalog_loads_with_thirteen_gifts():
     cat = load_winter_gifts_catalog(SHIPPED)
     assert len(cat.gifts) == 13
-    assert cat.goods_id_base == WINTER_GIFT_GOODS_ID_BASE
+    assert cat.goods_id == WINTER_GIFT_GOODS_ID
     assert cat.icon_id == WINTER_GIFT_ICON_ID and cat.icon_png == "winter_icon_gift.png"
     assert {g.kind for g in cat.gifts} == {"bonus", "malus", "neutral"}
     night = cat.by_key("christmas_night")
@@ -77,7 +77,7 @@ def test_loader_accepts_a_minimal_catalog(tmp_path):
 
 
 def test_french_texts_are_optional(tmp_path):
-    text = HEADER.format(id_base=1450900) + _gift()
+    text = HEADER.format(goods_id=1450900) + _gift()
     for field in ("fr_name", "fr_info", "fr_caption", "fr_reveal"):
         text = "\n".join(
             line for line in text.splitlines() if not line.startswith(f"{field} =")
@@ -89,7 +89,7 @@ def test_french_texts_are_optional(tmp_path):
 
 @pytest.mark.parametrize("where", ["goods", "gift"])
 def test_present_french_text_must_not_be_empty(tmp_path, where):
-    text = HEADER.format(id_base=1450900) + _gift()
+    text = HEADER.format(goods_id=1450900) + _gift()
     old = 'fr_name = "Cadeau"' if where == "goods" else 'fr_name = "N"\nkind'
     new = 'fr_name = ""' if where == "goods" else 'fr_name = ""\nkind'
     assert old in text
@@ -199,9 +199,9 @@ def test_loader_rejects_more_than_fifty_gifts(tmp_path):
         load_winter_gifts_catalog(_write(tmp_path, *gifts))
 
 
-def test_loader_rejects_a_goods_id_base_other_than_the_reserved_one(tmp_path):
-    with pytest.raises(ValueError, match="id_base"):
-        load_winter_gifts_catalog(_write(tmp_path, _gift(), id_base=1450901))
+def test_loader_rejects_a_goods_id_other_than_the_reserved_one(tmp_path):
+    with pytest.raises(ValueError, match=r"\[goods\]: id 1450901"):
+        load_winter_gifts_catalog(_write(tmp_path, _gift(), goods_id=1450901))
 
 
 def test_gifts_require_enabled():
@@ -272,7 +272,7 @@ def test_shared_entrance_gets_one_draw():
 @pytest.mark.parametrize(
     ("constant", "value"),
     [
-        ("WinterGiftGoodsIdBase", WINTER_GIFT_GOODS_ID_BASE),
+        ("WinterGiftGoodsId", WINTER_GIFT_GOODS_ID),
         ("WinterGiftMaxKinds", WINTER_GIFT_MAX_KINDS),
         ("WinterGiftEffectIdMin", WINTER_GIFT_EFFECT_ID_MIN),
         ("WinterGiftEffectIdMax", WINTER_GIFT_EFFECT_ID_MAX),

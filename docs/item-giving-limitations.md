@@ -27,18 +27,31 @@ Attempting to use `DirectlyGivePlayerItem` with raw type value 4:
 
 ## Alternative: AwardItemLot
 
-`AwardItemLot` (bank 2003, index 4) uses ItemLotParam rows. ItemLotParam has its own category enum:
+`AwardItemLot` (bank 2003, index 4) uses ItemLotParam rows. ItemLotParam has its own category enum
+(Paramdex `ER/Tdfs/ITEMLOT_ITEMCATEGORY.tdf`, checked 2026-11-27; vanilla lot 50000 holds goods 9100
+with category 1):
 
 | ITEMLOT_ITEMCATEGORY | Name |
 |----------------------|------|
 | 0 | None |
-| 1 | Weapon |
-| 2 | Protector |
-| 3 | Accessory |
-| 4 | **Gem** |
-| 5 | Goods |
+| 1 | Goods |
+| 2 | Weapon |
+| 3 | Protector |
+| 4 | Accessory |
+| 5 | **Gem** |
+| 6 | Custom weapon (a CustomWeaponParam row; the paramdef's maximum, not in the Paramdex enum; `RelayBossLoot.LotCustomWeapon`) |
 
-Creating an ItemLotParam row with category=4 (Gem) and calling `AwardItemLot` **does not work correctly**: the game reinterprets the Gem ID as a Weapon ID, giving the wrong item entirely.
+An ItemLotParam row with category=4 and `AwardItemLot` gave the wrong item. This table used to list 4 as
+Gem: that test used the Accessory category, and a lot with category 5 (Gem) has not been tried.
+
+### Pickup popup
+
+`DirectlyGivePlayerItem` gives silently: no pickup dialog and no pickup log (seen in game with the winter
+gifts, 2026-11-27). `AwardItemLot` shows them as a pickup does, as FogRando's Bell of Passage lot at game
+start does. Whether the dialog shows is the goods' `showDialogCondType` (2, the default: only for an item
+the player never had; 0 on six hidden goods, 9006, 9012-9015 and 9031; 1, which no vanilla goods uses, is
+assumed to mean always), the log its `showLogCondType`. The winter gifts
+award a flagless ItemLotParam_map row on every arrival for this (`docs/plugins/winter.md`, "Gifts").
 
 ## Solution: ShopLineupParam
 
@@ -95,10 +108,11 @@ Examples:
 ## Key Takeaways
 
 1. **EMEVD cannot give Gems** — the instruction enum simply doesn't support it
-2. **ItemLotParam category=4 is broken** — reinterprets Gem as Weapon
+2. **ItemLotParam category 4 is Accessory, not Gem**: the Gem category is 5, untried
 3. **ShopLineupParam supports Gems** — equipType=4 (Gem) works, but SpeedFog does not use this
 4. **SpeedFog skips Gems** — care package `ashes_of_war` count defaults to 0; type >= 4 items are logged and skipped
 5. **RandoCalypse mod** uses runtime memory injection for gems — a different approach entirely
+6. **`DirectlyGivePlayerItem` is silent**: `AwardItemLot` shows the pickup dialog and log
 
 ## References
 

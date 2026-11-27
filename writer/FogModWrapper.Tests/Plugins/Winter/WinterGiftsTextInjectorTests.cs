@@ -69,7 +69,7 @@ public class WinterGiftsTextInjectorTests : IDisposable
     }
 
     [Fact]
-    public void Apply_writes_name_info_and_caption_for_every_goods_id_in_both_languages()
+    public void Apply_writes_name_info_and_caption_of_the_one_goods_in_both_languages()
     {
         var (game, mod) = Setup();
         var catalog = Catalog();
@@ -84,13 +84,12 @@ public class WinterGiftsTextInjectorTests : IDisposable
         foreach (var (lang, texts) in expected)
         {
             var path = Path.Combine(mod, "msg", lang, WinterGiftsTextInjector.ItemBnd);
-            foreach (var gift in catalog.Gifts)
-            {
-                Assert.Equal(texts.Name, ReadFmg(path, "GoodsName.fmg").Entries.Single(e => e.ID == gift.GoodsId).Text);
-                Assert.Equal(texts.Info, ReadFmg(path, "GoodsInfo.fmg").Entries.Single(e => e.ID == gift.GoodsId).Text);
-                Assert.Equal(texts.Caption, ReadFmg(path, "GoodsCaption.fmg").Entries.Single(e => e.ID == gift.GoodsId).Text);
-                Assert.DoesNotContain(ReadFmg(path, "GoodsName_dlc01.fmg").Entries, e => e.ID == gift.GoodsId);
-            }
+            var names = ReadFmg(path, "GoodsName.fmg").Entries.Where(e => e.ID >= 1450900 && e.ID < 1451000).ToList();
+            Assert.Equal(1450900, Assert.Single(names).ID);
+            Assert.Equal(texts.Name, names[0].Text);
+            Assert.Equal(texts.Info, ReadFmg(path, "GoodsInfo.fmg").Entries.Single(e => e.ID == 1450900).Text);
+            Assert.Equal(texts.Caption, ReadFmg(path, "GoodsCaption.fmg").Entries.Single(e => e.ID == 1450900).Text);
+            Assert.DoesNotContain(ReadFmg(path, "GoodsName_dlc01.fmg").Entries, e => e.ID == 1450900);
         }
     }
 
@@ -104,10 +103,11 @@ public class WinterGiftsTextInjectorTests : IDisposable
 
         var en = ReadFmg(Path.Combine(mod, "msg", "engus", WinterGiftsTextInjector.MenuBnd), WinterGiftsTextInjector.RevealFmg);
         var fr = ReadFmg(Path.Combine(mod, "msg", "frafr", WinterGiftsTextInjector.MenuBnd), WinterGiftsTextInjector.RevealFmg);
-        Assert.Equal("You feel better", en.Entries.Single(e => e.ID == catalog.Gifts[0].GoodsId).Text);
-        Assert.Equal("You feel worse", en.Entries.Single(e => e.ID == catalog.Gifts[1].GoodsId).Text);
-        Assert.Equal("Vous allez mieux", fr.Entries.Single(e => e.ID == catalog.Gifts[0].GoodsId).Text);
-        Assert.Equal("You feel worse", fr.Entries.Single(e => e.ID == catalog.Gifts[1].GoodsId).Text);
+        Assert.Equal(1450901, catalog.Gifts[1].RevealTextId);
+        Assert.Equal("You feel better", en.Entries.Single(e => e.ID == catalog.Gifts[0].RevealTextId).Text);
+        Assert.Equal("You feel worse", en.Entries.Single(e => e.ID == catalog.Gifts[1].RevealTextId).Text);
+        Assert.Equal("Vous allez mieux", fr.Entries.Single(e => e.ID == catalog.Gifts[0].RevealTextId).Text);
+        Assert.Equal("You feel worse", fr.Entries.Single(e => e.ID == catalog.Gifts[1].RevealTextId).Text);
         Assert.Equal(3, en.Entries.Count);
     }
 

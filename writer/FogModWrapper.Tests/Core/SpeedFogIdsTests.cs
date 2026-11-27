@@ -177,16 +177,23 @@ public class SpeedFogIdsTests
         int arrivalLast = arrivalFirst + SpeedFogIds.WinterGiftArrivalFlagCount - 1;
         int activeFirst = SpeedFogIds.WinterGiftActiveFlagBase;
         int activeLast = activeFirst + SpeedFogIds.WinterGiftActiveFlagCount - 1;
+        int wrappedFirst = SpeedFogIds.WinterGiftWrappedFlagBase;
+        int wrappedLast = wrappedFirst + SpeedFogIds.WinterGiftWrappedFlagCount - 1;
         int deliveredFirst = SpeedFogIds.WinterGiftDeliveredFlagBase;
         int deliveredLast = deliveredFirst + SpeedFogIds.WinterGiftDeliveredFlagCount - 1;
         Assert.Equal(1050298000, arrivalFirst);
         Assert.Equal(1050298399, arrivalLast);
         Assert.Equal(1050298500, activeFirst);
         Assert.Equal(1050298549, activeLast);
+        Assert.Equal(1050298550, wrappedFirst);
+        Assert.Equal(1050298599, wrappedLast);
         Assert.Equal(1050298600, deliveredFirst);
         Assert.Equal(1050298999, deliveredLast);
         Assert.True(arrivalLast < activeFirst);
-        Assert.True(activeLast < deliveredFirst);
+        Assert.True(activeLast < wrappedFirst);
+        Assert.True(wrappedLast < deliveredFirst);
+        // One wrapped flag per gift kind, like the active flags.
+        Assert.Equal(SpeedFogIds.WinterGiftMaxKinds, SpeedFogIds.WinterGiftWrappedFlagCount);
         // One delivered flag per arrival flag, inside the category.
         Assert.Equal(SpeedFogIds.WinterGiftArrivalFlagCount, SpeedFogIds.WinterGiftDeliveredFlagCount);
         Assert.Equal(1050298, deliveredLast / 1000);
@@ -203,6 +210,7 @@ public class SpeedFogIdsTests
         {
             Assert.False(other >= arrivalFirst && other <= arrivalLast, $"{other}");
             Assert.False(other >= activeFirst && other <= activeLast, $"{other}");
+            Assert.False(other >= wrappedFirst && other <= wrappedLast, $"{other}");
             Assert.False(other >= deliveredFirst && other <= deliveredLast, $"{other}");
         }
 
@@ -221,14 +229,11 @@ public class SpeedFogIdsTests
     [Fact]
     public void WinterGiftParamIds_StayClearOfTheRaceItems()
     {
-        int goodsEnd = SpeedFogIds.WinterGiftGoodsIdBase + SpeedFogIds.WinterGiftMaxKinds - 1;
-        int markerFirst = SpeedFogIds.WinterGiftMarkerIdBase;
-        int markerEnd = markerFirst + SpeedFogIds.WinterGiftMaxKinds - 1;
-        Assert.True(SpeedFogIds.WinterGiftGoodsIdBase > SpeedFogIds.RaceItemParamIdMax);
-        Assert.True(goodsEnd < markerFirst);
-        Assert.True(markerEnd < SpeedFogIds.WinterGiftEffectIdMin);
+        Assert.True(SpeedFogIds.WinterGiftGoodsId > SpeedFogIds.RaceItemParamIdMax);
+        Assert.True(SpeedFogIds.WinterGiftMarkerId > SpeedFogIds.RaceItemParamIdMax);
+        Assert.True(SpeedFogIds.WinterGiftMarkerId < SpeedFogIds.WinterGiftEffectIdMin);
         Assert.True(SpeedFogIds.WinterGiftEffectIdMin <= SpeedFogIds.WinterGiftEffectIdMax);
-        Assert.True(SpeedFogIds.WinterGiftGoodsIdBase > PhantomCatalogLoader.IdRangeEnd
+        Assert.True(SpeedFogIds.WinterGiftGoodsId > PhantomCatalogLoader.IdRangeEnd
                     || SpeedFogIds.WinterGiftEffectIdMax < PhantomCatalogLoader.IdRangeStart);
     }
 

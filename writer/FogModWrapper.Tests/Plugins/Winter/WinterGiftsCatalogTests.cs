@@ -11,7 +11,7 @@ public class WinterGiftsCatalogTests
         png = "winter_icon_gift.png"
 
         [goods]
-        id_base = 1450900
+        id = 1450900
         name = "Gift"
         info = "info"
         caption = "caption"
@@ -59,14 +59,15 @@ public class WinterGiftsCatalogTests
         Assert.Equal(13, c.Gifts.Count);
         Assert.Equal(60415, c.IconId);
         Assert.Equal("winter_icon_gift.png", c.IconPng);
-        Assert.Equal(1450900, c.Gifts[0].GoodsId);
-        Assert.Equal(1450950, c.Gifts[0].MarkerId);
         Assert.Equal(1050298500, c.Gifts[0].ActiveFlag);
+        Assert.Equal(1050298550, c.Gifts[0].WrappedFlag);
+        Assert.Equal(1450900, c.Gifts[0].RevealTextId);
         Assert.True(c.ByKey("christmas_night").IsDarkness);
         Assert.Equal(GiftDurationKind.Instant, c.ByKey("candy_cane").Duration.Kind);
         Assert.Equal(GiftDurationKind.Zone, c.ByKey("warm_wool").Duration.Kind);
         Assert.Equal("Cadeau", c.Goods.NameFr);
-        Assert.Equal(1450901, c.Gifts[1].GoodsId);
+        Assert.Equal(1050298551, c.Gifts[1].WrappedFlag);
+        Assert.Equal(1450901, c.Gifts[1].RevealTextId);
         Assert.All(c.Gifts.Select((g, i) => (g, i)), t => Assert.Equal(t.i, t.g.Index));
     }
 
@@ -177,11 +178,12 @@ public class WinterGiftsCatalogTests
     }
 
     [Fact]
-    public void Parse_rejects_a_goods_id_base_other_than_the_reserved_one()
+    public void Parse_rejects_a_goods_id_other_than_the_reserved_one()
     {
-        var toml = (Header + Gift()).Replace("id_base = 1450900", "id_base = 1450901");
+        var toml = (Header + Gift()).Replace("[goods]\nid = 1450900", "[goods]\nid = 1450901");
+        Assert.NotEqual(Header + Gift(), toml);
         var ex = Assert.Throws<InvalidDataException>(() => WinterGiftsCatalog.Parse(toml));
-        Assert.Contains("id_base", ex.Message);
+        Assert.Contains("[goods]: id 1450901", ex.Message);
     }
 
     [Fact]

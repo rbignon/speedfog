@@ -14,18 +14,20 @@ public sealed record GiftDuration(GiftDurationKind Kind, double Seconds);
 public sealed record WinterGiftEffect(int Id, int Template, IReadOnlyDictionary<string, double> Fields);
 
 /// <summary>One gift kind. <see cref="Index"/> is its position in the
-/// catalogue; its goods row, marker SpEffect and active flag follow from it.</summary>
+/// catalogue; its active and wrapped flags and its reveal text id follow from
+/// it. Every kind shares the one gift goods (<see cref="SpeedFogIds.WinterGiftGoodsId"/>):
+/// the wrapped flag says which kind the held goods holds.</summary>
 public sealed record WinterGift(
     int Index, string Key, string Name, string? NameFr, string Kind, int Weight,
     GiftDuration Duration, string Reveal, string? RevealFr, WinterGiftEffect? Effect, string? Extra)
 {
-    public int GoodsId => SpeedFogIds.WinterGiftGoodsIdBase + Index;
-    public int MarkerId => SpeedFogIds.WinterGiftMarkerIdBase + Index;
     public int ActiveFlag => SpeedFogIds.WinterGiftActiveFlagBase + Index;
+    public int WrappedFlag => SpeedFogIds.WinterGiftWrappedFlagBase + Index;
+    public int RevealTextId => SpeedFogIds.WinterGiftRevealTextIdBase + Index;
     public bool IsDarkness => Extra == "darkness";
 }
 
-/// <summary>The texts shared by every gift goods row.</summary>
+/// <summary>The texts of the gift goods row.</summary>
 public sealed record WinterGiftGoodsTexts(
     string Name, string Info, string Caption, string? NameFr, string? InfoFr, string? CaptionFr);
 
@@ -71,11 +73,11 @@ public sealed record WinterGiftsCatalog(
 
         var goods = Table(root, "goods");
         TomlHelpers.CheckKeys(goods, "[goods]", Prefix,
-            "id_base", "name", "info", "caption", "fr_name", "fr_info", "fr_caption");
-        int idBase = TomlHelpers.ToInt(goods, "id_base", Prefix);
-        if (idBase != SpeedFogIds.WinterGiftGoodsIdBase)
+            "id", "name", "info", "caption", "fr_name", "fr_info", "fr_caption");
+        int goodsId = TomlHelpers.ToInt(goods, "id", Prefix);
+        if (goodsId != SpeedFogIds.WinterGiftGoodsId)
             throw new InvalidDataException(
-                $"{Prefix} [goods]: id_base {idBase} must be {SpeedFogIds.WinterGiftGoodsIdBase}");
+                $"{Prefix} [goods]: id {goodsId} must be {SpeedFogIds.WinterGiftGoodsId}");
         var texts = new WinterGiftGoodsTexts(
             NonEmpty(goods, "name", "[goods]"), NonEmpty(goods, "info", "[goods]"),
             NonEmpty(goods, "caption", "[goods]"),

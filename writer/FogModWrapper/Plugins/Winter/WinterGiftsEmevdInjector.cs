@@ -8,12 +8,16 @@ namespace FogModWrapper.Plugins.Winter;
 /// The common.emevd events of the winter gifts. Crossing a fog gate raises the
 /// entrance's arrival flag (zone tracking writes it before the warp); the
 /// arrival event polls that flag, gives nothing when the entrance's delivered
-/// flag is already on (a re-entry), otherwise waits for the load, takes back
-/// any gift still held, clears every active flag and the darkness, gives the
-/// drawn gift and raises the delivered flag. Using the
-/// goods applies its marker SpEffect, which the use event detects to raise the
-/// gift's active flag (zone gifts) or apply its effect (timed and instant
-/// ones) and to show the reveal message. A loop per zone gift with an effect
+/// flag is already on (a re-entry), otherwise waits for the load and for the
+/// gift marker to be off (a gift opened right before), takes back
+/// the gift still held, clears every active and wrapped flag and the
+/// darkness, raises the drawn kind's wrapped flag, awards the gift goods
+/// through its item lot (the pickup popup) and raises the delivered flag.
+/// Every kind shares the one gift goods: using it applies its marker
+/// SpEffect, and the use event of the kind whose wrapped flag is on detects
+/// it, clears that flag, raises the kind's active flag (zone gifts) or
+/// applies its effect (timed and instant ones) and shows the kind's reveal
+/// message. A loop per zone gift with an effect
 /// re-applies it every second while its active flag is on; the darkness gift
 /// has its own loop on the evergaol gparam override (as HalloweenDarknessInjector).
 /// Event ids: arrival <c>WinterGiftArrivalEvents.Base + i</c>, use
@@ -56,6 +60,11 @@ public static class WinterGiftsEmevdInjector
             $"IfEventFlag(OR_01, OFF, TargetEventFlagType.EventFlag, {LOADING_FLAG})",
             $"IfElapsedSeconds(OR_01, {ARRIVAL_LOAD_TIMEOUT_SECONDS})",
             "IfConditionGroup(MAIN, PASS, OR_01)",
+            // Every kind shares the marker: a gift opened right before the
+            // arrival (old kind, its marker still on for up to 1 s) would
+            // open the new kind as soon as its wrapped flag rises. Waiting
+            // also lets the old kind's use event fire before its flag drops.
+            $"IfCharacterHasSpEffect(MAIN, {PLAYER}, {SpeedFogIds.WinterGiftMarkerId}, false, ComparisonType.Equal, 1)",
         };
         // Reset the gparam override only when the darkness gift was active:
         // vanilla overrides (evergaols, Roundtable Hold...) must survive.
@@ -68,9 +77,12 @@ public static class WinterGiftsEmevdInjector
         foreach (var g in c.Gifts.OrderBy(g => g.Index))
         {
             lines.Add($"SetEventFlag(TargetEventFlagType.EventFlag, {g.ActiveFlag}, OFF)");
-            lines.Add($"RemoveItemFromPlayer(ItemType.Goods, {g.GoodsId}, 1)");
+            lines.Add($"SetEventFlag(TargetEventFlagType.EventFlag, {g.WrappedFlag}, OFF)");
         }
-        lines.Add($"DirectlyGivePlayerItem(ItemType.Goods, {a.Gift.GoodsId}, 6001, 1)");
+        lines.Add($"RemoveItemFromPlayer(ItemType.Goods, {SpeedFogIds.WinterGiftGoodsId}, 1)");
+        lines.Add($"SetEventFlag(TargetEventFlagType.EventFlag, {a.Gift.WrappedFlag}, ON)");
+        // An item lot shows the pickup dialog; DirectlyGivePlayerItem gives silently.
+        lines.Add($"AwardItemLot({SpeedFogIds.WinterGiftItemLotId})");
         // Last, so a quit-out mid-sequence replays it on the next load.
         lines.Add($"SetEventFlag(TargetEventFlagType.EventFlag, {a.DeliveredFlag}, ON)");
         lines.Add($"SetEventFlag(TargetEventFlagType.EventFlag, {a.ArrivalFlag}, OFF)");
@@ -80,9 +92,14 @@ public static class WinterGiftsEmevdInjector
 
     public static string[] UseLines(WinterGift g, WinterGiftsCatalog c)
     {
+        // Both at once (one group), not one after the other: a kind that saw
+        // its wrapped flag on must not wait for a later use of another kind.
         var lines = new List<string>
         {
-            $"IfCharacterHasSpEffect(MAIN, {PLAYER}, {g.MarkerId}, true, ComparisonType.Equal, 1)",
+            $"IfEventFlag(AND_01, ON, TargetEventFlagType.EventFlag, {g.WrappedFlag})",
+            $"IfCharacterHasSpEffect(AND_01, {PLAYER}, {SpeedFogIds.WinterGiftMarkerId}, true, ComparisonType.Equal, 1)",
+            "IfConditionGroup(MAIN, PASS, AND_01)",
+            $"SetEventFlag(TargetEventFlagType.EventFlag, {g.WrappedFlag}, OFF)",
         };
         if (g.Duration.Kind == GiftDurationKind.Zone)
         {
@@ -93,8 +110,8 @@ public static class WinterGiftsEmevdInjector
         {
             lines.Add($"SetSpEffect({PLAYER}, {g.Effect.Id})");
         }
-        lines.Add($"DisplayBlinkingMessage({g.GoodsId})");
-        lines.Add($"IfCharacterHasSpEffect(MAIN, {PLAYER}, {g.MarkerId}, false, ComparisonType.Equal, 1)");
+        lines.Add($"DisplayBlinkingMessage({g.RevealTextId})");
+        lines.Add($"IfCharacterHasSpEffect(MAIN, {PLAYER}, {SpeedFogIds.WinterGiftMarkerId}, false, ComparisonType.Equal, 1)");
         lines.Add(Restart);
         return lines.ToArray();
     }

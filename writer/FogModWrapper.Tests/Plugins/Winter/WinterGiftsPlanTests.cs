@@ -11,7 +11,7 @@ public class WinterGiftsPlanTests
         png = "winter_icon_gift.png"
 
         [goods]
-        id_base = 1450900
+        id = 1450900
         name = "Gift"
         info = "info"
         caption = "caption"

@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 # Reserved ranges, mirrored from SpeedFogIds.cs (checked by the tests).
-WINTER_GIFT_GOODS_ID_BASE = 1450900
+WINTER_GIFT_GOODS_ID = 1450900
 WINTER_GIFT_MAX_KINDS = 50
 WINTER_GIFT_EFFECT_ID_MIN = 1451000
 WINTER_GIFT_EFFECT_ID_MAX = 1451099
@@ -28,7 +28,7 @@ EXTRAS = {"darkness"}
 _TOP_KEYS = {"icon", "goods", "gift"}
 _ICON_KEYS = {"id", "png"}
 _GOODS_KEYS = {
-    "id_base",
+    "id",
     "name",
     "info",
     "caption",
@@ -66,7 +66,7 @@ class WinterGift:
 class WinterGiftsCatalog:
     icon_id: int
     icon_png: str
-    goods_id_base: int
+    goods_id: int
     gifts: tuple[WinterGift, ...]
 
     def by_key(self, key: str) -> WinterGift:
@@ -176,13 +176,12 @@ def load_winter_gifts_catalog(path: Path) -> WinterGiftsCatalog:
 
     goods = _table(data, "goods")
     _check_keys(goods, _GOODS_KEYS, "[goods]")
-    id_base = _int(goods, "id_base", "[goods]")
-    if id_base != WINTER_GIFT_GOODS_ID_BASE:
+    goods_id = _int(goods, "id", "[goods]")
+    if goods_id != WINTER_GIFT_GOODS_ID:
         raise ValueError(
-            f"winter_gifts: [goods]: id_base {id_base} must be "
-            f"{WINTER_GIFT_GOODS_ID_BASE}"
+            f"winter_gifts: [goods]: id {goods_id} must be {WINTER_GIFT_GOODS_ID}"
         )
-    for field in _GOODS_KEYS - {"id_base"}:
+    for field in _GOODS_KEYS - {"id"}:
         if field.startswith("fr_") and field not in goods:
             continue
         _str(goods, field, "[goods]")
@@ -251,7 +250,7 @@ def load_winter_gifts_catalog(path: Path) -> WinterGiftsCatalog:
             WinterGift(key, entry["name"], kind, weight, duration, effect_id, extra)
         )
 
-    return WinterGiftsCatalog(icon_id, icon_png, id_base, tuple(gifts))
+    return WinterGiftsCatalog(icon_id, icon_png, goods_id, tuple(gifts))
 
 
 def winter_gifts_enabled(plugins: dict[str, Any]) -> bool:

@@ -252,24 +252,33 @@ public static class SpeedFogIds
 
     /// <summary>Saved flags of the winter gifts (category 1050298, free of the
     /// relay's 1050297): an arrival flag per distinct entrance of the seed
-    /// (offsets 0-399), an active flag per gift kind (500-549), and a
-    /// delivered flag per arrival flag (600-999, same index), raised once the
-    /// entrance's gift was handed over so a re-entry gives nothing.</summary>
+    /// (offsets 0-399), an active flag per gift kind (500-549), a wrapped
+    /// flag per gift kind (550-599, ON while the held gift goods holds that
+    /// kind), and a delivered flag per arrival flag (600-999, same index),
+    /// raised once the entrance's gift was handed over so a re-entry gives
+    /// nothing.</summary>
     public const int WinterGiftArrivalFlagBase = 1050298000;
     public const int WinterGiftArrivalFlagCount = 400;
     public const int WinterGiftActiveFlagBase = 1050298500;
     public const int WinterGiftActiveFlagCount = 50;
+    public const int WinterGiftWrappedFlagBase = 1050298550;
+    public const int WinterGiftWrappedFlagCount = 50;
     public const int WinterGiftDeliveredFlagBase = 1050298600;
     public const int WinterGiftDeliveredFlagCount = 400;
 
-    /// <summary>Winter gifts param ids: EquipParamGoods rows from the goods
-    /// base (gift k at base + k), marker SpEffects from the marker base, the
-    /// catalogue's effect SpEffects within the effect range, and the menu icon
-    /// id. Above the race items' range and the phantom skins; the icon id
-    /// right after the race items' icon range (60385-60414).</summary>
-    public const int WinterGiftGoodsIdBase = 1450900;
+    /// <summary>Winter gifts param ids: the one gift EquipParamGoods row
+    /// (every kind shares it, so the inventory holds one entry), the
+    /// ItemLotParam_map row the arrival awards it through (the pickup popup;
+    /// no row may follow it, the game would award that chain), its marker
+    /// SpEffect, the catalogue's effect SpEffects within the effect range,
+    /// the reveal texts (EventTextForMap, gift kind k at base + k) and the
+    /// menu icon id. Above the race items' range and the phantom skins; the
+    /// icon id right after the race items' icon range (60385-60414).</summary>
+    public const int WinterGiftGoodsId = 1450900;
+    public const int WinterGiftItemLotId = 1450900;
+    public const int WinterGiftMarkerId = 1450950;
+    public const int WinterGiftRevealTextIdBase = 1450900;
     public const int WinterGiftMaxKinds = 50;
-    public const int WinterGiftMarkerIdBase = 1450950;
     public const int WinterGiftEffectIdMin = 1451000;
     public const int WinterGiftEffectIdMax = 1451099;
     public const int WinterGiftIconId = 60415;

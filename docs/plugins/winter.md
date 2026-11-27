@@ -113,8 +113,10 @@ Opt-in with `[plugin.winter] enabled = true, gifts = true`. A seed without
 Every forward fog gate leads to an entrance, and each entrance has one
 wrapped gift drawn at generation. On arrival (after the loading screen) the
 player receives a Gift item (a goods, usable from the quick slots) with the
-usual pickup popup. Using it opens it: a blinking message names the gift and
-what it does, and the effect applies until the next fog gate. A gift left
+pickup dialog, on every gift. Every gift is the same goods, so the inventory
+holds a single Gift entry whatever is inside. Using it opens it: a blinking
+message names the gift and what it does, and the effect applies until the
+next fog gate. A gift left
 unopened is lost at the next fog gate. Effects are bonuses, maluses or
 neutral (Coal); a seed shows no hint of what is behind a gate. The final boss
 entrance gives a gift too. Two connections merging on one entrance gate give
@@ -166,17 +168,31 @@ The 13 gifts (`data/plugins/winter_gifts.toml`, weight 10 each, so uniform):
    delivered flag is already ON (a re-entry), it clears the arrival flag and
    restarts without touching anything else. Otherwise it waits 2 s, then
    engine flag 2200 OFF (the world clock runs again after the load) or 15 s
-   (`ARRIVAL_LOAD_TIMEOUT_SECONDS`), whichever comes first. If the darkness
-   gift's active flag is ON it deactivates the gparam override. It then
-   clears every active flag, takes back every gift goods, gives the drawn
-   goods (`DirectlyGivePlayerItem`, flag 6001), raises its delivered flag,
-   clears its arrival flag and restarts. The two flags change last, so a
-   quit-out in the middle of the sequence replays it on the next load.
-4. One use event per gift kind waits the kind's marker SpEffect (applied by
-   the goods on use, `effectEndurance 1`, not saved). Zone kinds raise their
-   active flag, timed and instant kinds apply their effect once. It shows
-   the reveal (`DisplayBlinkingMessage`, message id = goods id), waits the
-   marker off, and restarts.
+   (`ARRIVAL_LOAD_TIMEOUT_SECONDS`), whichever comes first, then for the
+   gift marker to be off: every kind shares it, so a gift opened right
+   before the arrival (its marker on for up to 1 s) would otherwise open the
+   new gift as soon as its wrapped flag rises, and the wait lets the opened
+   gift's own use event fire first. If the darkness gift's active flag is ON
+   it deactivates the gparam override. It then
+   clears every active and wrapped flag, takes back the gift goods, raises
+   the drawn kind's wrapped flag, awards the gift through its item lot
+   (`AwardItemLot(1450900)`), raises its delivered flag, clears its arrival
+   flag and restarts. The two flags change last, so a quit-out in the middle
+   of the sequence replays it on the next load. The item lot is what shows
+   the pickup dialog: `DirectlyGivePlayerItem`, used by the first build,
+   gives silently (seen in game).
+4. Every kind shares one goods (1450900) and its marker SpEffect (1450950,
+   applied by the goods on use, `effectEndurance 1`, not saved); the wrapped
+   flag tells which kind the held goods holds. One use event per gift kind
+   waits its wrapped flag ON and the marker, both in one condition group
+   (`AND_01`): waiting one after the other would let a kind whose gift was
+   lost unopened fire on a later gift's use. It clears its wrapped flag;
+   zone kinds then raise their active flag, timed and instant kinds apply
+   their effect once. It shows the reveal (`DisplayBlinkingMessage`,
+   message id `1450900 + k`), waits the marker off, and restarts. The first
+   build had one goods per kind: the inventory grew an entry per kind ever
+   received, each left at 0 once opened or taken back (seen in game), the
+   lesson the race items had learned with their quick slots.
 5. One loop per zone kind with an effect: while its active flag is on,
    `SetSpEffect` every 1 s (the effect rows have `effectEndurance 2`, so the
    effect lapses within about a second of the flag dropping). The darkness
@@ -193,8 +209,8 @@ Read by both sides (Python `load_winter_gifts_catalog`, C#
 `WinterGiftsCatalog`), strict on unknown keys.
 
 - `[icon]`: `id` (60415) and `png` (`winter_icon_gift.png`).
-- `[goods]`: `id_base` (1450900), `name`, `info`, `caption` and their `fr_*`
-  twins. One text set for every gift goods: the reveal names the gift.
+- `[goods]`: `id` (1450900), `name`, `info`, `caption` and their `fr_*`
+  twins. The texts of the one gift goods: the reveal names the gift.
 - `[[gift]]`: `key`, `name`, `fr_name`, `kind` (`bonus`, `malus`,
   `neutral`), `weight`, `duration` (`"zone"`, `"instant"` or a number of
   seconds), `reveal` and `fr_reveal` (the blinking message), and either
@@ -212,12 +228,15 @@ Read by both sides (Python `load_winter_gifts_catalog`, C#
 
 | Item | Range |
 |---|---|
-| Gift goods (EquipParamGoods, template 250, the race items' field recipe) | `1450900 + k`, k up to 50 |
-| Marker SpEffects (template 10600, `effectEndurance 1`) | `1450950 + k` |
+| Gift goods (EquipParamGoods, template 250, the race items' field recipe, `showDialogCondType 1`) | 1450900, every kind |
+| Gift item lot (ItemLotParam_map, clone of 50000, goods category 1, no flag) | 1450900 (no row may follow it: the game awards the following ids with it) |
+| Marker SpEffect (template 10600, `effectEndurance 1`) | 1450950 |
+| Reveal texts (EventTextForMap) | `1450900 + k`, k up to 50 |
 | Effect SpEffects (catalogue ids) | 1451001-1451011 (range 1451000-1451099) |
 | Icon | 60415 (`data/plugins/winter_icon_gift.png`), right after the race items' range 60385-60414 |
 | Arrival flags (saved) | `1050298000 + i`, one per entrance region, up to 400 |
 | Active flags (saved) | `1050298500 + k`, one per gift kind, up to 50 |
+| Wrapped flags (saved) | `1050298550 + k`, one per gift kind: ON while the held gift goods holds kind k |
 | Delivered flags (saved) | `1050298600 + i`, one per arrival flag (same index), up to 400 |
 | Arrival events | `755866500 + i` |
 | Use events | `755866900 + k` |
@@ -228,13 +247,13 @@ Category 1050298 is allocated by the arrival events, which read its flags
 timed effects their seconds, instant ones keep the template's. Rows are
 written through `ParamCells.SetExact` (shared with race items), which checks
 field names and values against the paramdefs. The racing mod never reads or
-clears the arrival, active or delivered flags.
+clears the arrival, active, wrapped or delivered flags.
 
 ### Texts and icon
 
 `GoodsName`, `GoodsInfo` and `GoodsCaption` go to `item_dlc02.msgbnd.dcx`.
 The reveal texts go to `EventTextForMap.fmg` of `menu_dlc02.msgbnd.dcx` (the
-FMG of the heavy door text 4200), id = goods id, in engus and frafr. Other
+FMG of the heavy door text 4200), id `1450900 + k`, in engus and frafr. Other
 game languages get no gift text (a nameless gift and an empty reveal), a
 limit shared with the race items. The icon 60415 is a third source of the
 shared icons overlay
@@ -276,7 +295,34 @@ N entrances (key count, ...)`.
 
 ### Owed in-game pass
 
-Nothing of the gifts has been checked in game yet.
+A first pass (2026-11-27, seed 203613064, `-winter-gifts-v2` build) found the
+gifts working and two problems, both fixed since: no pickup popup
+(`DirectlyGivePlayerItem` is silent, now an item lot) and one inventory entry
+per gift kind, piling up at 0 (now one goods for every kind). Checks for the
+fixed build:
+
+- The pickup dialog on every gift, not only the first. Its value
+  (`showDialogCondType = 1`, always) is inferred: the enum is not published,
+  2 is the documented default (new items only), 0 sits on six hidden goods,
+  and no vanilla goods uses 1. If the dialog never shows or shows only for
+  the first gift, 1 is not "always": try 0; if 0 hides it too, go back to 2
+  and accept a dialog on the first gift only (the pickup log still shows
+  every gift).
+- A gift on every arrival: the lot has no flag, so the game must award it
+  again each time. If only the first arrival gives a gift, the lot needs a
+  flag that the arrival clears before awarding.
+- One Gift entry in the inventory and one quick slot after many gifts.
+- A gift lost unopened, then the next gift opened: the reveal and the effect
+  are the new gift's.
+- A gift held unopened through a fog: the new gift lands in the inventory,
+  not in the storage chest (the arrival takes the old one back and awards
+  the new one in the same frame, on a goods held at most once).
+- A gift opened right after the loading screen of the next fog: its own
+  reveal shows and the new gift arrives still wrapped (the arrival waits for
+  the gift marker to drop); a zone effect it gave ends with that arrival.
+
+Still owed from the first list (the first pass showed gifts arriving and
+opening; the rest was not reported check by check):
 
 - Gift popup after a fog: it shows after the loading screen, not during it.
   If it shows during the load or the gift is missing, two suspects: the
@@ -299,7 +345,7 @@ Nothing of the gifts has been checked in game yet.
   reset also cancels that area's vanilla look until the area re-applies it
   (accepted residual).
 - `RemoveItemFromPlayer` on a goods the player does not hold is a no-op (the
-  first arrival removes 13 goods the player never had).
+  first arrival removes a gift the player never had).
 - A racing session with the mod connected: no cheat flag raised.
 - A game language other than English and French: a nameless gift and an
   empty reveal (known limit, shared with the race items).

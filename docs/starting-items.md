@@ -40,7 +40,7 @@ Items are given with `DirectlyGivePlayerItem` (EMEDF instruction 2003:43). The E
 | 2 | Ring | EquipParamAccessory (talismans) |
 | 3 | Goods | EquipParamGoods (consumables, spells, keys) |
 
-**Type >= 4 (Gem / Ash of War) is not supported.** `DirectlyGivePlayerItem` with type 4 produces a broken `?WeaponName?` item. `AwardItemLot` with ItemLotParam category 4 reinterprets gems as weapons and gives the wrong item. Care package items with `type >= 4` are skipped by the injector and logged as "runtime-spawned by mod."
+**Type >= 4 (Gem / Ash of War) is not supported.** `DirectlyGivePlayerItem` with type 4 produces a broken `?WeaponName?` item. `AwardItemLot` with ItemLotParam category 4 gave the wrong item, but 4 is the Accessory category; the Gem category, 5, has not been tried (see `docs/item-giving-limitations.md`). Care package items with `type >= 4` are skipped by the injector and logged as "runtime-spawned by mod."
 
 ## Auxiliary Flags -- Whetblades
 

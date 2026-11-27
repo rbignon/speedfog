@@ -20,9 +20,9 @@ public class WinterGiftsRegulationInjectorTests
         throw new FileNotFoundException("data/plugins/winter_gifts.toml not found above " + AppContext.BaseDirectory);
     }
 
-    /// <summary>The goods template and the SpEffect templates the shipped catalogue clones from,
-    /// with the vanilla endurance of each.</summary>
-    private static (PARAM goods, PARAM sp) Templates()
+    /// <summary>The goods, item lot and SpEffect templates the shipped catalogue clones from,
+    /// with the vanilla values that matter.</summary>
+    private static (PARAM goods, PARAM sp, PARAM lots) Templates()
     {
         var goods = BuildParamFromDef("EquipParamGoods", 250);
         var sp = BuildParamFromDef("SpEffect", 10600);
@@ -31,17 +31,24 @@ public class WinterGiftsRegulationInjectorTests
         wine["effectEndurance"].Value = -1f;
         wine["motionInterval"].Value = 1f;
         wine["iconId"].Value = 20211;
-        return (goods, sp);
+        var lots = BuildParamFromDef("ItemLotParam", 50000);
+        var bell = lots[50000]!;
+        bell["lotItemId01"].Value = 9100;
+        bell["lotItemCategory01"].Value = 1;
+        bell["lotItemBasePoint01"].Value = (ushort)1000;
+        bell["getItemFlagId"].Value = 550000u;
+        bell["lotItemNum01"].Value = (byte)1;
+        return (goods, sp, lots);
     }
 
-    private static (PARAM goods, PARAM sp) Apply(WinterGiftsCatalog catalog)
+    private static (PARAM goods, PARAM sp, PARAM lots) Apply(WinterGiftsCatalog catalog)
     {
-        var (goods, sp) = Templates();
-        WinterGiftsRegulationInjector.Apply(goods, sp, catalog);
-        return (goods, sp);
+        var (goods, sp, lots) = Templates();
+        WinterGiftsRegulationInjector.Apply(goods, sp, lots, catalog);
+        return (goods, sp, lots);
     }
 
-    private static (PARAM goods, PARAM sp) ApplyShipped() =>
+    private static (PARAM goods, PARAM sp, PARAM lots) ApplyShipped() =>
         Apply(WinterGiftsCatalog.Load(ShippedCatalogPath()));
 
     private const string Header = """
@@ -50,7 +57,7 @@ public class WinterGiftsRegulationInjectorTests
         png = "winter_icon_gift.png"
 
         [goods]
-        id_base = 1450900
+        id = 1450900
         name = "Gift"
         info = "info"
         caption = "caption"
@@ -69,29 +76,56 @@ public class WinterGiftsRegulationInjectorTests
         """);
 
     [Fact]
-    public void Apply_writes_one_goods_and_one_marker_per_gift()
+    public void Apply_writes_one_goods_and_one_marker_for_every_gift()
     {
-        var (goods, sp) = ApplyShipped();
-        for (int k = 0; k < 13; k++)
-        {
-            var row = goods[1450900 + k]!;
-            Assert.NotNull(row);
-            Assert.Equal((ushort)60415, row["iconId"].Value);
-            Assert.Equal(1450950 + k, row["refId_default"].Value);
-            Assert.Equal((byte)2, row["refCategory"].Value);
-            Assert.Equal((byte)1, row["isConsume"].Value);
-            Assert.Equal((byte)1, row["isAutoEquip"].Value);
-            Assert.Equal((byte)1, row["isOnlyOne"].Value);
-            Assert.Equal((short)1, row["maxNum"].Value);
-            Assert.Equal(1f, sp[1450950 + k]!["effectEndurance"].Value);
-        }
-        Assert.Null(goods[1450913]);
+        var (goods, sp, _) = ApplyShipped();
+        // One inventory entry whatever the kind: the wrapped flags carry it.
+        Assert.Equal(2, goods.Rows.Count);
+        var row = goods[1450900]!;
+        Assert.Equal((ushort)60415, row["iconId"].Value);
+        Assert.Equal(1450950, row["refId_default"].Value);
+        Assert.Equal((byte)2, row["refCategory"].Value);
+        Assert.Equal((byte)1, row["isConsume"].Value);
+        Assert.Equal((byte)1, row["isAutoEquip"].Value);
+        Assert.Equal((byte)1, row["isOnlyOne"].Value);
+        Assert.Equal((short)1, row["maxNum"].Value);
+        // The pickup dialog on every gift, not on the first one only (2, the template's).
+        Assert.Equal((byte)1, row["showDialogCondType"].Value);
+        Assert.Equal((byte)1, row["showLogCondType"].Value);
+        Assert.Equal(1f, sp[1450950]!["effectEndurance"].Value);
+        Assert.Null(sp[1450951]);
+    }
+
+    [Fact]
+    public void Apply_writes_a_flagless_item_lot_awarding_the_goods()
+    {
+        var (_, _, lots) = ApplyShipped();
+        var lot = lots[1450900]!;
+        Assert.Equal(1450900, lot["lotItemId01"].Value);
+        Assert.Equal(1, lot["lotItemCategory01"].Value);
+        Assert.Equal((byte)1, lot["lotItemNum01"].Value);
+        Assert.Equal((ushort)1000, lot["lotItemBasePoint01"].Value);
+        // The template's flag would make the lot a one-shot.
+        Assert.Equal(0u, lot["getItemFlagId"].Value);
+        Assert.Equal(0u, lot["getItemFlagId01"].Value);
+        Assert.Null(lots[1450901]);
+    }
+
+    [Fact]
+    public void Apply_refuses_a_row_after_the_item_lot()
+    {
+        var (goods, sp, lots) = Templates();
+        AddRowFromTemplate(lots, 1450901);
+        var ex = Assert.Throws<InvalidOperationException>(() => WinterGiftsRegulationInjector.Apply(
+            goods, sp, lots, WinterGiftsCatalog.Load(ShippedCatalogPath())));
+        Assert.Contains("1450901", ex.Message);
+        Assert.StartsWith("winter_gifts:", ex.Message);
     }
 
     [Fact]
     public void Apply_gives_zone_effects_a_two_second_endurance()
     {
-        var (_, sp) = ApplyShipped();
+        var (_, sp, _) = ApplyShipped();
         Assert.Equal(2f, sp[1451002]!["effectEndurance"].Value);   // warm_wool
         Assert.Equal(2f, sp[1451003]!["effectEndurance"].Value);   // mulled wine, template had -1
     }
@@ -99,16 +133,16 @@ public class WinterGiftsRegulationInjectorTests
     [Fact]
     public void Apply_gives_timed_effects_their_duration()
     {
-        var (_, sp) = Apply(One("20", "{ id = 1451001, template = 10600, fields = { soulRate = 2.0 } }"));
+        var (_, sp, _) = Apply(One("20", "{ id = 1451001, template = 10600, fields = { soulRate = 2.0 } }"));
         Assert.Equal(20f, sp[1451001]!["effectEndurance"].Value);
     }
 
     [Fact]
     public void Apply_leaves_instant_effects_endurance_to_the_template()
     {
-        var (goods, sp) = Templates();
+        var (goods, sp, lots) = Templates();
         sp[3269]!["effectEndurance"].Value = 0f;
-        WinterGiftsRegulationInjector.Apply(goods, sp, WinterGiftsCatalog.Load(ShippedCatalogPath()));
+        WinterGiftsRegulationInjector.Apply(goods, sp, lots, WinterGiftsCatalog.Load(ShippedCatalogPath()));
         Assert.Equal(0f, sp[1451007]!["effectEndurance"].Value);   // candy_cane
         Assert.Equal(10000, sp[1451007]!["soul"].Value);
     }
@@ -116,7 +150,7 @@ public class WinterGiftsRegulationInjectorTests
     [Fact]
     public void Apply_writes_the_catalogue_fields()
     {
-        var (_, sp) = ApplyShipped();
+        var (_, sp, _) = ApplyShipped();
         Assert.Equal(0.35f, sp[1451008]!["equipWeightChangeRate"].Value);   // big_sweater
     }
 

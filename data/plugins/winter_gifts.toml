@@ -4,7 +4,7 @@ id = 60415
 png = "winter_icon_gift.png"
 
 [goods]
-id_base = 1450900
+id = 1450900
 name = "Gift"
 info = "A wrapped present from the fog."
 caption = "Open it and its content applies until the next fog gate. Leave it and it is lost there."
