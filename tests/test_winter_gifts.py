@@ -233,14 +233,21 @@ def _conn(flag, exit_area, entrance_area, entrance_gate="g"):
 def test_draw_is_deterministic_and_keyed_by_flag():
     cat = load_winter_gifts_catalog(SHIPPED)
     conns = [_conn(1050294000, "a", "b"), _conn(1050294001, "b", "c")]
-    assert draw_gifts(conns, cat, 42) == draw_gifts(conns, cat, 42)
-    assert set(draw_gifts(conns, cat, 42)) == {"1050294000", "1050294001"}
+    assert draw_gifts(conns, cat, 42, start_areas=()) == draw_gifts(
+        conns, cat, 42, start_areas=()
+    )
+    assert set(draw_gifts(conns, cat, 42, start_areas=())) == {
+        "1050294000",
+        "1050294001",
+    }
 
 
 def test_draw_covers_every_kind_over_many_seeds():
     cat = load_winter_gifts_catalog(SHIPPED)
     conns = [_conn(1050294000 + i, "a", f"z{i}") for i in range(20)]
-    seen = {k for s in range(50) for k in draw_gifts(conns, cat, s).values()}
+    seen = {
+        k for s in range(50) for k in draw_gifts(conns, cat, s, start_areas=()).values()
+    }
     assert seen == {g.key for g in cat.gifts}
 
 
@@ -250,7 +257,7 @@ def test_draw_follows_the_weights(tmp_path):
     ]
     cat = load_winter_gifts_catalog(_write(tmp_path, *gifts))
     conns = [_conn(1050294000 + i, "a", f"z{i}") for i in range(200)]
-    drawn = list(draw_gifts(conns, cat, 3).values())
+    drawn = list(draw_gifts(conns, cat, 3, start_areas=()).values())
     # 1000/1003 of the draws; a uniform draw would give about a quarter.
     assert drawn.count("heavy") >= 190
 
@@ -262,11 +269,79 @@ def test_shared_entrance_gets_one_draw():
         _conn(1050294001, "b", "c", "gate"),
         _conn(1050294002, "c", "d"),
     ]
-    plan = draw_gifts(conns, cat, 7)
+    plan = draw_gifts(conns, cat, 7, start_areas=())
     assert plan["1050294000"] == plan["1050294001"]
     # the shared pair consumes one draw: same plan as a graph with the pair collapsed
-    collapsed = draw_gifts([conns[0], conns[2]], cat, 7)
+    collapsed = draw_gifts([conns[0], conns[2]], cat, 7, start_areas=())
     assert plan["1050294002"] == collapsed["1050294002"]
+
+
+def _kinds(cat):
+    return {g.key: g.kind for g in cat.gifts}
+
+
+def test_entrances_behind_the_start_draw_only_bonuses():
+    # The first gift a racer opens shows that gifts can help.
+    cat = load_winter_gifts_catalog(SHIPPED)
+    kind = _kinds(cat)
+    # Two start zones, as the real start cluster (the Chapel and the merged
+    # Roundtable Hold), each with an exit.
+    first = [_conn(1050294000 + i, "chapel", f"first{i}") for i in range(2)]
+    first.append(_conn(1050294002, "roundtable", "first2"))
+    later = [_conn(1050294100 + i, "a", f"z{i}") for i in range(20)]
+    seen_later = set()
+    for seed in range(50):
+        plan = draw_gifts(
+            first + later, cat, seed, start_areas={"chapel", "roundtable"}
+        )
+        assert {kind[plan[str(c["flag_id"])]] for c in first} == {"bonus"}
+        seen_later |= {kind[plan[str(c["flag_id"])]] for c in later}
+    # the other entrances keep the full draw
+    assert seen_later == {"bonus", "malus", "neutral"}
+
+
+def test_a_start_bonus_draws_among_every_bonus_by_weight(tmp_path):
+    gifts = [_gift("heavy", weight=1000), _gift("light", weight=1)]
+    gifts += [_gift("bad", kind="malus", weight=100000)]
+    cat = load_winter_gifts_catalog(_write(tmp_path, *gifts))
+    first = [_conn(1050294000 + i, "chapel", f"z{i}") for i in range(200)]
+    drawn = list(draw_gifts(first, cat, 3, start_areas={"chapel"}).values())
+    assert drawn.count("heavy") >= 190
+    assert "bad" not in drawn
+
+
+def test_a_shared_entrance_reached_from_the_start_is_a_bonus():
+    cat = load_winter_gifts_catalog(SHIPPED)
+    kind = _kinds(cat)
+    # The start connection second: any connection of the group counts.
+    conns = [
+        _conn(1050294000, "b", "c", "gate"),
+        _conn(1050294001, "chapel", "c", "gate"),
+    ]
+    for seed in range(50):
+        plan = draw_gifts(conns, cat, seed, start_areas={"chapel"})
+        assert plan["1050294000"] == plan["1050294001"]
+        assert kind[plan["1050294000"]] == "bonus"
+
+
+def test_start_bonuses_leave_the_other_draws_unchanged():
+    # One random number per entrance either way: the seed's other gifts
+    # stay what they were before the rule.
+    cat = load_winter_gifts_catalog(SHIPPED)
+    conns = [_conn(1050294000, "chapel", "first")] + [
+        _conn(1050294100 + i, "a", f"z{i}") for i in range(10)
+    ]
+    with_rule = draw_gifts(conns, cat, 9, start_areas={"chapel"})
+    without = draw_gifts(conns, cat, 9, start_areas=())
+    assert {f: k for f, k in with_rule.items() if f != "1050294000"} == {
+        f: k for f, k in without.items() if f != "1050294000"
+    }
+
+
+def test_start_bonus_without_a_bonus_gift_fails(tmp_path):
+    cat = load_winter_gifts_catalog(_write(tmp_path, _gift("bad", kind="malus")))
+    with pytest.raises(ValueError, match="bonus"):
+        draw_gifts([_conn(1050294000, "chapel", "z")], cat, 1, start_areas={"chapel"})
 
 
 @pytest.mark.parametrize(

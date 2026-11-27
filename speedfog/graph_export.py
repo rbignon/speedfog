@@ -692,7 +692,12 @@ def dag_to_dict(
 
     # Winter gifts: {connection flag id: gift key}, only when the catalogue is given.
     if export.winter_gifts is not None:
-        result["winter_gifts"] = draw_gifts(connections, export.winter_gifts, dag.seed)
+        result["winter_gifts"] = draw_gifts(
+            connections,
+            export.winter_gifts,
+            dag.seed,
+            start_areas=dag.nodes[dag.start_id].cluster.zones,
+        )
 
     # Relay plugin flag ids: only present when [plugin.relay] is enabled.
     if export.plugins.get("relay", {}).get("enabled"):

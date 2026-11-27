@@ -2851,6 +2851,30 @@ class TestDagToDictWinterGifts:
     def test_block_absent_without_catalog(self):
         assert "winter_gifts" not in self._export(GraphExportOptions())
 
+    def test_gifts_behind_the_start_node_are_bonuses(self):
+        cat = load_winter_gifts_catalog(SHIPPED_WINTER_GIFTS)
+        kind = {g.key: g.kind for g in cat.gifts}
+        dag = make_test_dag()
+        # Two start zones, as the real start (the Chapel and the merged
+        # Roundtable Hold): the edge to b leaves from the second one.
+        dag.nodes["start"].cluster.zones.append("z_round")
+        to_b = next(e for e in dag.edges if e.target_id == "b")
+        to_b.exit_fog = FogRef(to_b.exit_fog.fog_id, "z_round")
+        for seed in range(20):
+            dag.seed = seed
+            result = dag_to_dict(
+                dag, self._clusters(dag), GraphExportOptions(winter_gifts=cat)
+            )
+            first = [
+                c
+                for c in result["connections"]
+                if c["exit_area"] in ("z_start", "z_round")
+            ]
+            assert {c["exit_area"] for c in first} == {"z_start", "z_round"}
+            assert {kind[result["winter_gifts"][str(c["flag_id"])]] for c in first} == {
+                "bonus"
+            }
+
     def test_export_json_returns_the_dict(self, tmp_path):
         dag = make_test_dag()
         data = export_json(dag, self._clusters(dag), tmp_path / "g.json")

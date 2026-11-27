@@ -64,7 +64,7 @@ speedfog/
 │   ├── tarnished.py         # Tarnished Pack showcase: class loadout + Torrent skin draws
 │   ├── race_items.py        # Race items catalog loader (data/plugins/race_items.toml -> graph.json race_items)
 │   ├── relay_loot.py        # Merge FogModWrapper's relay_loot.json (each boss's loot) into graph.json relay.loot after the build, then delete it
-│   ├── winter_gifts.py      # Winter gifts catalogue loader (data/plugins/winter_gifts.toml) + per-entrance gift draw (graph.json winter_gifts)
+│   ├── winter_gifts.py      # Winter gifts catalogue loader (data/plugins/winter_gifts.toml) + per-entrance gift draw (bonuses only behind the start; graph.json winter_gifts)
 │   ├── boss_arena_constraints.py  # Boss/arena tag model, compat check, matcher
 │   ├── fog_mod.py           # FogMod wrapper (runs FogModWrapper.exe)
 │   ├── item_randomizer.py   # Item Randomizer integration

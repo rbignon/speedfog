@@ -135,11 +135,14 @@ player receives a Gift item (a goods, usable from the quick slots) with the
 pickup dialog, on every gift. Every gift is the same goods, so the inventory
 holds a single Gift entry whatever is inside. Using it opens it: a blinking
 message names the gift and what it does, and the effect applies until the
-next fog gate. A gift left
-unopened is lost at the next fog gate. Effects are bonuses, maluses or
-neutral (Coal); a seed shows no hint of what is behind a gate. The final boss
-entrance gives a gift too. Two connections merging on one entrance gate give
-one gift, whichever way the racer comes in.
+next fog gate. A gift left unopened is lost at the next fog gate. Effects
+are bonuses, maluses or neutral (Coal); a seed shows no hint of what is
+behind a gate, except that the gifts behind the start's exits (the
+Chapel's gate and the Roundtable Hold's) are always bonuses: the first gift
+a racer opens shows that opening the next ones can pay off. A relay runner
+who starts from an entrance further in gets that entrance's gift, a bonus
+or not. The final boss entrance gives a gift too. Two connections merging on
+one entrance gate give one gift, whichever way the racer comes in.
 
 A gift is delivered once per entrance. Walking back through the fog and in
 again, or dying before resting at a grace of the new zone and walking back
@@ -173,6 +176,11 @@ The 13 gifts (`data/plugins/winter_gifts.toml`, weight 10 each, so uniform):
    `random.Random(f"{seed}-winter-gifts")`, weighted by the catalogue) and
    writes `winter_gifts: {"<connection flag id>": "<gift key>"}` to
    graph.json 4.17. The connections of a shared entrance carry the same key.
+   An entrance reached from the start cluster (any of its zones, the
+   Roundtable Hold included) draws among the `START_GIFT_KIND` (bonus)
+   gifts only, by their weights; each entrance uses one
+   random number either way, so the rule does not move the other draws. A
+   catalogue without a bonus gift fails the generation.
 2. `WinterGiftsPlan` maps each entrance region to its gift and appends one
    arrival flag per region to `RegionToFlags`, so `ZoneTrackingInjector`
    sets it before the warp like a zone flag. Only connection flags
@@ -242,6 +250,8 @@ Read by both sides (Python `load_winter_gifts_catalog`, C#
 - French texts are optional on both sides: a missing `fr_*` falls back to
   English.
 - At most 50 gifts; effect ids must lie in 1451000-1451099.
+- At least one `bonus` gift: the entrances behind the start draw among them
+  (checked by the Python draw only; the C# loader does not draw).
 
 ### Ids and flags
 
@@ -299,7 +309,8 @@ icon; an overlay built before the icon moved to 60415 records 60407, and
 
 The build (or generation) fails, naming the cause, on: gifts on with no
 `winter_gifts` block, a connection flag without a gift, one region with two
-gift keys (a hand-edited graph.json), an unknown gift key, more than 400
+gift keys (a hand-edited graph.json), an unknown gift key, a catalogue
+without a bonus gift (the start's entrances need one), more than 400
 entrance regions, more than 50 gifts, an effect id outside its range, an
 effect template that is not a positive integer, a darkness gift with another
 duration or an effect, an unknown SpEffectParam field, a common.emevd

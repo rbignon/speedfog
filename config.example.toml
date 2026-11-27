@@ -425,7 +425,8 @@ enabled = false
 # built at bootstrap into data/mods/speedfog-winter/ (about 31 MB per seed). For
 # snowfall, enable [plugin.weather] with weather = "snow" and freeze_time = false.
 # gifts = true adds a wrapped gift after every fog gate (a bonus, a malus or
-# nothing, until the next fog); it requires enabled = true. Default false.
+# nothing, until the next fog; always a bonus behind the start's exits); it
+# requires enabled = true. Default false.
 [plugin.winter]
 enabled = false
 # gifts = false

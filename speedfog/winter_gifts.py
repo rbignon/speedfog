@@ -11,6 +11,7 @@ from __future__ import annotations
 import math
 import random
 import tomllib
+from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -23,6 +24,9 @@ WINTER_GIFT_EFFECT_ID_MAX = 1451099
 WINTER_GIFT_ICON_ID = 60415
 
 KINDS = {"bonus", "malus", "neutral"}
+# The gifts behind the start's exits are of this kind: the first gift a racer
+# opens shows that opening the next ones can pay off.
+START_GIFT_KIND = "bonus"
 EXTRAS = {"darkness"}
 
 _TOP_KEYS = {"icon", "goods", "gift"}
@@ -267,23 +271,44 @@ def winter_gifts_enabled(plugins: dict[str, Any]) -> bool:
 
 
 def draw_gifts(
-    connections: list[dict[str, Any]], catalog: WinterGiftsCatalog, seed: int
+    connections: list[dict[str, Any]],
+    catalog: WinterGiftsCatalog,
+    seed: int,
+    *,
+    start_areas: Collection[str],
 ) -> dict[str, str]:
     """Draw one gift per distinct entrance, keyed by connection flag id.
 
     Connections merging on one entrance gate share a single draw, so the racer
-    gets the same gift whichever way in.
+    gets the same gift whichever way in. An entrance reached from one of
+    ``start_areas`` (the start cluster's zones) draws among the
+    ``START_GIFT_KIND`` gifts only, by their weights. Every entrance consumes
+    one random number either way, so the rule leaves the other draws alone.
     """
     groups: dict[tuple[str, str], list[str]] = {}
+    from_start: set[tuple[str, str]] = set()
     for conn in connections:
         entrance = (conn["entrance_area"], conn["entrance_gate"])
         groups.setdefault(entrance, []).append(str(conn["flag_id"]))
+        if conn["exit_area"] in start_areas:
+            from_start.add(entrance)
+    start_gifts = [g for g in catalog.gifts if g.kind == START_GIFT_KIND]
+    if from_start and not start_gifts:
+        raise ValueError(
+            f"winter_gifts: no {START_GIFT_KIND} gift in the catalogue for the "
+            "entrances behind the start"
+        )
     rng = random.Random(f"{seed}-winter-gifts")
     keys = [g.key for g in catalog.gifts]
     weights = [g.weight for g in catalog.gifts]
+    start_keys = [g.key for g in start_gifts]
+    start_weights = [g.weight for g in start_gifts]
     plan: dict[str, str] = {}
-    for flags in groups.values():
-        key = rng.choices(keys, weights)[0]
+    for entrance, flags in groups.items():
+        if entrance in from_start:
+            key = rng.choices(start_keys, start_weights)[0]
+        else:
+            key = rng.choices(keys, weights)[0]
         for flag in flags:
             plan[flag] = key
     return plan
