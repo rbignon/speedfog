@@ -256,6 +256,23 @@ Texture2D_1_GSBlendMap_NormalMap_2 = "Texture2D_1_GSBlendMap_NormalMap_2"
 Texture2D_5_GSBlendMap_NormalMap_0 = "Texture2D_10_GSBlendMap_NormalMap_0"
 Texture2D_4_GSBlendMap_Mask1Map_4 = "Texture2D_3_GSBlendMap_Mask1Map_4"
 
+# The metallic variant of the rule above, metallic maps dropped like the [Mb3_ColorAdjust]
+# metallic rule below: Rennala's arena floor AEG257_033 (m14_00_135/136), two Leyndell matbins
+# (m11_00_556/609) and one of the DLC (m61_00_577), all with the same sampler set.
+[[rules]]
+source = "M[AMSN][Ov_N][Mb2_ColorAdjust][1Mask_ch18]"
+twin = "M[AMSN_V][Mb2][Ov_N][Snow]"
+source_samplers = ["Texture2D_0_GSBlendMap_MetallicMap", "Texture2D_10_GSBlendMap_NormalMap_0", "Texture2D_1_GSBlendMap_NormalMap_2", "Texture2D_2_GSBlendMap_NormalMap_1", "Texture2D_3_GSBlendMap_Mask1Map_4", "Texture2D_4_GSBlendMap_AlbedoMap_2", "Texture2D_5_GSBlendMap_MetallicMap", "Texture2D_8_GSBlendMap_AlbedoMap_1", "Texture2D_9_GSBlendMap_Mask1Map_2"]
+[rules.plan]
+Texture2D_2_GSBlendMap_AlbedoMap_1 = "Texture2D_8_GSBlendMap_AlbedoMap_1"
+Texture2D_6_GSBlendMap_AlbedoMap_0 = "snow_albedo"
+Texture2D_3_GSBlendMap_AlbedoMap_2 = "Texture2D_4_GSBlendMap_AlbedoMap_2"
+Texture2D_7_GSBlendMap_NormalMap_0 = "snow_normal"
+Texture2D_0_GSBlendMap_NormalMap_1 = "Texture2D_2_GSBlendMap_NormalMap_1"
+Texture2D_1_GSBlendMap_NormalMap_2 = "Texture2D_1_GSBlendMap_NormalMap_2"
+Texture2D_5_GSBlendMap_NormalMap_0 = "Texture2D_10_GSBlendMap_NormalMap_0"
+Texture2D_4_GSBlendMap_Mask1Map_4 = "Texture2D_3_GSBlendMap_Mask1Map_4"
+
 # [1mask] blends its two layers by a texture mask read in UV0: its vertex shaders take one UV
 # set, and so do most of its meshes (AEG004_276 under the Shaded Castle rocks). The two-layer
 # twin reads TEXCOORD1 too, which left those meshes undrawn, so this rule keeps the first layer
@@ -525,7 +542,7 @@ Texture2D_4_GSBlendMap_Mask1Map_4 = "unbound"
 # BLENDWEIGHT0); the static versions read exactly the plain shader's inputs, so a _Skin matbin
 # drawn only by static meshes converts like its base shader, while the snow twins have no
 # skinned version and the layout scan keeps vanilla every matbin a skinned mesh draws. Only the
-# three variants below convert anything (16 matbins, not yet checked in game); every matbin of
+# three variants below convert anything (16 matbins, checked in game 2026-11-22); every matbin of
 # M[AMSN_V][Ov_AN]_Skin, M[AMSN][Ov_AN]_Skin and M[AMSN][Mb2][Ov_AN]_Skin is drawn by at least
 # one skinned mesh. The Shadow
 # Keep storehouse's wood (m21_00_034/035/317: the staircase AEG420_117 and about 80 other
@@ -563,6 +580,112 @@ Texture2D_2_AlbedoMap_0 = "Texture2D_3_AlbedoMap_0"
 Texture2D_1_NormalMap_0 = "Texture2D_1_NormalMap_0"
 Texture2D_3_NormalMap_0 = "snow_normal"
 Texture2D_4_NormalMap_0 = "Texture2D_0_NormalMap_0"
+
+# _Skin_PaintDecal variants of ruled shaders: animated objects (lifts, levers and other
+# mechanisms). Each variant has the sampler set of its base shader, so each rule copies its
+# base rule (a test keeps them equal); the paint decal feature has no twin and goes with the
+# shader (the shared g_GX_PaintDecalSlotNo parameter stays, 0 on every one of these matbins as
+# on plain ones). A rigid mesh follows its FLVER node whatever its shader: the Farum Azula
+# lift AEG247_004 draws the plain M[AMSN_V][Ov_N] matbin m13_00_251 on the same animated node
+# as its PaintDecal meshes. Of the 106 PaintDecal matbins, 61 are drawn by static meshes only
+# (60 assets and 7 map pieces, among them the Farum Azula lifts AEG247_004/005 and
+# AEG247_002/045, which share their matbins; matbins m10_00, m11_00, m12_05, m13_00, m14_00,
+# m15_00, m16_00, m21_00, m39_12, m41_00, m61_00, m61_06 and AEG003_090) and convert; their
+# 130 mesh layouts all provide what the twins read (POSITION0, NORMAL0, TANGENT0, COLOR1,
+# TEXCOORD0, and TEXCOORD1 for the blend twin). 24 are drawn by skinned meshes and stay
+# vanilla (the layout scan); 21 are used by no mapbnd or geombnd and convert too (full FLVER
+# scan, 2026-11-27). Not yet checked in game.
+[[rules]]
+source = "M[AMSN_V]_Skin_PaintDecal"
+twin = "M[AMSN_V][Snow]"
+source_samplers = ["Texture2D_1_NormalMap_0", "Texture2D_2_AlbedoMap_0"]
+[rules.plan]
+Texture2D_0_AlbedoMap_0 = "snow_albedo"
+Texture2D_2_AlbedoMap_0 = "Texture2D_2_AlbedoMap_0"
+Texture2D_1_NormalMap_0 = "Texture2D_1_NormalMap_0"
+Texture2D_3_NormalMap_0 = "snow_normal"
+
+[[rules]]
+source = "M[AMSN_V][Ov_N]_Skin_PaintDecal"
+twin = "M[AMSN_V][Snow]"
+source_samplers = ["Texture2D_2_NormalMap_0", "Texture2D_7_NormalMap_0", "Texture2D_8_AlbedoMap_0"]
+[rules.plan]
+Texture2D_0_AlbedoMap_0 = "snow_albedo"
+Texture2D_2_AlbedoMap_0 = "Texture2D_8_AlbedoMap_0"
+Texture2D_1_NormalMap_0 = "Texture2D_7_NormalMap_0"
+Texture2D_3_NormalMap_0 = "snow_normal"
+
+[[rules]]
+source = "M[AMSN_V][Ov_AN]_Skin_PaintDecal"
+twin = "M[AMSN_V][Snow]"
+source_samplers = ["Texture2D_2_NormalMap_0", "Texture2D_5_AlbedoMap_0", "Texture2D_7_NormalMap_0", "Texture2D_8_AlbedoMap_0"]
+[rules.plan]
+Texture2D_0_AlbedoMap_0 = "snow_albedo"
+Texture2D_2_AlbedoMap_0 = "Texture2D_8_AlbedoMap_0"
+Texture2D_1_NormalMap_0 = "Texture2D_7_NormalMap_0"
+Texture2D_3_NormalMap_0 = "snow_normal"
+
+[[rules]]
+source = "M[AMSN]_Skin_PaintDecal"
+twin = "M[AMSN_V][Snow]"
+source_samplers = ["Texture2D_0_AlbedoMap_0", "Texture2D_1_NormalMap_0", "Texture2D_2_MetallicMap_0"]
+[rules.plan]
+Texture2D_0_AlbedoMap_0 = "snow_albedo"
+Texture2D_2_AlbedoMap_0 = "Texture2D_0_AlbedoMap_0"
+Texture2D_1_NormalMap_0 = "Texture2D_1_NormalMap_0"
+Texture2D_3_NormalMap_0 = "snow_normal"
+
+[[rules]]
+source = "M[AMSN][Ov_N]_Skin_PaintDecal"
+twin = "M[AMSN_V][Snow]"
+source_samplers = ["Texture2D_0_AlbedoMap_0", "Texture2D_1_NormalMap_0", "Texture2D_2_MetallicMap_0", "Texture2D_4_NormalMap_0"]
+[rules.plan]
+Texture2D_0_AlbedoMap_0 = "snow_albedo"
+Texture2D_2_AlbedoMap_0 = "Texture2D_0_AlbedoMap_0"
+Texture2D_1_NormalMap_0 = "Texture2D_1_NormalMap_0"
+Texture2D_3_NormalMap_0 = "snow_normal"
+
+[[rules]]
+source = "M[AMSN_V][Mb2][Ov_N]_Skin_PaintDecal"
+twin = "M[AMSN_V][Mb2][Ov_N][Snow]"
+source_samplers = ["Texture2D_0_GSBlendMap_NormalMap_1", "Texture2D_1_GSBlendMap_NormalMap_2", "Texture2D_2_GSBlendMap_AlbedoMap_1", "Texture2D_3_GSBlendMap_AlbedoMap_2", "Texture2D_4_GSBlendMap_Mask1Map_4", "Texture2D_5_GSBlendMap_NormalMap_0"]
+[rules.plan]
+Texture2D_2_GSBlendMap_AlbedoMap_1 = "Texture2D_2_GSBlendMap_AlbedoMap_1"
+Texture2D_6_GSBlendMap_AlbedoMap_0 = "snow_albedo"
+Texture2D_3_GSBlendMap_AlbedoMap_2 = "Texture2D_3_GSBlendMap_AlbedoMap_2"
+Texture2D_7_GSBlendMap_NormalMap_0 = "snow_normal"
+Texture2D_0_GSBlendMap_NormalMap_1 = "Texture2D_0_GSBlendMap_NormalMap_1"
+Texture2D_1_GSBlendMap_NormalMap_2 = "Texture2D_1_GSBlendMap_NormalMap_2"
+Texture2D_5_GSBlendMap_NormalMap_0 = "Texture2D_5_GSBlendMap_NormalMap_0"
+Texture2D_4_GSBlendMap_Mask1Map_4 = "Texture2D_4_GSBlendMap_Mask1Map_4"
+
+[[rules]]
+source = "M[AMSN_V][Mb2][Ov_AN]_Skin_PaintDecal"
+twin = "M[AMSN_V][Mb2][Ov_N][Snow]"
+source_samplers = ["Texture2D_0_GSBlendMap_NormalMap_1", "Texture2D_1_GSBlendMap_NormalMap_2", "Texture2D_2_GSBlendMap_AlbedoMap_1", "Texture2D_3_GSBlendMap_AlbedoMap_2", "Texture2D_4_GSBlendMap_Mask1Map_4", "Texture2D_5_GSBlendMap_NormalMap_0", "Texture2D_6_GSBlendMap_AlbedoMap_0"]
+[rules.plan]
+Texture2D_2_GSBlendMap_AlbedoMap_1 = "Texture2D_2_GSBlendMap_AlbedoMap_1"
+Texture2D_6_GSBlendMap_AlbedoMap_0 = "snow_albedo"
+Texture2D_3_GSBlendMap_AlbedoMap_2 = "Texture2D_3_GSBlendMap_AlbedoMap_2"
+Texture2D_7_GSBlendMap_NormalMap_0 = "snow_normal"
+Texture2D_0_GSBlendMap_NormalMap_1 = "Texture2D_0_GSBlendMap_NormalMap_1"
+Texture2D_1_GSBlendMap_NormalMap_2 = "Texture2D_1_GSBlendMap_NormalMap_2"
+Texture2D_5_GSBlendMap_NormalMap_0 = "Texture2D_5_GSBlendMap_NormalMap_0"
+Texture2D_4_GSBlendMap_Mask1Map_4 = "Texture2D_4_GSBlendMap_Mask1Map_4"
+
+[[rules]]
+source = "M[AMSN_V][Mb3][Ov_N]_Skin_PaintDecal"
+twin = "M[AMSN_V][Mb2][Ov_N][Snow]"
+source_samplers = ["Texture2D_0_GSBlendMap_NormalMap_1", "Texture2D_1_GSBlendMap_NormalMap_2", "Texture2D_2_GSBlendMap_AlbedoMap_1", "Texture2D_3_GSBlendMap_AlbedoMap_2", "Texture2D_4_GSBlendMap_Mask1Map_4", "Texture2D_5_GSBlendMap_NormalMap_0", "Texture2D_6_GSBlendMap_AlbedoMap_2", "Texture2D_7_GSBlendMap_NormalMap_2"]
+[rules.plan]
+Texture2D_2_GSBlendMap_AlbedoMap_1 = "Texture2D_2_GSBlendMap_AlbedoMap_1"
+Texture2D_6_GSBlendMap_AlbedoMap_0 = "snow_albedo"
+Texture2D_3_GSBlendMap_AlbedoMap_2 = "Texture2D_3_GSBlendMap_AlbedoMap_2"
+Texture2D_7_GSBlendMap_NormalMap_0 = "snow_normal"
+Texture2D_0_GSBlendMap_NormalMap_1 = "Texture2D_0_GSBlendMap_NormalMap_1"
+Texture2D_1_GSBlendMap_NormalMap_2 = "Texture2D_1_GSBlendMap_NormalMap_2"
+Texture2D_5_GSBlendMap_NormalMap_0 = "Texture2D_5_GSBlendMap_NormalMap_0"
+Texture2D_4_GSBlendMap_Mask1Map_4 = "Texture2D_4_GSBlendMap_Mask1Map_4"
 
 [[texture_retargets]]
 source = "AET000_003"

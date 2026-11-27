@@ -133,24 +133,47 @@ public class WinterCatalogLoaderTests
     public void LoadMaterials_MissingFileIsInvalidData() =>
         Assert.Throws<InvalidDataException>(() => WinterCatalogLoader.LoadMaterials("/nonexistent/winter.toml"));
 
-    [Fact]
-    public void ShippedCatalogues_Load()
+    private static string ShippedPluginsDir()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null && !File.Exists(Path.Combine(dir.FullName, "data", "plugins", "winter_materials.toml")))
             dir = dir.Parent;
         Assert.NotNull(dir);
-        var plugins = Path.Combine(dir!.FullName, "data", "plugins");
+        return Path.Combine(dir!.FullName, "data", "plugins");
+    }
+
+    [Fact]
+    public void ShippedCatalogues_Load()
+    {
+        var plugins = ShippedPluginsDir();
 
         var c = WinterCatalogLoader.LoadMaterials(Path.Combine(plugins, "winter_materials.toml"));
         Assert.Equal(3, c.Templates.Count);
-        Assert.Equal(40, c.Rules.Count);
+        Assert.Equal(49, c.Rules.Count);
         Assert.Equal(26, c.Retargets.Count);
         Assert.All(c.Rules, r => c.Template(r.Twin));
         Assert.Equal(2, c.Template("M[AMSN_V][Mb2][Ov_N][Snow]").UvSets);
         var textures = WinterCatalogLoader.LoadTextures(Path.Combine(plugins, "winter_textures.toml"));
-        Assert.Equal(139, textures.Count);
+        Assert.Equal(140, textures.Count);
         // The shipped catalogue exercises both lists.
         Assert.Contains(textures, t => t.Frost == FrostStrength.Heavy);
+    }
+
+    // A _Skin_PaintDecal variant has its base shader's sampler set, so its rule must stay a copy
+    // of the base rule: a later edit of one without the other would convert the two differently.
+    [Fact]
+    public void ShippedCatalogues_PaintDecalRulesCopyTheirBaseRule()
+    {
+        const string suffix = "_Skin_PaintDecal";
+        var c = WinterCatalogLoader.LoadMaterials(Path.Combine(ShippedPluginsDir(), "winter_materials.toml"));
+        var paintDecal = c.Rules.Where(r => r.Source.EndsWith(suffix, StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(paintDecal);
+        foreach (var rule in paintDecal)
+        {
+            var baseRule = Assert.Single(c.Rules, r => r.Source == rule.Source[..^suffix.Length]);
+            Assert.Equal(baseRule.Twin, rule.Twin);
+            Assert.True(baseRule.SourceSamplers.SetEquals(rule.SourceSamplers), rule.Source);
+            Assert.Equal(baseRule.Plan.OrderBy(kv => kv.Key), rule.Plan.OrderBy(kv => kv.Key));
+        }
     }
 }

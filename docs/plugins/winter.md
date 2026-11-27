@@ -22,18 +22,26 @@ base (levers, pitfalls, coverage numbers): [winter-rendering.md](../winter-rende
   the vanilla snow shaders: upward-facing surfaces (floors, roofs, stair
   treads, pebbles) turn white, walls stay bare. Terrain materials without a
   snow shader have their albedo layers pointed at the vanilla snow ground.
-  No new texture is needed for this part.
-- Ships 278 frosted texture packs (139 stems, each with its `_l` twin):
+  The `_Skin` and `_Skin_PaintDecal` variants of ruled shaders (animated
+  objects: lifts, levers and other mechanisms) convert like their base
+  shader wherever static meshes alone draw them, the Farum Azula lifts
+  `AEG247_004/005` among them (and `AEG247_002/045`, which share their
+  matbins); the matbins a skinned mesh draws
+  stay vanilla. No new texture is needed for this part.
+- Ships 280 frosted texture packs (140 stems, each with its `_l` twin):
   leaf clumps, ivy, vines, leaf litter, grass atlases of the DLC and the
   SpeedTree shrubs turn white while keeping their cut-out shape, and the
   catacomb and Shadow Keep elevators and levers (`AEG027_016/002`,
-  `AEG427_002/023`) get a frosted look, since their `_Skin_PaintDecal`
-  shaders have no snow twin to convert to. The base-game wooden elevator
-  cabins (`AEG027_001` and its siblings, Limgrave Tunnels for example) get
-  the same treatment for another reason: their `M[AMSN]` matbins have a
-  twin but stay vanilla in the conversion because the cabin meshes are
-  skinned, so their shared texture `AET003_501` is frosted (it also sits
-  under the snow layer of the converted Academy pieces, as intended). The
+  `AEG427_002/023`) get a frosted look: the cabins' `_Skin_PaintDecal`
+  matbins are drawn by skinned meshes, which no snow shader can draw (the
+  levers' matbins, `m39_12_901` and `m21_00_428`, are static and also take
+  snow on top of the frost since the `_Skin_PaintDecal` rules). The
+  base-game wooden elevator cabins (`AEG027_001` and its siblings, Limgrave
+  Tunnels for example) get the same treatment for the same reason: their
+  `M[AMSN]` matbins have a twin but stay vanilla in the conversion because
+  the cabin meshes are skinned, so their shared texture `AET003_501` is
+  frosted (it also sits under the snow layer of the converted Academy
+  pieces, as intended). The
   Shadow Keep textures get the heavy frost (`heavy_tpfs`): with the normal
   one, their dark planks read as pale wood under the shaft's warm, dim light
   (checked in game 2026-11-12, after a flat magenta albedo proved the pack
@@ -51,7 +59,9 @@ base (levers, pitfalls, coverage numbers): [winter-rendering.md](../winter-rende
   The other materials of these assets are converted (the carpet
   `m11_00_565` among them), except `m11_00_760` (atlas `AET220_764`), a
   skinned exclusion through `AEG227_052/090` left bare by choice (see
-  "Deferred").
+  "Deferred"). Castle Morne's skinned wooden structure `AEG030_858`
+  (`m60_43_31`, 155 bones, 95 m tall; matbin `m60_fort_239`) has its atlas
+  `AET030_092` frosted too, with the normal frost (outdoors in daylight).
 - Replaces Torrent with the Frozen Reindeer mount: three authored binders
   (`chr/c8002.chrbnd.dcx`, `chr/c8002_h.texbnd.dcx`, `chr/c8000.anibnd.dcx`)
   shipped verbatim from the overlay folder `data/mods-src/speedfog-winter/`
@@ -72,8 +82,8 @@ Not covered: trees (SpeedTree trunks and canopies outside the shrub atlases),
 decorative shaders (flags, wax, crystals, magma, water, decals) and the
 remaining foliage families listed under "Deferred". Skinned meshes keep their
 vanilla look (see "How it is built"); the three ruled `_Skin` shader variants
-convert only where static meshes alone draw them, the other `_Skin` variants
-have no rule.
+and the eight ruled `_Skin_PaintDecal` ones convert only where static meshes
+alone draw them, the other `_Skin` variants have no rule.
 
 ## Config
 
@@ -397,9 +407,9 @@ directory. The classes are in `writer/StaticModBuilder/Winter/`.
 
 1. **Catalogues.** `WinterCatalogLoader` reads
    `data/plugins/winter_materials.toml` (snow texture paths, the three
-   template matbins and their modal snow parameters, 40 conversion rules,
+   template matbins and their modal snow parameters, 49 conversion rules,
    the retarget table, the terrain selectors and keep list) into a
-   `WinterCatalog`, and `data/plugins/winter_textures.toml` (the 139 TPF
+   `WinterCatalog`, and `data/plugins/winter_textures.toml` (the 140 TPF
    stems in two lists, `tpfs` and `heavy_tpfs`, one frost strength each).
    Retarget targets are verified to exist before anything is built.
 2. **Layout scan.** `MaterialLayoutScanner` reads every mapbnd and geombnd
@@ -472,7 +482,9 @@ directory. The classes are in `writer/StaticModBuilder/Winter/`.
    retargeted matbins by name, nor texture sizes.
 
 Skinned exclusions: the scan finds 283 skinned materials in the whole game;
-38 of them would otherwise have been converted and stay vanilla (no snow).
+95 of them would otherwise have been converted and stay vanilla (no snow):
+38 under the plain rules, 33 under the `_Skin` rules, 24 under the
+`_Skin_PaintDecal` rules.
 Among them are the Chapel of Anticipation's plank materials (`m10_00_200`,
 used by `AEG210_336/376`) that the research spike had converted: those
 objects were invisible during the spike's validation and now come back, in
@@ -527,10 +539,10 @@ Measured on the real game (1.17, a local game copy, Wine):
 | Item | Figure |
 |---|---|
 | Material binders | 2.58 MB (base) and 0.52 MB (DLC); vanilla 2.75 MB and 0.61 MB |
-| Matbins | 7093 conversions, 886 retargets, 71 skinned exclusions (38 plus 33 `_Skin` matbins drawn by skinned meshes), 11 UV-set exclusions, 0 layout skips |
-| Textures | 278 TPFs, 20.96 MB |
+| Matbins | 7180 conversions, 886 retargets, 95 skinned exclusions (38, plus 33 `_Skin` and 24 `_Skin_PaintDecal` matbins drawn by skinned meshes), 11 UV-set exclusions, 0 layout skips |
+| Textures | 280 TPFs, 21.42 MB |
 | Overlay (Torrent skin) | 3 binders, 6.63 MB |
-| Folder shipped per seed | 31 MB (30.69 MB); 24 MB (24.06 MB) without the overlay |
+| Folder shipped per seed | 31 MB (31.14 MB); 25 MB (24.51 MB) without the overlay |
 | Scan | 226 s over 24 987 binders, 283 skinned materials, 4841 matbins with fewer than 2 UV sets |
 | Winter step | 240 to 339 s inside the bootstrap step over three runs (scan about 226 s) |
 | Whole bootstrap | 472 s |
@@ -607,6 +619,27 @@ on the skinned mechanism `AEG227_090`; the converted blends
 `m11_00_568/579/615` bind the same albedo and get it frosted under their
 snow layer. The trims and panels of `m11_00_760` stay bare in the same rooms,
 by choice (see "Deferred").
+
+Owed as well (2026-11-27):
+
+- The eight `_Skin_PaintDecal` rules (82 matbins converted: the 61 drawn by
+  static meshes only and 21 that no mapbnd or geombnd uses): snow on top of
+  the Farum Azula lifts (`AEG247_004/005`, `m13_00`), both while still and
+  while moving (the meshes follow their animated node rigidly), and on the
+  other mechanisms using them. Some were checked before with the frost
+  alone and now take snow on top of it: the catacomb lever `AEG027_002` and
+  `AEG447_054` (`m39_12_901`), the Shadow Keep levers `AEG427_019/023/024`
+  (`m21_00_428`), and the DLC's `AEG447_053` (`m41_00_130/131/132`, over
+  the frosted `aet002_514`).
+- Rennala's arena floor `AEG257_033` (`m14_00_135/136`), converted by the
+  metallic `[Ov_N][Mb2_ColorAdjust][1Mask_ch18]` rule, with the three other
+  matbins of that shader (Leyndell `m11_00_556/609`, DLC `m61_00_577`); the
+  floor's overlay normal and `Mask1Map_4` are empty in vanilla and stay
+  empty in the twin, as in 517 (empty `Mask1Map_4`) and 70 (empty overlay
+  normal) matbins the build already converted before this rule.
+- Castle Morne's `AEG030_858` (`aet030_092` in `tpfs`, normal frost), and
+  the `m60_fort_337` surfaces, which bind the same atlas under their vanilla
+  snow.
 
 Any later change to the catalogues or to the frost reopens the pass for the
 surfaces it touches: one lever at a time, full restart.

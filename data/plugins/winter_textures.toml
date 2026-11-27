@@ -1,5 +1,5 @@
 # Winter plugin: frosted texture packs. TPF stems under asset/aet/<family>/; the _l twin of
-# each stem is built too (see docs/plugins/winter.md, design Appendix C). 139 stems: 132 in
+# each stem is built too (see docs/plugins/winter.md, design Appendix C). 140 stems: 133 in
 # tpfs (normal frost, which keeps the texture's grain) and 7 in heavy_tpfs (heavy frost).
 
 tpfs = [
@@ -137,9 +137,12 @@ tpfs = [
   "aet490_570",
   "aet490_999",
   # Elevators and levers of the catacombs (AEG027_016, AEG027_002) and of Shadow Keep
-  # (AEG427_002, AEG427_023): their _Skin_PaintDecal shaders have no snow twin, so their
-  # textures are frosted instead. Each texture is used by those matbins only. The Shadow
-  # Keep ones are in heavy_tpfs below.
+  # (AEG427_002, AEG427_023), _Skin_PaintDecal matbins: the cabins' (m39_12_665/666/667,
+  # m21_00_100/430) are drawn by skinned meshes and stay vanilla in the conversion, so their
+  # textures are frosted instead. The levers' (m39_12_901, m21_00_428) are static and, since
+  # the _Skin_PaintDecal rules (2026-11-27), also take snow on top of the frosted base, as do
+  # the DLC's m41_00_130/131/132 (AEG447_053), which bind aet002_514 too. The Shadow Keep
+  # ones are in heavy_tpfs below.
   "aet002_514",
   "aet003_502",
   # Base-game wooden elevator cabins and mechanisms (the AEG027_001/010/011/012/017/036
@@ -149,6 +152,11 @@ tpfs = [
   # frosted instead; m34_00_310 (Academy pieces) binds it too and is converted as well,
   # which is intended (frosted base under the snow layer).
   "aet003_501",
+  # Castle Morne's skinned wooden structure AEG030_858 (m60_43_31; 155 bones, 95 m tall): its
+  # only matbin, m60_fort_239 (M[AMSN]), is a skinned exclusion. Its atlas (planks, ropes,
+  # cloth) is shared only with m60_fort_337, a vanilla snow matbin that gets the frosted base
+  # under its snow layer (2026-11-27, owed an in-game check).
+  "aet030_092",
 ]
 
 # Heavy frost (v = 0.78 + 0.22 lum): the Shadow Keep elevator, lever and storehouse textures and
@@ -164,7 +172,7 @@ heavy_tpfs = [
   # staircase AEG420_117 and about 80 other static assets and map pieces of m21_01 draw these
   # matbins, and so does one skinned mechanism, AEG427_003, which keeps the conversion off
   # them (full FLVER scan, 2026-11-12). Frosted instead; the heavy strength is carried over
-  # from the elevator and owed an in-game check (the storehouse has its own light). The
+  # from the elevator (checked in game by 2026-11-22; the storehouse has its own light). The
   # albedos are also bound by the skinned siblings m21_00_080/081 and by the converted
   # m21_00_031, which gets the frosted base under its snow layer, as intended.
   "aet420_026",
