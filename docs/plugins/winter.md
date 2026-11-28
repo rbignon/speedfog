@@ -344,14 +344,17 @@ gifts working and two problems, both fixed since: no pickup popup
 (`DirectlyGivePlayerItem` is silent, now an item lot) and one inventory entry
 per gift kind, piling up at 0 (now one goods for every kind). A second pass
 (`-v5` build) found the max HP and stamina bars of Hangover and Frost
-flickering, addressed since (permanent zone effects, applied only when
-missing), not yet checked in game. Checks for that build:
+flickering, fixed since (permanent zone effects, applied only when
+missing). A third pass (`-v6` build, 2026-11-28) reported Hangover, Frost
+and the Firecracker working: the bars stay stable, and the Firecracker
+explodes, so an EMEVD `SetSpEffect` does drive the tear's chain. It was
+reported as a whole, not check by check; still owed from that build:
 
-- Hangover and Frost: the bar shrinks once and stays shrunk; it comes back
-  to full at the next fog. The effect stays through a grace rest (the rows
-  have `eraseOnBonfireRecover 0`); after a death and a quit-out in the zone
-  it is back within about a second. Mulled Wine: the regen ticks once a
-  second (the old loop may have reset its timer).
+- Hangover and Frost: the bar comes back to full at the next fog. The
+  effect stays through a grace rest (the rows have
+  `eraseOnBonfireRecover 0`); after a death and a quit-out in the zone it is
+  back within about a second. Mulled Wine: the regen ticks once a second (the
+  old loop may have reset its timer).
 
 - The pickup dialog on every gift, not only the first. Its value
   (`showDialogCondType = 1`, always) is inferred: the enum is not published,
@@ -384,10 +387,9 @@ opening; the rest was not reported check by check):
   wait).
 - Gift in the quick slot; opening it; the blinking reveal text (engus and
   frafr).
-- Each of the 13 effects once. Firecracker: the explosion goes off about
-  3 s after opening, 300 HP lost, nearby enemies hit, a death below 300 HP.
-  The chain is only known to run from the flask: no explosion means a copy
-  set by EMEVD does not drive it. Mulled Wine: regen rate. Candy Cane: runes.
+- Each of the 13 effects once (Hangover, Frost and the Firecracker's
+  explosion seen, above). Firecracker: 300 HP lost, nearby enemies hit, a
+  death below 300 HP. Mulled Wine: regen rate. Candy Cane: runes.
 - Persistence through a grace rest, a quit-out and a death.
 - The effect ends at the next fog; an unopened gift is discarded there.
 - A shared entrance gives one gift.
