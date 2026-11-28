@@ -8,7 +8,8 @@ namespace FogModWrapper.Plugins.RaceItems;
 /// <summary>
 /// Writes the race items' EquipParamGoods and SpEffectParam rows: one goods
 /// row per catalog goods (with its marker SpEffect when it can be used) and
-/// one SpEffect row per item effect.
+/// one SpEffect row per item effect, plus the BehaviorParam_PC and Bullet rows
+/// of an effect that fires an explosion (the Red Shell's).
 /// Adapted from FogRando's Bell of Return, which adds a goods row and a
 /// SpEffect row sharing one id
 /// (reference/fogrando-src/GameDataWriterE.cs:3857-3871:
@@ -34,30 +35,50 @@ public static class RaceItemsRegulationInjector
             if (npc == null || think == null)
                 throw new InvalidOperationException("race_items: NpcParam or NpcThinkParam missing from regulation.bin");
         }
-        Apply(goods, sp, catalog, npc, think);
+        PARAM? behavior = null, bullet = null;
+        if (catalog.Items.Any(i => i.Behavior != null || i.Bullet != null))
+        {
+            behavior = reg.GetParam("BehaviorParam_PC", "BehaviorParam");
+            bullet = reg.GetParam("Bullet", "BulletParam");
+            if (behavior == null || bullet == null)
+                throw new InvalidOperationException("race_items: BehaviorParam_PC or Bullet missing from regulation.bin");
+        }
+        Apply(goods, sp, catalog, npc, think, behavior, bullet);
     }
 
     /// <summary>Lower-level entry point used by tests; operates on loaded PARAMs.</summary>
     public static void Apply(
-        PARAM goods, PARAM sp, RaceItemsCatalog catalog, PARAM? npc = null, PARAM? think = null)
+        PARAM goods, PARAM sp, RaceItemsCatalog catalog, PARAM? npc = null, PARAM? think = null,
+        PARAM? behavior = null, PARAM? bullet = null)
     {
         foreach (var g in catalog.Goods)
         {
             AddGoodsRow(goods, g);
             if (g.Marker != null)
-                AddSpEffectRow(sp, g.Marker, $"goods '{g.Key}' marker");
+                AddRow(sp, "SpEffectParam", g.Marker, $"goods '{g.Key}' marker");
         }
-        int effects = 0;
+        int effects = 0, explosions = 0;
         foreach (var item in catalog.Items)
         {
             if (item.Effect != null)
             {
-                AddSpEffectRow(sp, item.Effect, $"item '{item.Key}' effect");
+                AddRow(sp, "SpEffectParam", item.Effect, $"item '{item.Key}' effect");
                 effects++;
             }
+            if (item.Behavior == null && item.Bullet == null)
+                continue;
+            if (behavior == null || bullet == null)
+                throw new ArgumentException(
+                    $"race_items: item '{item.Key}' fires an explosion but no BehaviorParam_PC or Bullet was given");
+            if (item.Behavior != null)
+                AddRow(behavior, "BehaviorParam_PC", item.Behavior, $"item '{item.Key}' behavior");
+            if (item.Bullet != null)
+                AddRow(bullet, "Bullet", item.Bullet, $"item '{item.Key}' bullet");
+            explosions++;
         }
         Console.WriteLine(
-            $"race_items: injected {catalog.Goods.Count} goods row(s) and {effects} effect SpEffect row(s)");
+            $"race_items: injected {catalog.Goods.Count} goods row(s), {effects} effect SpEffect row(s) "
+            + $"and {explosions} explosion(s) (BehaviorParam_PC and Bullet rows)");
 
         if (catalog.Hunter is { } hunter)
         {
@@ -136,13 +157,15 @@ public static class RaceItemsRegulationInjector
         Set(row, "EquipParamGoods", "itemGetTutorialFlagId", 0);
     }
 
-    /// <summary><paramref name="owner"/> names the catalog entry the row
-    /// comes from, for the error messages.</summary>
-    private static void AddSpEffectRow(PARAM sp, RaceItemSpEffect effect, string owner)
+    /// <summary>Clones <paramref name="source"/>'s template into
+    /// <paramref name="param"/> (named <paramref name="paramName"/> in the
+    /// error messages); <paramref name="owner"/> names the catalog entry the
+    /// row comes from.</summary>
+    private static void AddRow(PARAM param, string paramName, RaceItemRow source, string owner)
     {
-        var row = GameEditor.AddRow(sp, effect.Id, effect.Template);
-        foreach (var (field, value) in effect.Fields)
-            Set(row, "SpEffectParam", field, value, owner);
+        var row = GameEditor.AddRow(param, source.Id, source.Template);
+        foreach (var (field, value) in source.Fields)
+            Set(row, paramName, field, value, owner);
     }
 
     private static void Set(PARAM.Row row, string param, string field, double value, string? owner = null) =>

@@ -21,20 +21,57 @@ public class RaceItemsRegulationInjectorTests
         throw new FileNotFoundException("data/plugins/race_items.toml not found above " + AppContext.BaseDirectory);
     }
 
+    // The vanilla rows of the one-tear Ruptured Crystal Tear explosion: the
+    // SpEffect that fires it, its BehaviorParam_PC row, its Bullet row and the
+    // SpEffect the bullet applies to its shooter (300 HP).
+    private const int TearExplosionSpEffect = 511081;
+    private const int TearExplosionBehavior = 2201;
+    private const int TearExplosionBullet = 11101600;
+    private const int TearShooterSpEffect = 511085;
+
     /// <summary>The SpEffect templates the shipped catalog clones from.</summary>
     private static PARAM SpEffectTemplates()
     {
         var sp = BuildParamFromDef("SpEffect", 10600);
         AddRowFromTemplate(sp, 3269);
         AddRowFromTemplate(sp, 3370);
+        var tear = AddRowFromTemplate(sp, TearExplosionSpEffect);
+        tear["behaviorId"].Value = TearExplosionBehavior;
+        tear["vfxId"].Value = 5807;
         return sp;
+    }
+
+    /// <summary>The tear's BehaviorParam_PC and Bullet rows, with the cells a
+    /// clone keeps.</summary>
+    private static (PARAM behavior, PARAM bullet) ExplosionSources()
+    {
+        var behavior = BuildParamFromDef("BehaviorParam", TearExplosionBehavior, "BehaviorParam_PC");
+        behavior[TearExplosionBehavior]!["refType"].Value = (byte)1;
+        behavior[TearExplosionBehavior]!["refId"].Value = TearExplosionBullet;
+        var bullet = BuildParamFromDef("BulletParam", TearExplosionBullet, "Bullet");
+        bullet[TearExplosionBullet]!["atkId_Bullet"].Value = TearExplosionBullet;
+        bullet[TearExplosionBullet]!["spEffectIDForShooter"].Value = TearShooterSpEffect;
+        bullet[TearExplosionBullet]!["hitRadiusMax"].Value = 2f;
+        return (behavior, bullet);
+    }
+
+    /// <summary>Applies <paramref name="catalog"/> (the shipped one by default)
+    /// with every source param it clones from.</summary>
+    private static (PARAM behavior, PARAM bullet) ApplyShipped(
+        PARAM goods, PARAM sp, RaceItemsCatalog? catalog = null)
+    {
+        var (npc, think) = HunterSources();
+        var (behavior, bullet) = ExplosionSources();
+        RaceItemsRegulationInjector.Apply(
+            goods, sp, catalog ?? RaceItemsCatalog.Load(ShippedCatalogPath()), npc, think, behavior, bullet);
+        return (behavior, bullet);
     }
 
     private static (PARAM goods, PARAM sp) Inject()
     {
         var goods = BuildParamFromDef("EquipParamGoods", 250);
         var sp = SpEffectTemplates();
-        { var (npc, think) = HunterSources(); RaceItemsRegulationInjector.Apply(goods, sp, RaceItemsCatalog.Load(ShippedCatalogPath()), npc, think); }
+        ApplyShipped(goods, sp);
         return (goods, sp);
     }
 
@@ -66,7 +103,7 @@ public class RaceItemsRegulationInjectorTests
         template["suppleType"].Value = (byte)3;
         template["itemGetTutorialFlagId"].Value = 710590u;
         var sp = SpEffectTemplates();
-        { var (npc, think) = HunterSources(); RaceItemsRegulationInjector.Apply(goods, sp, RaceItemsCatalog.Load(ShippedCatalogPath()), npc, think); }
+        ApplyShipped(goods, sp);
 
         foreach (var id in new[] { 1450800, 1450801 })
         {
@@ -86,7 +123,7 @@ public class RaceItemsRegulationInjectorTests
             new[]
             {
                 new RaceItemGoods("x", "i", 60385, "X", "i", "c", 1450850, 1050290150, 1050290250,
-                    new RaceItemSpEffect(1450850, 10600, new Dictionary<string, double> { ["noSuchField"] = 1 })),
+                    new RaceItemRow(1450850, 10600, new Dictionary<string, double> { ["noSuchField"] = 1 })),
             },
             Array.Empty<RaceItem>());
         var ex = Assert.Throws<InvalidDataException>(() => RaceItemsRegulationInjector.Apply(goods, sp, catalog));
@@ -101,12 +138,12 @@ public class RaceItemsRegulationInjectorTests
         new[]
         {
             new RaceItemGoods("g", "i", 60385, "G", "i", "c", 1450801, 1050290101, 1050290201,
-                new RaceItemSpEffect(1450801, 10600, new Dictionary<string, double>())),
+                new RaceItemRow(1450801, 10600, new Dictionary<string, double>())),
         },
         new[]
         {
             new RaceItem("x", "g", "i", 60385, "X",
-                new RaceItemSpEffect(1450820, 10600, new Dictionary<string, double> { [field] = value })),
+                new RaceItemRow(1450820, 10600, new Dictionary<string, double> { [field] = value })),
         });
 
     [Theory]
@@ -209,10 +246,81 @@ public class RaceItemsRegulationInjectorTests
         var goods = BuildParamFromDef("EquipParamGoods", 250);
         var sp = SpEffectTemplates();
         var catalog = RaceItemsCatalog.Load(ShippedCatalogPath());
-        var (npc, think) = HunterSources();
-        RaceItemsRegulationInjector.Apply(goods, sp, catalog, npc, think);
+        ApplyShipped(goods, sp, catalog);
         // GameEditor.AddRow refuses an existing id: the plugin runs once per build.
-        Assert.Throws<ArgumentException>(() => RaceItemsRegulationInjector.Apply(goods, sp, catalog, npc, think));
+        Assert.Throws<ArgumentException>(() => ApplyShipped(goods, sp, catalog));
+    }
+
+    // --- An explosion: the effect fires a BehaviorParam_PC row, which fires a Bullet row ---
+
+    private static readonly RaceItemGoods UsableGoods =
+        new("g", "i", 60385, "G", "i", "c", 1450801, 1050290101, 1050290201,
+            new RaceItemRow(1450801, 10600, new Dictionary<string, double>()));
+
+    /// <summary>One item "x" exploding as the tear does, its bullet carrying
+    /// <paramref name="bulletFields"/>.</summary>
+    private static RaceItemsCatalog ExplosionCatalog(Dictionary<string, double> bulletFields) => new(
+        new[] { UsableGoods },
+        new[]
+        {
+            new RaceItem("x", "g", "i", 60385, "X",
+                new RaceItemRow(1450825, TearExplosionSpEffect, new Dictionary<string, double> { ["behaviorId"] = 1450825 }),
+                new RaceItemRow(1450825, TearExplosionBehavior, new Dictionary<string, double> { ["refId"] = 1450825 }),
+                new RaceItemRow(1450825, TearExplosionBullet, bulletFields)),
+        });
+
+    [Fact]
+    public void Explosion_rows_are_cloned_into_their_own_params()
+    {
+        var sp = SpEffectTemplates();
+        var (behavior, bullet) = ExplosionSources();
+        RaceItemsRegulationInjector.Apply(
+            BuildParamFromDef("EquipParamGoods", 250), sp,
+            ExplosionCatalog(new Dictionary<string, double> { ["spEffectIDForShooter"] = -1 }),
+            behavior: behavior, bullet: bullet);
+
+        Assert.Equal(1450825, sp[1450825]!["behaviorId"].Value);
+        Assert.Equal(5807, sp[1450825]!["vfxId"].Value);
+        Assert.Equal(1450825, behavior[1450825]!["refId"].Value);
+        Assert.Equal((byte)1, behavior[1450825]!["refType"].Value);
+        Assert.Equal(-1, bullet[1450825]!["spEffectIDForShooter"].Value);
+        Assert.Equal(TearExplosionBullet, bullet[1450825]!["atkId_Bullet"].Value);
+        Assert.Equal(2f, bullet[1450825]!["hitRadiusMax"].Value);
+        // The vanilla tear keeps hurting whoever drinks it.
+        Assert.Equal(TearShooterSpEffect, bullet[TearExplosionBullet]!["spEffectIDForShooter"].Value);
+    }
+
+    [Fact]
+    public void An_explosion_without_its_params_fails_loudly()
+    {
+        Assert.Throws<ArgumentException>(() => RaceItemsRegulationInjector.Apply(
+            BuildParamFromDef("EquipParamGoods", 250), SpEffectTemplates(),
+            ExplosionCatalog(new Dictionary<string, double>())));
+    }
+
+    [Fact]
+    public void An_unknown_bullet_field_names_the_item_and_the_param()
+    {
+        var (behavior, bullet) = ExplosionSources();
+        var ex = Assert.Throws<InvalidDataException>(() => RaceItemsRegulationInjector.Apply(
+            BuildParamFromDef("EquipParamGoods", 250), SpEffectTemplates(),
+            ExplosionCatalog(new Dictionary<string, double> { ["nope"] = 1 }),
+            behavior: behavior, bullet: bullet));
+        Assert.StartsWith("race_items: item 'x' bullet: unknown field 'nope' on Bullet row 1450825", ex.Message);
+    }
+
+    [Fact]
+    public void Red_shell_explosion_spares_the_runner_it_lands_on()
+    {
+        // The racing mod applies the item's damage curve, which never kills:
+        // the explosion it fires must not hurt its victim on top of it.
+        var catalog = RaceItemsCatalog.Load(ShippedCatalogPath());
+        var sp = SpEffectTemplates();
+        var (_, bullet) = ApplyShipped(BuildParamFromDef("EquipParamGoods", 250), sp, catalog);
+        var redShell = catalog.Items.Single(i => i.Key == "red_shell");
+
+        Assert.Equal(redShell.Behavior!.Id, sp[redShell.Effect!.Id]!["behaviorId"].Value);
+        Assert.Equal(-1, bullet[redShell.Bullet!.Id]!["spEffectIDForShooter"].Value);
     }
 
     // --- The Hunter's rows (Margit cloned once per enemy tier) ---

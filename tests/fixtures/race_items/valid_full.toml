@@ -39,6 +39,17 @@ icon = "foo"
 name = "A"
 duration_s = 15
 
+# An explosion: the effect fires its behavior, which fires its bullet. One id
+# in three params, each its own namespace.
+[[item]]
+key = "c"
+goods = "g"
+icon = "foo"
+name = "A"
+effect = { id = 1450821, template = 511081, fields = { behaviorId = 1450821 } }
+behavior = { id = 1450821, template = 2201, fields = { refId = 1450821 } }
+bullet = { id = 1450821, template = 11101600, fields = { spEffectIDForShooter = -1 } }
+
 [[junk_weapon]]
 id = 20000000
 name = "Whip"

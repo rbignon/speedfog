@@ -295,7 +295,9 @@ public static class SpeedFogIds
 
     /// <summary>SpEffectParam ids of the race items' effect rows (applied by
     /// the racing mod): a slice of the param range above, right after the
-    /// goods ids.</summary>
+    /// goods ids. An effect's explosion takes its BehaviorParam_PC and Bullet
+    /// row ids here too (each param its own namespace; vanilla has no row
+    /// there, checked 2026-11-28).</summary>
     public const int RaceItemEffectIdMin = 1450820;
     public const int RaceItemEffectIdMax = 1450849;
 

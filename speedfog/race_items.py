@@ -17,7 +17,9 @@ from typing import Any
 # Goods ids (and their marker SpEffects) sit below the item effect SpEffects,
 # so a marker never takes an effect's id.
 GOODS_ID_RANGE = range(1450800, 1450820)
-EFFECT_ID_RANGE = range(1450820, 1450850)  # Item effect SpEffects
+# Item effect SpEffects; an effect's explosion rows (its BehaviorParam_PC and
+# Bullet rows, each param its own id namespace) take their ids here too.
+EFFECT_ID_RANGE = range(1450820, 1450850)
 # Flags of goods n (n = goods_id - 1450800): base + n. Same values as
 # SpeedFogIds.RaceItemUseFlagBase / RaceItemRemoveFlagBase.
 USE_FLAG_BASE = 1050290100
@@ -37,7 +39,16 @@ TALISMANS_FILE = "race_items_talismans.toml"
 # (RaceItemsCatalog), and both loaders replay tests/fixtures/race_items/.
 _TOP_KEYS = {"icons", "goods", "item", "junk_weapon", "hunter"}
 _GOODS_KEYS = {"key", "icon", "name", "info", "caption", "goods_id", "marker"}
-_ITEM_KEYS = {"key", "goods", "icon", "name", "duration_s", "effect"}
+_ITEM_KEYS = {
+    "key",
+    "goods",
+    "icon",
+    "name",
+    "duration_s",
+    "effect",
+    "behavior",
+    "bullet",
+}
 _HUNTER_KEYS = {
     "chr_id",
     "source_npc_param",
@@ -115,8 +126,11 @@ def _positive_id(label: str, value: int) -> None:
         raise ValueError(f"race_items: {label} id {value!r} must be positive")
 
 
-def _speffect(entry: dict[str, Any], field: str, key: str, *, own_id: bool) -> int:
-    """Validate a ``{ [id,] template, fields }`` inline table; return its id.
+def _row(
+    entry: dict[str, Any], field: str, key: str, *, own_id: bool
+) -> tuple[int, dict[str, Any]]:
+    """Validate a ``{ [id,] template, fields }`` inline table; return its id
+    and its fields.
 
     The marker has no id of its own (``own_id`` false: 0 is returned, its id
     is the goods id). The row itself is written by the C# plugin.
@@ -126,7 +140,7 @@ def _speffect(entry: dict[str, Any], field: str, key: str, *, own_id: bool) -> i
         raise ValueError(f"race_items: {key}: '{field}' must be a table")
     allowed = {"template", "fields"} | ({"id"} if own_id else set())
     _check_keys(table, allowed, f"{key}: {field}")
-    effect_id = _int(table, "id") if own_id else 0
+    row_id = _int(table, "id") if own_id else 0
     _int(table, "template")
     fields = table.get("fields", {})
     if not isinstance(fields, dict):
@@ -137,7 +151,57 @@ def _speffect(entry: dict[str, Any], field: str, key: str, *, own_id: bool) -> i
                 f"race_items: {key}: '{field}.fields.{name}' must be numeric, "
                 f"got {type(value).__name__}"
             )
-    return effect_id
+    return row_id, fields
+
+
+def _referenced_row(
+    entry: dict[str, Any],
+    field: str,
+    key: str,
+    parent: tuple[int, dict[str, Any]] | None,
+    parent_field: str,
+    reference: str,
+) -> tuple[int, dict[str, Any]]:
+    """Validate an item's ``behavior`` or ``bullet`` row; return its id and
+    its fields.
+
+    The row exists to be fired by its parent (the effect for the behavior,
+    the behavior for the bullet): the parent must name it in its
+    ``reference`` field, or the chain would silently fire something else.
+    """
+    if parent is None:
+        raise ValueError(
+            f"race_items: {key}: {field} without the {parent_field} that fires it"
+        )
+    row = _row(entry, field, key, own_id=True)
+    row_id = row[0]
+    _check_range(f"{field} id", key, row_id, EFFECT_ID_RANGE)
+    if parent[1].get(reference) != row_id:
+        raise ValueError(
+            f"race_items: {key}: {field} {row_id} is not the "
+            f"{parent_field}'s {reference}"
+        )
+    return row
+
+
+def _check_dangling(
+    key: str,
+    parent: tuple[int, dict[str, Any]] | None,
+    parent_field: str,
+    reference: str,
+    child: tuple[int, dict[str, Any]] | None,
+    child_field: str,
+) -> None:
+    """Reject a parent naming a row of the race items' slice that the item
+    does not write: the chain would fire a row that does not exist."""
+    if parent is None or child is not None:
+        return
+    target = parent[1].get(reference)
+    if _is_number(target) and target in EFFECT_ID_RANGE:
+        raise ValueError(
+            f"race_items: {key}: {parent_field}'s {reference} {target} has no "
+            f"{child_field} table"
+        )
 
 
 def _named_ids(
@@ -216,9 +280,12 @@ def load_race_items_catalog(path: Path) -> dict[str, Any]:
 
     Raises:
         ValueError: on a malformed catalog (unknown key, missing or mistyped
-            field, duplicate key, goods id or effect id, id outside its
-            reserved range, unknown icon or goods, effect on a goods that
-            cannot be used, malformed marker or effect table, non-positive
+            field, duplicate key, goods id, effect id, behavior id or
+            bullet id, id outside its reserved range, unknown icon or goods,
+            effect on a goods that cannot be used, malformed marker, effect,
+            behavior or bullet table, a behavior its effect does not fire, a
+            bullet its behavior does not fire, an effect or behavior naming
+            a row of the slice the item does not write, non-positive
             duration, talismans not strictly ascending, an empty name, a
             non-positive or duplicate id, more talismans than reserved flags,
             a Hunter row outside its range).
@@ -253,7 +320,7 @@ def load_race_items_catalog(path: Path) -> dict[str, Any]:
         _check_range("goods_id", key, goods_id, GOODS_ID_RANGE)
         usable = "marker" in entry
         if usable:
-            _speffect(entry, "marker", key, own_id=False)
+            _row(entry, "marker", key, own_id=False)
         # name, info and caption are the goods' texts, written by the C#
         # plugin: required here too, so both loaders reject the same catalogs.
         for text in ("name", "info", "caption"):
@@ -275,6 +342,8 @@ def load_race_items_catalog(path: Path) -> dict[str, Any]:
 
     items: dict[str, dict[str, Any]] = {}
     effect_ids: set[int] = set()
+    behavior_ids: set[int] = set()
+    bullet_ids: set[int] = set()
     for entry in _tables(data, "item"):
         key = _str(entry, "key")
         _check_keys(entry, _ITEM_KEYS, key)
@@ -285,15 +354,29 @@ def load_race_items_catalog(path: Path) -> dict[str, Any]:
         if icon not in icons:
             raise ValueError(f"race_items: {key}: unknown icon '{icon}'")
 
-        effect_id = None
+        effect = None
         if "effect" in entry:
             if goods[goods_key]["use_flag"] is None:
                 raise ValueError(
                     f"race_items: {key}: effect on goods '{goods_key}', "
                     "which cannot be used"
                 )
-            effect_id = _speffect(entry, "effect", key, own_id=True)
-            _check_range("effect id", key, effect_id, EFFECT_ID_RANGE)
+            effect = _row(entry, "effect", key, own_id=True)
+            _check_range("effect id", key, effect[0], EFFECT_ID_RANGE)
+        effect_id = None if effect is None else effect[0]
+        # An explosion: the effect fires the behavior, which fires the bullet.
+        behavior = None
+        if "behavior" in entry:
+            behavior = _referenced_row(
+                entry, "behavior", key, effect, "effect", "behaviorId"
+            )
+        bullet = None
+        if "bullet" in entry:
+            bullet = _referenced_row(
+                entry, "bullet", key, behavior, "behavior", "refId"
+            )
+        _check_dangling(key, effect, "effect", "behaviorId", behavior, "behavior")
+        _check_dangling(key, behavior, "behavior", "refId", bullet, "bullet")
 
         name = _str(entry, "name")
         duration_s = entry.get("duration_s")
@@ -312,6 +395,16 @@ def load_race_items_catalog(path: Path) -> dict[str, Any]:
             if effect_id in effect_ids:
                 raise ValueError(f"race_items: {key}: duplicate effect id {effect_id}")
             effect_ids.add(effect_id)
+        for label, row, seen in (
+            ("behavior", behavior, behavior_ids),
+            ("bullet", bullet, bullet_ids),
+        ):
+            if row is not None:
+                if row[0] in seen:
+                    raise ValueError(
+                        f"race_items: {key}: duplicate {label} id {row[0]}"
+                    )
+                seen.add(row[0])
         items[key] = {
             "name": name,
             "icon": icon,

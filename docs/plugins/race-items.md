@@ -40,7 +40,8 @@ warning.
 
 The ranges are reserved in `SpeedFogIds` and documented in
 `docs/event-flags.md`: goods and SpEffect ids 1450800-1450899 (goods ids and
-their markers in 1450800-1450819, item effect SpEffects in 1450820-1450849),
+their markers in 1450800-1450819, item effect SpEffects in 1450820-1450849,
+also the ids of an effect's explosion rows in BehaviorParam_PC and Bullet),
 use flags 1050290100-1050290199, removal flags 1050290200-1050290299,
 talisman removal flags 1050290300-1050290499 (saved category 1050290),
 common.emevd events 755865700-755865799 and 755865800-755865999 (talismans),
@@ -82,7 +83,7 @@ per item, 1450800 + index), so the v1 effect ids keep their meaning.
 | `rune_pouch_2` | Rune Pouch | `race_item` | `rune_pouch` | 1450822, 3269, `soul = 20000` | none |
 | `rune_pouch_3` | Large Rune Pouch | `race_item` | `rune_pouch` | 1450823, 3269, `soul = 40000` | none |
 | `banana` | Banana | `race_item` | `banana` | none | none |
-| `red_shell` | Red Shell | `race_item` | `red_shell` | none | none |
+| `red_shell` | Red Shell | `race_item` | `red_shell` | 1450825, 511081, `behaviorId = 1450825`, the explosion below (the damage curve is the racing mod's) | none |
 | `mushroom` | Mushroom | `race_item` | `mushroom` | 1450826, 10600, `effectEndurance = 15`, cycles 102360 every 0.5 s | 30 s |
 | `hammer` | Hammer | `race_item` | `hammer` | 1450827, 10600, `equipWeightChangeRate = 0.35` (rewritten per target by the racing mod), `effectEndurance = 15` | 15 s |
 | `ink` | Ink | `race_item` | `ink` | none (overlay only; the racing mod keeps it waiting until the runner stands in a zone whose node has `unused_exits` above 0; in such a boss arena, the exits hidden through the fight, its time runs from the boss's kill) | 30 s |
@@ -170,6 +171,24 @@ only gives them a name, an icon and a duration.
 An effect on an item of the Shield goods is rejected when the catalog loads:
 the Shield is never used, so nothing would apply it.
 
+The Red Shell explodes on the runner it lands on, as the winter Firecracker
+gift does (`docs/plugins/winter.md`): the one-tear Ruptured Crystal Tear
+explosion, which hits the foes within 2 m (800 holy, knockback, bosses
+included). Its attack has the target flags of a weapon swing
+(`opposeTarget 1`, `friendlyTarget 0`), so it likely hits a neutral NPC
+within 2 m too, a merchant or a Roundtable Hold resident (not checked in
+game). The racing mod applies the item's damage curve, then the effect
+1450825 at once (protocol 1.20, the `damage` payload's `speffect_id`; a 1.19
+mod ignores it and applies the damage alone). Its chain is the tear's last
+link cloned, with no fuse: 1450825 copies 511081 and fires BehaviorParam_PC
+1450825, a copy of 2201, which fires Bullet 1450825, a copy of 11101600 with
+`spEffectIDForShooter = -1`. The vanilla bullet applies 511085 to its
+shooter, whose cycle 511086 takes 300 HP flat and can kill: the clone keeps
+the tear's attack and drops that, so the curve, which never kills, stays the
+only damage the victim takes. The item's `behavior` and `bullet` tables
+(`{ id, template, fields }`) write the two rows; vanilla has no row in
+1450800-1451099 in either param (checked 2026-11-28).
+
 Templates: 10600 is FogRando's Bell of Return marker (neutral, every rate at
 1, self-targeted; `GameDataWriterE.cs:3857-3871`), 3269 is Golden Rune [1]
 (`soul = 200`), 3370 is the poison row the randomizer's trap copies.
@@ -212,12 +231,19 @@ must contain. A rule added to one loader gets a file there, which fails the
 other loader's tests until it has the rule too.
 
 - **Unknown keys** are rejected in every table (top level, `[[goods]]`,
-  `[[item]]`, `marker`, `effect`, `[hunter]`, and `[[talisman]]` of the
-  talisman table), so a typo such as `efect` or `duration` cannot silently
+  `[[item]]`, `marker`, `effect`, `behavior`, `bullet`, `[hunter]`, and
+  `[[talisman]]` of the talisman table), so a typo such as `efect` or
+  `duration` cannot silently
   give an item without effect or duration. `use_flag` and `remove_flag`, which
   the catalog carried until the flags were derived, are unknown keys now.
-- **Shapes**: `marker` is `{ template, fields }` and `effect`
-  `{ id, template, fields }`, `fields` holding finite numbers only;
+- **Shapes**: `marker` is `{ template, fields }` and `effect`, `behavior`
+  and `bullet` `{ id, template, fields }`, `fields` holding finite numbers
+  only; a `behavior` needs an `effect` whose `behaviorId` field is its id, a
+  `bullet` a `behavior` whose `refId` field is its id, and an effect's
+  `behaviorId` or a behavior's `refId` inside 1450820-1450849 needs the table
+  it names (a broken chain would fire another row, or nothing, without an
+  error); the effect, behavior and
+  bullet ids are each unique across the items, in 1450820-1450849;
   `duration_s` is a finite number of at least 1 ms; ids are 32-bit integers,
   in their reserved ranges where one exists; `[hunter]` needs
   its five fields in both loaders, the writer-only source rows included.
@@ -442,6 +468,14 @@ Mushroom and the Rune Pouches applied by their use markers):
 
 To check on the next seed:
 
+- the Red Shell's explosion (1450825, applied with ApplyEffect, as the racing
+  mod applies it): an explosion on the player at once, foes within 2 m hit,
+  and no HP lost (the racing mod's curve takes them in a race). Then next to
+  a neutral NPC (a merchant, the Twin Maiden Husks): whether it is hit and
+  turns hostile. If nothing explodes, the suspect is the direct application
+  (the Firecracker reaches the same row through an EMEVD `SetSpEffect` and
+  the tear's replace chain); the behavior script is not one (`c0000.hks` tests
+  none of the 5110xx ids, so a copy under another id loses nothing there);
 - the large icon of every item in the inventory's detail panel, the item box
   included;
 - the Race Item: one quick slot only after many grants and uses, its use flag

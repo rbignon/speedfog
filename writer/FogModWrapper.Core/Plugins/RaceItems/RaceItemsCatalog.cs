@@ -3,9 +3,10 @@ using Tomlyn.Model;
 
 namespace FogModWrapper.Plugins.RaceItems;
 
-/// <summary>A SpEffectParam row cloned from <see cref="Template"/> with
-/// <see cref="Fields"/> (paramdef field name to value) overridden.</summary>
-public sealed record RaceItemSpEffect(int Id, int Template, IReadOnlyDictionary<string, double> Fields);
+/// <summary>A param row (SpEffectParam, BehaviorParam_PC or Bullet) cloned
+/// from <see cref="Template"/> with <see cref="Fields"/> (paramdef field name
+/// to value) overridden.</summary>
+public sealed record RaceItemRow(int Id, int Template, IReadOnlyDictionary<string, double> Fields);
 
 /// <summary>One goods row carrying race items. <see cref="Marker"/> is the
 /// SpEffect the goods row applies when used (its id equals
@@ -18,13 +19,17 @@ public sealed record RaceItemSpEffect(int Id, int Template, IReadOnlyDictionary<
 /// (name, info, caption) are the goods' own.</summary>
 public sealed record RaceItemGoods(
     string Key, string Icon, int IconId, string Name, string Info, string Caption,
-    int GoodsId, int? UseFlag, int RemoveFlag, RaceItemSpEffect? Marker);
+    int GoodsId, int? UseFlag, int RemoveFlag, RaceItemRow? Marker);
 
 /// <summary>One race item, carried by the goods keyed <see cref="Goods"/>.
 /// <see cref="Effect"/> is the SpEffect the racing mod applies when the item
-/// is used (to its targets, or to the sender), when there is one.</summary>
+/// is used (to its targets, or to the sender), when there is one. An
+/// explosion adds the BehaviorParam_PC row <see cref="Behavior"/> the effect
+/// fires (its <c>behaviorId</c>) and the Bullet row <see cref="Bullet"/> the
+/// behavior fires (its <c>refId</c>).</summary>
 public sealed record RaceItem(
-    string Key, string Goods, string Icon, int IconId, string Name, RaceItemSpEffect? Effect);
+    string Key, string Goods, string Icon, int IconId, string Name, RaceItemRow? Effect,
+    RaceItemRow? Behavior = null, RaceItemRow? Bullet = null);
 
 /// <summary>The Hunter's rows: NpcParam <see cref="SourceNpcParam"/> and
 /// NpcThinkParam <see cref="SourceThink"/> (Margit, the Fell Omen) are cloned
@@ -93,13 +98,16 @@ public sealed record RaceItemsCatalog(
         var items = new List<RaceItem>();
         var itemKeys = new HashSet<string>();
         var effectIds = new HashSet<int>();
+        var behaviorIds = new HashSet<int>();
+        var bulletIds = new HashSet<int>();
         foreach (var entry in Tables(root, "item"))
         {
             var item = ParseItem(entry, icons, goods);
             if (!itemKeys.Add(item.Key))
                 throw new InvalidDataException($"{Prefix} duplicate item key '{item.Key}'");
-            if (item.Effect != null && !effectIds.Add(item.Effect.Id))
-                throw new InvalidDataException($"{Prefix} {item.Key}: duplicate effect id {item.Effect.Id}");
+            CheckUnique(item.Key, "effect", item.Effect, effectIds);
+            CheckUnique(item.Key, "behavior", item.Behavior, behaviorIds);
+            CheckUnique(item.Key, "bullet", item.Bullet, bulletIds);
             items.Add(item);
         }
 
@@ -147,8 +155,8 @@ public sealed record RaceItemsCatalog(
         CheckRange("goods_id", key, goodsId, SpeedFogIds.RaceItemParamIdMin, SpeedFogIds.RaceItemGoodsIdMax);
 
         // A goods can be used when it has a marker; its flags follow its id.
-        RaceItemSpEffect? marker = e.ContainsKey("marker")
-            ? ParseSpEffect(e, "marker", key, goodsId)
+        RaceItemRow? marker = e.ContainsKey("marker")
+            ? ParseRow(e, "marker", key, goodsId)
             : null;
         int n = goodsId - SpeedFogIds.RaceItemParamIdMin;
         int? useFlag = marker != null ? SpeedFogIds.RaceItemUseFlagBase + n : null;
@@ -166,21 +174,27 @@ public sealed record RaceItemsCatalog(
         TomlTable e, Dictionary<string, int> icons, Dictionary<string, RaceItemGoods> goods)
     {
         string key = TomlHelpers.ToString(e, "key", Prefix);
-        TomlHelpers.CheckKeys(e, key, Prefix, "key", "goods", "icon", "name", "duration_s", "effect");
+        TomlHelpers.CheckKeys(e, key, Prefix,
+            "key", "goods", "icon", "name", "duration_s", "effect", "behavior", "bullet");
         string goodsKey = TomlHelpers.ToString(e, "goods", Prefix);
         if (!goods.TryGetValue(goodsKey, out var carrier))
             throw new InvalidDataException($"{Prefix} {key}: unknown goods '{goodsKey}'");
         var (icon, iconId) = ParseIcon(e, key, icons);
 
-        RaceItemSpEffect? effect = null;
+        RaceItemRow? effect = null;
         if (e.ContainsKey("effect"))
         {
             if (carrier.UseFlag == null)
                 throw new InvalidDataException(
                     $"{Prefix} {key}: effect on goods '{goodsKey}', which cannot be used");
-            effect = ParseSpEffect(e, "effect", key, null);
+            effect = ParseRow(e, "effect", key, null);
             CheckRange("effect id", key, effect.Id, SpeedFogIds.RaceItemEffectIdMin, SpeedFogIds.RaceItemEffectIdMax);
         }
+        // An explosion: the effect fires the behavior, which fires the bullet.
+        var behavior = ParseFiredRow(e, "behavior", key, effect, "effect", "behaviorId");
+        var bullet = ParseFiredRow(e, "bullet", key, behavior, "behavior", "refId");
+        CheckDangling(key, effect, "effect", "behaviorId", behavior, "behavior");
+        CheckDangling(key, behavior, "behavior", "refId", bullet, "bullet");
 
         // The duration only reaches graph.json (Python); checked here too, so
         // both loaders reject the same catalogs.
@@ -190,7 +204,8 @@ public sealed record RaceItemsCatalog(
             throw new InvalidDataException(
                 $"{Prefix} {key}: duration_s must be a finite number of at least 1 ms");
 
-        return new RaceItem(key, goodsKey, icon, iconId, TomlHelpers.ToString(e, "name", Prefix), effect);
+        return new RaceItem(
+            key, goodsKey, icon, iconId, TomlHelpers.ToString(e, "name", Prefix), effect, behavior, bullet);
     }
 
     private static (string Icon, int IconId) ParseIcon(TomlTable e, string key, Dictionary<string, int> icons)
@@ -201,9 +216,45 @@ public sealed record RaceItemsCatalog(
         return (icon, iconId);
     }
 
+    /// <summary>An item's optional <c>behavior</c> or <c>bullet</c> row, fired by
+    /// <paramref name="parent"/> (the effect for the behavior, the behavior for
+    /// the bullet): the parent must name it in its <paramref name="reference"/>
+    /// field, or the chain would silently fire something else. Its id sits in
+    /// the effect slice (each param is its own id namespace).</summary>
+    private static RaceItemRow? ParseFiredRow(
+        TomlTable e, string field, string key, RaceItemRow? parent, string parentField, string reference)
+    {
+        if (!e.ContainsKey(field))
+            return null;
+        if (parent == null)
+            throw new InvalidDataException($"{Prefix} {key}: {field} without the {parentField} that fires it");
+        var row = ParseRow(e, field, key, null);
+        CheckRange($"{field} id", key, row.Id, SpeedFogIds.RaceItemEffectIdMin, SpeedFogIds.RaceItemEffectIdMax);
+        if (!parent.Fields.TryGetValue(reference, out var target) || target != row.Id)
+            throw new InvalidDataException($"{Prefix} {key}: {field} {row.Id} is not the {parentField}'s {reference}");
+        return row;
+    }
+
+    /// <summary>Rejects a parent naming a row of the race items' slice that the
+    /// item does not write: the chain would fire a row that does not exist.</summary>
+    private static void CheckDangling(
+        string key, RaceItemRow? parent, string parentField, string reference, RaceItemRow? child, string childField)
+    {
+        if (parent == null || child != null || !parent.Fields.TryGetValue(reference, out var target))
+            return;
+        if (target >= SpeedFogIds.RaceItemEffectIdMin && target <= SpeedFogIds.RaceItemEffectIdMax)
+            throw new InvalidDataException($"{Prefix} {key}: {parentField}'s {reference} {target} has no {childField} table");
+    }
+
+    private static void CheckUnique(string key, string label, RaceItemRow? row, HashSet<int> seen)
+    {
+        if (row != null && !seen.Add(row.Id))
+            throw new InvalidDataException($"{Prefix} {key}: duplicate {label} id {row.Id}");
+    }
+
     /// <summary>Reads a { [id,] template, fields } inline table. The marker has
     /// no id of its own (<paramref name="fixedId"/>, the goods id).</summary>
-    private static RaceItemSpEffect ParseSpEffect(TomlTable e, string field, string key, int? fixedId)
+    private static RaceItemRow ParseRow(TomlTable e, string field, string key, int? fixedId)
     {
         if (e[field] is not TomlTable t)
             throw new InvalidDataException($"{Prefix} {key}: '{field}' must be a table");
@@ -227,7 +278,7 @@ public sealed record RaceItemsCatalog(
             }
         }
 
-        return new RaceItemSpEffect(id, template, fields);
+        return new RaceItemRow(id, template, fields);
     }
 
     /// <summary>A finite TOML number (not a boolean, inf or nan), else null.</summary>

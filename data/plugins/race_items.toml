@@ -110,6 +110,14 @@ key = "red_shell"
 goods = "race_item"
 icon = "red_shell"
 name = "Red Shell"
+# The racing mod applies the damage curve (never kills), then this effect: the
+# one-tear Ruptured Crystal Tear explosion (511081 fires BehaviorParam_PC 2201,
+# which fires bullet 11101600: 800 holy to the foes within 2 m), at once, with
+# no fuse. Its bullet applies nothing to its shooter: the vanilla one applies
+# 511085, which takes 300 HP and can kill.
+effect = { id = 1450825, template = 511081, fields = { behaviorId = 1450825 } }
+behavior = { id = 1450825, template = 2201, fields = { refId = 1450825 } }
+bullet = { id = 1450825, template = 11101600, fields = { spEffectIDForShooter = -1 } }
 
 [[item]]
 key = "mushroom"
