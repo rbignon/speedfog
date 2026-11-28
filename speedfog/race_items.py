@@ -34,6 +34,10 @@ HUNTER_TIERS = 34
 # as SpeedFogIds.RaceItemTalismanRemoveFlagBase.
 TALISMAN_FLAG_BASE = 1050290300
 TALISMAN_FLAG_COUNT = 200
+# Give flag of talisman n: base + n (saved category 1050299), raised by the
+# racing mod on the thief's side to award the talisman's item lot (the pickup
+# popup). Same value as SpeedFogIds.RaceItemTalismanGiveFlagBase.
+TALISMAN_GIVE_FLAG_BASE = 1050299000
 TALISMANS_FILE = "race_items_talismans.toml"
 
 # The keys each table accepts; any other one is rejected, so a typo cannot
@@ -303,7 +307,8 @@ def load_race_items_catalog(path: Path) -> dict[str, Any]:
     ``icon_id``), the items that point at one of them (``name``, ``icon``,
     ``icon_id``, ``goods``, ``effect_speffect``, ``duration_ms``,
     ``impact_speffect``: the SpEffect applied once on arrival), the
-    talisman table (``id``, ``name``, ``flag``) read from the sibling
+    talisman table (``id``, ``name``, ``flag``: the removal flag,
+    ``give_flag``) read from the sibling
     ``race_items_talismans.toml`` (empty when absent), the junk weapons
     (``id``, ``name``) and the Hunter's ``chr_id``, ``think_param`` and
     ``npc_params`` (one row per tier).
@@ -446,7 +451,11 @@ def load_race_items_catalog(path: Path) -> dict[str, Any]:
         talisman_data = _load_toml(talismans_path)
         _check_keys(talisman_data, {"talisman"}, "talismans")
     talismans = [
-        {**talisman, "flag": TALISMAN_FLAG_BASE + index}
+        {
+            **talisman,
+            "flag": TALISMAN_FLAG_BASE + index,
+            "give_flag": TALISMAN_GIVE_FLAG_BASE + index,
+        }
         for index, talisman in enumerate(
             _named_ids(
                 "talisman",

@@ -10,7 +10,8 @@ namespace FogModWrapper.Plugins.RaceItems;
 /// row per catalog goods (with its marker SpEffect when it can be used) and
 /// one SpEffect row per item effect and per item impact, plus the
 /// BehaviorParam_PC, Bullet and AtkParam_Pc rows an impact fires (the Red
-/// Shell's, the Lightning's and the Banana's).
+/// Shell's, the Lightning's and the Banana's), and the ItemLotParam_map row
+/// the Talisman Thief's gift event awards each talisman of the table through.
 /// Adapted from FogRando's Bell of Return, which adds a goods row and a
 /// SpEffect row sharing one id
 /// (reference/fogrando-src/GameDataWriterE.cs:3857-3871:
@@ -22,7 +23,8 @@ public static class RaceItemsRegulationInjector
     /// <summary>Goods row cloned for every goods: Flask of Wondrous Physick.</summary>
     private const int GoodsTemplateId = 250;
 
-    public static void Inject(RegulationEditor reg, RaceItemsCatalog catalog)
+    public static void Inject(
+        RegulationEditor reg, RaceItemsCatalog catalog, IReadOnlyList<RaceItemTalisman> talismans)
     {
         var goods = reg.GetParam("EquipParamGoods");
         var sp = reg.GetParam("SpEffectParam", "SpEffect");
@@ -47,6 +49,24 @@ public static class RaceItemsRegulationInjector
                     "race_items: BehaviorParam_PC, Bullet or AtkParam_Pc missing from regulation.bin");
         }
         Apply(goods, sp, catalog, npc, think, behavior, bullet, attack);
+        if (talismans.Count > 0)
+        {
+            var lots = reg.GetParam("ItemLotParam_map", "ItemLotParam")
+                ?? throw new InvalidOperationException("race_items: ItemLotParam_map missing from regulation.bin");
+            AddTalismanLots(lots, talismans);
+        }
+    }
+
+    /// <summary>One lot per talisman, at its <see cref="RaceItemTalisman.ItemLot"/>:
+    /// the thief's gift event awards it (the pickup popup) when the racing mod
+    /// raises the talisman's give flag. No flag on the lot, so a second theft
+    /// of the same talisman gives it again.</summary>
+    public static void AddTalismanLots(PARAM lots, IReadOnlyList<RaceItemTalisman> talismans)
+    {
+        foreach (var t in talismans)
+            ItemLotRows.AddSingleItem(
+                lots, t.ItemLot, t.Id, ItemLotRows.CategoryAccessory, "race_items:", $"talisman {t.Id} gift lot");
+        Console.WriteLine($"race_items: injected {talismans.Count} talisman gift lot(s)");
     }
 
     /// <summary>Lower-level entry point used by tests; operates on loaded PARAMs.</summary>

@@ -31,7 +31,9 @@ from __future__ import annotations
 #       [plugin.winter] gifts is enabled)
 # 4.18: race_items items gain impact_speffect (the SpEffect the racing mod
 #       applies once when the item lands, after its effect)
-GRAPH_JSON_VERSION = "4.18"
+# 4.19: race_items talismans gain give_flag (raised by the racing mod to award
+#       the stolen talisman to the thief through an item lot, with its popup)
+GRAPH_JSON_VERSION = "4.19"
 
 # SpeedFog's dedicated flag base: 1050290000 (m60_50_29_00, unclaimed).
 # Saved flags (4xxx): zone tracking, finish event, death markers.

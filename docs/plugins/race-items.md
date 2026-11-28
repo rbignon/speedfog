@@ -26,10 +26,12 @@ warning.
   and forced to a single consumable that is not droppable, sellable or
   depositable. The Race Item is auto-equipped and points at its marker
   SpEffect; the Shield is neither. One effect SpEffect per item that needs
-  one, applied by the racing mod.
+  one, applied by the racing mod. One ItemLotParam_map row per talisman of
+  the talisman table (below), which the thief's gift event awards.
 - **EMEVD events** (`RaceItemsEmevdInjector`, common.emevd): one use event
-  (the Race Item), one removal event per goods, and one removal event per
-  talisman of the talisman table (below), for the Talisman Thief.
+  (the Race Item), one removal event per goods, and two events per talisman
+  of the talisman table, for the Talisman Thief: a removal event (the
+  victim) and a gift event (the thief).
 - **Texts** (`RaceItemsTextInjector`): each goods' name, info and caption in
   the base `GoodsName.fmg`, `GoodsInfo.fmg` and `GoodsCaption.fmg` of
   `item_dlc02.msgbnd.dcx`, for `engus` and `frafr` (English in both); the
@@ -45,8 +47,11 @@ item impact SpEffects in 1450850-1450879, also the ids of the BehaviorParam_PC,
 Bullet and AtkParam_Pc rows an impact fires),
 use flags 1050290100-1050290199, removal flags 1050290200-1050290299,
 talisman removal flags 1050290300-1050290499 (saved category 1050290),
-common.emevd events 755865700-755865799 and 755865800-755865999 (talismans),
-icon ids 60385-60414.
+talisman give flags 1050299000-1050299199 and their page flag 1050299999
+(saved category 1050299), common.emevd events 755865700-755865799,
+755865800-755865999 (talisman removals), 755867000-755867199 (talisman gifts)
+and 755867200 (their page event), ItemLotParam_map rows
+1451100-1451499 (talisman gifts, at even ids), icon ids 60385-60414.
 
 ## Goods and items
 
@@ -291,8 +296,30 @@ Both shapes are adapted from FogRando's `common_bellofreturn`
 - **Talisman removal event** (one per talisman, id `755865800 + n`, n = the
   talisman's index in the talisman table): wait for the talisman's removal
   flag (`1050290300 + n`), remove the talisman from the player (Remove Item
-  From Player, item type Ring), clear the flag, restart. The racing mod will
-  raise it for the Talisman Thief.
+  From Player, item type Ring), clear the flag, restart. The racing mod
+  raises it on the victim's side.
+- **Talisman gift event** (one per talisman, id `755867000 + n`): every 10
+  frames, read the talisman's give flag (`1050299000 + n`); when ON, award
+  its item lot (`AwardItemLot(1451100 + 2n)`) and clear the flag. A poll,
+  not a wait: a common.emevd wait misses a flag raised during a loading
+  screen (seen in game by the relay, `docs/plugins/relay.md`), and the mod
+  may apply the gift on the first frame after one. The racing mod
+  raises it on the thief's side once the victim's mod reported the talisman
+  taken. The lot is what shows the pickup popup: the mod's own item
+  injection (func_item_inject, which it still uses for a seed without give
+  flags) gives silently, as `DirectlyGivePlayerItem` does for the winter
+  gift (both seen in game). The lot, a clone of lot 50000 as the winter
+  gift's, holds the talisman (category 4) and no flag, so a second theft of
+  the same talisman gives it again; the odd id after each lot stays empty,
+  since the game awards the row after a lot with it (the writer refuses a
+  row there). The give flags have saved category 1050299 (9xxx) to
+  themselves: the relay fills the rest of 1050290. Only the racing mod raises
+  them, so a page event (id 755867200, written with a talisman table) raises
+  the page flag 1050299999 at game start, as the relay's page event does for
+  1050297: the game allocates only a category the seed's EMEVD uses, and a
+  write to a missing one is a silent no-op. Nothing reads the page flag. The
+  mod falls back to its own injection (no popup) when the give flag is not
+  written or still ON from a gift of the same talisman not awarded yet.
 
 The talisman table, `data/plugins/race_items_talismans.toml`, lists every
 EquipParamAccessory row with an English name (155: base game and Shadow of
@@ -300,7 +327,7 @@ the Erdtree; the two unnamed rows, 204000 and 999999999, are left out), in
 ascending id order. Ids and names come from the Item Randomizer's talisman
 name list (`writer/ItemRandomizerWrapper/diste/Names/EquipParamAccessory.txt`,
 extracted by the bootstrap). Its position
-numbers the flags and events, so an insertion renumbers the talismans after
+numbers the flags, events and lots, so an insertion renumbers the talismans after
 it in the seeds generated from then on. It sits apart from `race_items.toml`:
 the split dates from the time any edit of the catalog tripped the stale icon
 overlay check, which now compares the icons alone (see Replacing the icons).
@@ -312,9 +339,9 @@ or, for the Mushroom and the Rune Pouches, to the sender.
 
 ## graph.json `race_items`
 
-Present only when the plugin is enabled (`GRAPH_JSON_VERSION` 4.18; 4.11
+Present only when the plugin is enabled (`GRAPH_JSON_VERSION` 4.19; 4.11
 had one goods per item; 4.14 added `talismans`, `junk_weapons` and `hunter`;
-4.18 `impact_speffect`). `goods` has one entry per goods key, `items` one per
+4.18 `impact_speffect`; 4.19 the talismans' `give_flag`). `goods` has one entry per goods key, `items` one per
 item key, each item naming its goods by key; `use_flag`, `effect_speffect`,
 `duration_ms` and `impact_speffect` are `null` where the tables above say
 none. The real value
@@ -330,18 +357,20 @@ lists every item; this excerpt shows two:
     "hammer": {"name": "Hammer", "icon": "hammer", "icon_id": 60390, "goods": "race_item", "effect_speffect": 1450827, "duration_ms": 15000, "impact_speffect": null},
     "shield": {"name": "Shield", "icon": "shield", "icon_id": 60385, "goods": "shield", "effect_speffect": null, "duration_ms": null, "impact_speffect": null}
   },
-  "talismans": [{"id": 1000, "name": "Crimson Amber Medallion", "flag": 1050290300}],
+  "talismans": [{"id": 1000, "name": "Crimson Amber Medallion", "flag": 1050290300, "give_flag": 1050299000}],
   "junk_weapons": [{"id": 20000000, "name": "Whip"}],
   "hunter": {"chr_id": 2130, "think_param": 1450850, "npc_params": [1450850, 1450851]}
 }
 ```
 
 `talismans` is the talisman table (155 entries in ascending id order; the
-excerpt shows one) with each talisman's removal flag, `1050290300 + its index`.
-The generator exports the flags so the racing server and mod take them from
-the seed instead of recomputing the numbering: the mod knows which flag to
-raise for the talisman it picks, and an insertion in the table cannot
-desynchronise them. `junk_weapons` lists the weapons above and `hunter` the
+excerpt shows one) with each talisman's removal flag, `1050290300 + its index`,
+and give flag, `1050299000 + its index`. The generator exports the flags so
+the racing server and mod take them from the seed instead of recomputing the
+numbering: the victim's mod knows which flag to raise for the talisman it
+picks, the thief's mod which one gives it, and an insertion in the table
+cannot desynchronise them. A seed before 4.19 has no `give_flag`: the
+server sends the thief none and the mod injects the talisman, silently. `junk_weapons` lists the weapons above and `hunter` the
 model, the think row and the 34 NpcParam rows, `npc_params[t - 1]` being the
 row of tier `t`. A catalog without a `[hunter]` table or talisman file
 exports `null` / empty values; the writer-only source rows never reach
@@ -521,3 +550,19 @@ To check on the next seed:
   1050290454), and with one held but not equipped. If the slot keeps the
   talisman or its effect, the racing mod will have to empty the slot before
   raising the flag.
+- a talisman give flag (the thief's gift): raise 1050299000 with Event Flags
+  by ID. Expected: the Crimson Amber Medallion arrives with the pickup popup
+  (once the player is in the world, not during a loading screen) and the
+  flag reads OFF again; raised a second time, the lot is awarded again (it
+  has no flag): note whether a second copy lands in the inventory or in the
+  storage chest. Then in a race, the deciding check, since Event Flags by ID
+  goes through the game's own flag function and the mod writes the flag in
+  memory: a stolen talisman reaches the thief with the popup and the mod log
+  says "Talisman give flag raised" (not "not written", which would mean the
+  category 1050299 is missing despite the page event). A theft during the
+  thief's loading screen: the popup once the load ends. The talismans keep
+  their vanilla `showDialogCondType` (2, documented as new items only), so the
+  popup may skip a talisman the thief already had; the pickup log on the
+  side shows it anyway. If it shows nothing for a new talisman either, look
+  at the winter gift's `showDialogCondType 1` (owed in-game check in
+  `docs/plugins/winter.md`).

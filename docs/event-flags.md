@@ -61,6 +61,7 @@ SpeedFog uses a **dedicated base `1050290000`**, in map coordinates m60_50_29_00
 | 1050298500-1050298549 | 8xxx offsets 500-549 | Saved (persistent) | Winter gift active flags (one per gift kind, `1050298500 + k`): raised by the use event, dropped at the next arrival | WinterPlugin |
 | 1050298550-1050298599 | 8xxx offsets 550-599 | Saved (persistent) | Winter gift wrapped flags (one per gift kind, `1050298550 + k`): raised by the arrival event with the gift goods, which every kind shares; the kind's use event clears it on opening, the next arrival drops it | WinterPlugin |
 | 1050298600-1050298999 | 8xxx offsets 600-999 | Saved (persistent) | Winter gift delivered flags (one per arrival flag, `1050298600 + i`, same index): raised by the arrival event once it gave the region's gift; a re-entry with it on gives nothing | WinterPlugin |
+| 1050299000-1050299199, 1050299999 | 9xxx offsets 0-199 and 999 | Saved (persistent) | Race item talisman give flags: set by the racing mod to give that talisman to the thief (Talisman Thief), cleared by the gift event once it awarded the talisman's item lot; page flag (999, set by the plugin's own event so the game allocates the category) | RaceItemsPlugin |
 
 All ranges use saved flags (persist across area reloads):
 - Category 1050290 (offset 0-999): persistent mod state (items given, etc.), the race item goods' use/removal flags, the talisman removal flags and the relay flags
@@ -69,6 +70,7 @@ All ranges use saved flags (persist across area reloads):
   cluster X" set their own 1050290xxx mirror flags, see the Halloween jumpscares)
 - Category 1050297 (offset 0-999): the relay's loot, token and page flags, see `docs/plugins/relay.md` ("Second flag category")
 - Category 1050298 (offsets 0-399 and 500-999): the winter gifts' arrival, active, wrapped and delivered flags, see `docs/plugins/winter.md` ("Gifts"); allocated by the arrival events, which read its flags
+- Category 1050299 (offsets 0-199 and 999): the talisman give flags (`1050299000 + n`, n = the talisman's index in `data/plugins/race_items_talismans.toml`) and their page flag, see `docs/plugins/race-items.md` ("EMEVD events"); only the racing mod raises the give flags, so the page event raises 1050299999 at game start for the game to allocate the category, as the relay does for 1050297
 
 ### Saved Flags (1050290xxx)
 
@@ -142,6 +144,8 @@ Event ID ranges and auxiliary flags are declared centrally in
 | 755866500 | WinterPlugin | common.emevd | Winter gifts (opt-in): one arrival event per entrance region at `base + i`, i = its arrival flag - 1050298000 (capacity 400) |
 | 755866900 | WinterPlugin | common.emevd | Winter gifts (opt-in): one use event per gift kind at `base + k`, k = the gift's index in `data/plugins/winter_gifts.toml` (capacity 50) |
 | 755866950 | WinterPlugin | common.emevd | Winter gifts (opt-in): the effect loop of a zone gift with an effect (applies the permanent effect when the player lacks it, clears it once the flag drops), or the darkness loop, at `base + k` (capacity 50) |
+| 755867000 | RaceItemsPlugin | common.emevd | Race items (opt-in): talisman gift events at `base + n` (every 10 frames, award the talisman's item lot when its give flag is ON; capacity 200) |
+| 755867200 | RaceItemsPlugin | common.emevd | Race items (opt-in, with a talisman table): page event raising 1050299999 once, so the game allocates the give flags' category 1050299 |
 
 All events are registered in Event 0 via `InitializeEvent` (bank 2000, id 0),
 built by `EmevdHelper.InitializeEvent`.
@@ -159,6 +163,7 @@ Allocations in regulation.bin params (not event flags). Listed here so future co
 | 1450900 | ItemLotParam_map | WinterPlugin | `SpeedFogIds.WinterGiftItemLotId` | The lot the arrival event awards the gift through (clone of 50000, no flag); no row may sit at 1450901 (the game awards the following rows with it), vanilla has none in 1450900-1450999 (checked 2026-11-27) |
 | 1450950 | SpEffectParam | WinterPlugin | `SpeedFogIds.WinterGiftMarkerId` | The winter gift marker (template 10600, `effectEndurance 1`), applied by the goods on use; 1450951-1450999 stay reserved |
 | 1451000-1451099 | SpEffectParam | WinterPlugin | `SpeedFogIds.WinterGiftEffectIdMin/Max`, `effect` in `data/plugins/winter_gifts.toml` | Winter gift effects, catalogue ids (1451001-1451011 today) |
+| 1451100-1451499 | ItemLotParam_map | RaceItemsPlugin | `SpeedFogIds.RaceItemTalismanItemLotBase` | The talisman gift lots: talisman n's at 1451100 + 2n (clone of 50000, the talisman in slot 1, no flag), the odd ids left empty (the game awards the row after a lot with it); vanilla and a seed's item randomizer have none in 1451100-1451599 (checked 2026-11-28) |
 | 755890000 | NpcParam | UntouchableBossInjector | `SpeedFogIds.UntouchableBossNpcRow` | Boss clone; outside 5280-band to avoid nerflantern patching |
 | 755890000 | SpEffectParam | UntouchableBossInjector | `SpeedFogIds.UntouchableBossSpEffectRow` | Partial damage-cut state for boss |
 | 755890000 | NpcThinkParam | AmbientSpawnInjector | `SpeedFogIds.HostileGreeterThinkRow` | Greeter think row (species basis: untouchable 52800000 or wormface 45700100, perception capped at `GREETER_AGGRO_DIST`) |
@@ -196,7 +201,7 @@ ids, per FMG file).
 ## Risks & Constraints
 
 - **1000 flag budget**: Offsets 0-999 in category 1050294 give 1000 zone tracking flags. Sufficient for large DAGs (60+ layers).
-- **Category allocation**: Categories 1050290 and 1050294 are activated by our injected EMEVD events, category 1050297 by the relay's page flag event, category 1050298 by the winter gift arrival events. No prior FogRando allocation needed, but if EMEVD injection fails these flags become silent no-ops.
+- **Category allocation**: Categories 1050290 and 1050294 are activated by our injected EMEVD events, category 1050299 by the talisman page event, category 1050297 by the relay's page flag event, category 1050298 by the winter gift arrival events. No prior FogRando allocation needed, but if EMEVD injection fails these flags become silent no-ops.
 - **FogRando legacy flags**: Flags 1040292051 and 1040299000-002 depend on FogRando's category allocation. Check on FogRando updates if these stop working.
 
 ## References

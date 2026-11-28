@@ -4,14 +4,26 @@ using Tomlyn.Model;
 namespace FogModWrapper.Plugins.RaceItems;
 
 /// <summary>A talisman the Talisman Thief can take: its EquipParamAccessory
-/// id, English name and saved removal flag.</summary>
-public sealed record RaceItemTalisman(int Id, string Name, int RemoveFlag);
+/// id, English name, saved removal flag (the victim loses it), saved give flag
+/// and ItemLotParam_map row (the thief gets it, with the pickup popup).</summary>
+public sealed record RaceItemTalisman(int Id, string Name, int RemoveFlag, int GiveFlag, int ItemLot)
+{
+    /// <summary>Talisman <paramref name="n"/> of the table (from 0): its
+    /// flags and item lot follow from its index.</summary>
+    public static RaceItemTalisman Numbered(int n, int id, string name) => new(
+        id, name,
+        SpeedFogIds.RaceItemTalismanRemoveFlagBase + n,
+        SpeedFogIds.RaceItemTalismanGiveFlagBase + n,
+        SpeedFogIds.RaceItemTalismanItemLotBase + 2 * n);
+}
 
 /// <summary>
 /// The talisman table of the race items (data/plugins/race_items_talismans.toml,
 /// a [[talisman]] array of { id, name }). Ids are strictly ascending, and
 /// talisman n (from 0, in file order) gets the removal flag
-/// <see cref="SpeedFogIds.RaceItemTalismanRemoveFlagBase"/> + n. The file is
+/// <see cref="SpeedFogIds.RaceItemTalismanRemoveFlagBase"/> + n, the give flag
+/// <see cref="SpeedFogIds.RaceItemTalismanGiveFlagBase"/> + n and the item lot
+/// <see cref="SpeedFogIds.RaceItemTalismanItemLotBase"/> + 2n. The file is
 /// optional, as it is for the Python loader: without it the table is empty
 /// (graph.json exports no talisman, the Talisman Thief has nothing to take).
 /// </summary>
@@ -23,7 +35,7 @@ public static class RaceItemTalismans
     {
         if (!File.Exists(path))
         {
-            Console.WriteLine($"{Prefix} {path} not found, no talisman removal events");
+            Console.WriteLine($"{Prefix} {path} not found, no talisman removal or gift events");
             return Array.Empty<RaceItemTalisman>();
         }
         var talismans = Parse(File.ReadAllText(path));
@@ -55,8 +67,7 @@ public static class RaceItemTalismans
             if (talismans.Count > 0 && id <= talismans[^1].Id)
                 throw new InvalidDataException(
                     $"{Prefix} talisman {id} after {talismans[^1].Id}: ids must be strictly ascending");
-            talismans.Add(new RaceItemTalisman(
-                id, name, SpeedFogIds.RaceItemTalismanRemoveFlagBase + talismans.Count));
+            talismans.Add(RaceItemTalisman.Numbered(talismans.Count, id, name));
         }
         return talismans;
     }

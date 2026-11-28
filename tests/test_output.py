@@ -2841,7 +2841,7 @@ class TestDagToDictWinterGifts:
     def test_block_written_when_catalog_given(self):
         cat = load_winter_gifts_catalog(SHIPPED_WINTER_GIFTS)
         result = self._export(GraphExportOptions(winter_gifts=cat))
-        assert result["version"] == "4.18"
+        assert result["version"] == "4.19"
         assert set(result["winter_gifts"]) == {
             str(c["flag_id"]) for c in result["connections"]
         }
@@ -2916,7 +2916,7 @@ class TestDagToDictRaceItems:
             dag, self._clusters(dag), GraphExportOptions(race_items=catalog)
         )
         assert result["race_items"] == catalog
-        assert result["version"] == "4.18"
+        assert result["version"] == "4.19"
         validate_graph_dict(result)
 
     def test_dag_to_dict_omits_race_items_when_disabled(self):

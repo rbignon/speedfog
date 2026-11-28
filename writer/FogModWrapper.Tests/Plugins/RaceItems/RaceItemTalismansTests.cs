@@ -42,6 +42,11 @@ public class RaceItemTalismansTests
         Assert.Equal(
             new[] { 1050290300, 1050290301, 1050290302 },
             talismans.Select(t => t.RemoveFlag));
+        Assert.Equal(
+            new[] { 1050299000, 1050299001, 1050299002 },
+            talismans.Select(t => t.GiveFlag));
+        // Two ids apart: the id after a lot stays empty.
+        Assert.Equal(new[] { 1451100, 1451102, 1451104 }, talismans.Select(t => t.ItemLot));
     }
 
     [Fact]

@@ -487,4 +487,56 @@ public class RaceItemsRegulationInjectorTests
         Assert.Equal(1450850, catalog.Hunter!.NpcParamBase);
         Assert.Equal(1450850, catalog.Hunter.ThinkParam);
     }
+
+    /// <summary>The item lot the talisman lots clone, with the vanilla values that matter.</summary>
+    private static PARAM LotTemplates()
+    {
+        var lots = BuildParamFromDef("ItemLotParam", 50000);
+        var bell = lots[50000]!;
+        bell["lotItemId01"].Value = 9100;
+        bell["lotItemCategory01"].Value = 1;
+        bell["lotItemBasePoint01"].Value = (ushort)1000;
+        bell["getItemFlagId"].Value = 550000u;
+        bell["lotItemNum01"].Value = (byte)1;
+        return lots;
+    }
+
+    private static readonly IReadOnlyList<RaceItemTalisman> TwoTalismans = new[]
+    {
+        RaceItemTalisman.Numbered(0, 1000, "Crimson Amber Medallion"),
+        RaceItemTalisman.Numbered(1, 8240, "Talisman of All Crucibles"),
+    };
+
+    [Fact]
+    public void Each_talisman_gets_a_flagless_lot_awarding_it_with_the_next_id_empty()
+    {
+        var lots = LotTemplates();
+        RaceItemsRegulationInjector.AddTalismanLots(lots, TwoTalismans);
+
+        foreach (var (lotId, talisman) in new[] { (1451100, 1000), (1451102, 8240) })
+        {
+            var lot = lots[lotId]!;
+            Assert.Equal(talisman, lot["lotItemId01"].Value);
+            Assert.Equal(4, lot["lotItemCategory01"].Value); // a talisman
+            Assert.Equal((byte)1, lot["lotItemNum01"].Value);
+            Assert.Equal((ushort)1000, lot["lotItemBasePoint01"].Value);
+            // The template's flag would make the lot a one-shot: a second
+            // theft of the same talisman would give nothing.
+            Assert.Equal(0u, lot["getItemFlagId"].Value);
+            Assert.Equal(0u, lot["getItemFlagId01"].Value);
+            Assert.Null(lots[lotId + 1]);
+        }
+    }
+
+    [Fact]
+    public void A_row_after_a_talisman_lot_fails_loudly()
+    {
+        var lots = LotTemplates();
+        AddRowFromTemplate(lots, 1451103);
+
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => RaceItemsRegulationInjector.AddTalismanLots(lots, TwoTalismans));
+        Assert.Contains("1451103", ex.Message);
+        Assert.StartsWith("race_items:", ex.Message);
+    }
 }

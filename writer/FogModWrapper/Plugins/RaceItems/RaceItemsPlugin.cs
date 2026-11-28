@@ -6,7 +6,8 @@ namespace FogModWrapper.Plugins.RaceItems;
 
 /// <summary>
 /// [plugin.race_items]: the Mario Kart style race items (goods rows and
-/// SpEffects, common.emevd use and removal events, item texts), see
+/// SpEffects, the talisman gift lots, common.emevd use, removal and gift
+/// events, item texts), see
 /// docs/plugins/race-items.md. The only setting is <c>enabled</c>. The
 /// catalog (data/plugins/race_items.toml) and the talisman table
 /// (data/plugins/race_items_talismans.toml) are loaded once, on first use,
@@ -31,7 +32,7 @@ internal sealed class RaceItemsPlugin : SpeedFogPlugin
             Path.Combine(ctx.Config.DataDir, "plugins", "race_items_talismans.toml"));
 
     public override void OnRegulation(Context ctx, RegulationEditor reg) =>
-        RaceItemsRegulationInjector.Inject(reg, Catalog(ctx));
+        RaceItemsRegulationInjector.Inject(reg, Catalog(ctx), Talismans(ctx));
 
     public override void OnCommonEmevd(Context ctx) =>
         RaceItemsEmevdInjector.Inject(ctx.CommonEmevd, ctx.Events, Catalog(ctx).Goods, Talismans(ctx));

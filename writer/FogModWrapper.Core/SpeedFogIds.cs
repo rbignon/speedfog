@@ -7,7 +7,7 @@ namespace FogModWrapper;
 /// SpeedFogIdsTests asserts they never overlap.
 ///
 /// Bands:
-/// - Event IDs live in the 7558600xx-7558655xx band, safely below FogMod's
+/// - Event IDs live in the 7558600xx-7558672xx band, safely below FogMod's
 ///   entity/region base (see FogModEntityMin).
 /// - Auxiliary flags live at the top of FogMod's 104029xxxx flag band
 ///   (9000+), which FogMod's own allocator does not reach.
@@ -105,6 +105,17 @@ public static class SpeedFogIds
     public static readonly IdRange RaceItemTalismanEvents =
         new("RaceItemsPlugin talismans", 755865800, 200);
 
+    /// <summary>A gift event per talisman of the same table (slot n = the
+    /// talisman's index), for the Talisman Thief's thief: it awards the
+    /// talisman's item lot, which shows the pickup popup.</summary>
+    public static readonly IdRange RaceItemTalismanGiftEvents =
+        new("RaceItemsPlugin talisman gifts", 755867000, 200);
+
+    /// <summary>One event raising <see cref="RaceItemTalismanPageFlag"/> at
+    /// game start, so the game allocates the give flags' category.</summary>
+    public static readonly IdRange RaceItemTalismanPageEvents =
+        new("RaceItemsPlugin talisman page", 755867200, 1);
+
     /// <summary>[plugin.relay]: slot 0 is the warp back to the Chapel
     /// grace, slot 1 the fast travel gate, slot 2 the warp to the Roundtable
     /// Hold, slot 3 the page flag event, slot 10 + n the warp to the entrance
@@ -142,6 +153,8 @@ public static class SpeedFogIds
         HalloweenJumpscareEvents,
         RaceItemEvents,
         RaceItemTalismanEvents,
+        RaceItemTalismanGiftEvents,
+        RaceItemTalismanPageEvents,
         RelayEvents,
         WinterGiftArrivalEvents,
         WinterGiftUseEvents,
@@ -209,6 +222,24 @@ public static class SpeedFogIds
     /// <see cref="RaceItemTalismanEvents"/> has events.</summary>
     public const int RaceItemTalismanRemoveFlagBase = 1050290300;
     public const int RaceItemTalismanRemoveFlagCount = 200;
+
+    /// <summary>Saved give flags of the talismans, in category 1050299 (9xxx:
+    /// saved; the relay fills the rest of 1050290): the racing mod raises
+    /// base + n to give talisman n to the thief, and the plugin's gift event
+    /// awards the talisman's item lot and clears it. One per talisman, as many
+    /// as the removal flags. Only the racing mod raises them, so the page flag
+    /// event touches the category at game start, as the relay's does for
+    /// 1050297: the game allocates only a category the seed's EMEVD
+    /// uses.</summary>
+    public const int RaceItemTalismanGiveFlagBase = 1050299000;
+    public const int RaceItemTalismanPageFlag = 1050299999;
+
+    /// <summary>ItemLotParam_map rows of the talisman gifts: talisman n's lot
+    /// at base + 2n, the odd ids left empty (the game awards the row after a
+    /// lot with it), so 1451100-1451499 for the 200 talismans the flags
+    /// allow. Vanilla and a seed's item randomizer have no lot there (checked
+    /// 2026-11-28).</summary>
+    public const int RaceItemTalismanItemLotBase = 1451100;
 
     /// <summary>First zone-tracking flag (Python's EVENT_FLAG_BASE, see
     /// speedfog/constants.py): connection n of graph.json carries flag

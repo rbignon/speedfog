@@ -19,11 +19,6 @@ public static class WinterGiftsRegulationInjector
     private const int GoodsTemplateId = 250;
     /// <summary>Marker SpEffect template, as the race items markers.</summary>
     private const int MarkerTemplateId = 10600;
-    /// <summary>Item lot cloned for the gift, as FogRando's Bell of Passage
-    /// lot: one goods (9100) in slot 1.</summary>
-    private const int ItemLotTemplateId = 50000;
-    /// <summary>ITEMLOT_ITEMCATEGORY of a goods (vanilla lot 50000 holds goods 9100 with it).</summary>
-    private const int ItemLotCategoryGoods = 1;
     /// <summary>GET_DIALOG_CONDITION_TYPE, unpublished: 2 is the documented
     /// default (new items only, every vanilla goods but six), 0 sits on the six
     /// hidden goods (9006, 9012-9015, 9031), so 1 is assumed to mean always; no
@@ -49,7 +44,9 @@ public static class WinterGiftsRegulationInjector
     public static void Apply(PARAM goods, PARAM sp, PARAM lots, WinterGiftsCatalog catalog)
     {
         AddGoodsRow(goods, catalog.IconId);
-        AddItemLotRow(lots);
+        ItemLotRows.AddSingleItem(
+            lots, SpeedFogIds.WinterGiftItemLotId, SpeedFogIds.WinterGiftGoodsId,
+            ItemLotRows.CategoryGoods, Prefix, "gift item lot");
         var marker = GameEditor.AddRow(sp, SpeedFogIds.WinterGiftMarkerId, MarkerTemplateId);
         ParamCells.SetExact(marker, "SpEffectParam", "effectEndurance", 1, Prefix, "gift goods marker");
         int effects = 0;
@@ -91,25 +88,6 @@ public static class WinterGiftsRegulationInjector
         // Every gift shows the pickup dialog, not only the first one.
         Set("showDialogCondType", DialogAlways);
         Set("showLogCondType", 1);
-    }
-
-    private static void AddItemLotRow(PARAM lots)
-    {
-        if (lots[SpeedFogIds.WinterGiftItemLotId + 1] != null)
-            throw new InvalidOperationException(
-                $"{Prefix} ItemLotParam_map row {SpeedFogIds.WinterGiftItemLotId + 1} exists: "
-                + $"awarding the gift lot {SpeedFogIds.WinterGiftItemLotId} would award it too");
-        var row = GameEditor.AddRow(lots, SpeedFogIds.WinterGiftItemLotId, ItemLotTemplateId);
-        void Set(string field, double value) =>
-            ParamCells.SetExact(row, "ItemLotParam", field, value, Prefix, "gift item lot");
-
-        Set("lotItemId01", SpeedFogIds.WinterGiftGoodsId);
-        Set("lotItemCategory01", ItemLotCategoryGoods);
-        Set("lotItemNum01", 1);
-        Set("lotItemBasePoint01", 1000);
-        // No flag: every arrival awards the lot again.
-        Set("getItemFlagId", 0);
-        Set("getItemFlagId01", 0);
     }
 
     private static void AddEffectRow(PARAM sp, WinterGift gift)

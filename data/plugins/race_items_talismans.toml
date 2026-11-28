@@ -6,8 +6,10 @@
 #
 # Read by the race_items plugin (writer RaceItemTalismans). Ids stay in
 # ascending order: talisman n of this list (from 0) gets the removal flag
-# 1050290300 + n and the removal event 755865800 + n, so an insertion renumbers
-# the talismans after it, in the seeds generated from then on.
+# 1050290300 + n and the removal event 755865800 + n (the victim), the give
+# flag 1050299000 + n, the gift event 755867000 + n and the item lot
+# 1451100 + 2n (the thief), so an insertion renumbers the talismans after it,
+# in the seeds generated from then on.
 
 [[talisman]]
 id = 1000

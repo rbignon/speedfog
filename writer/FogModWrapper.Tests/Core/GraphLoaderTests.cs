@@ -289,6 +289,36 @@ public class GraphLoaderTests
     }
 
     [Fact]
+    public void Load_Version419_LoadsWithoutWarning()
+    {
+        // 4.19 adds the talismans' give_flag, which only the racing server
+        // reads: the writer derives it from the talisman table.
+        var json = """
+            {
+                "version": "4.19",
+                "seed": 42,
+                "event_map": {},
+                "finish_event": 9000001,
+                "connections": []
+            }
+            """;
+
+        var original = Console.Out;
+        var captured = new StringWriter();
+        Console.SetOut(captured);
+        try
+        {
+            Assert.Equal("4.19", GraphLoader.Parse(json).Version);
+        }
+        finally
+        {
+            Console.SetOut(original);
+        }
+
+        Assert.DoesNotContain("Warning: Expected graph.json version", captured.ToString());
+    }
+
+    [Fact]
     public void Load_Version417WithWinterGifts_LoadsWithoutWarning()
     {
         var json = """

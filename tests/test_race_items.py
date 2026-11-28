@@ -16,6 +16,7 @@ from speedfog.race_items import (
     REMOVE_FLAG_BASE,
     TALISMAN_FLAG_BASE,
     TALISMAN_FLAG_COUNT,
+    TALISMAN_GIVE_FLAG_BASE,
     USE_FLAG_BASE,
     load_race_items_catalog,
 )
@@ -317,6 +318,7 @@ def test_loader_rejects_the_shared_invalid_catalogs(path):
         ("RaceItemRemoveFlagBase", REMOVE_FLAG_BASE),
         ("RaceItemTalismanRemoveFlagBase", TALISMAN_FLAG_BASE),
         ("RaceItemTalismanRemoveFlagCount", TALISMAN_FLAG_COUNT),
+        ("RaceItemTalismanGiveFlagBase", TALISMAN_GIVE_FLAG_BASE),
         ("RaceItemParamIdMin", GOODS_ID_RANGE.start),
         ("RaceItemGoodsIdMax", GOODS_ID_RANGE.stop - 1),
         ("RaceItemEffectIdMin", EFFECT_ID_RANGE.start),
@@ -403,6 +405,9 @@ def test_shipped_catalog_exports_the_talisman_table():
     assert ids == sorted(set(ids))
     assert [t["flag"] for t in talismans] == [
         TALISMAN_FLAG_BASE + i for i in range(len(talismans))
+    ]
+    assert [t["give_flag"] for t in talismans] == [
+        TALISMAN_GIVE_FLAG_BASE + i for i in range(len(talismans))
     ]
 
 

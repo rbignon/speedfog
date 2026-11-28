@@ -50,8 +50,8 @@ public class RaceItemsEmevdInjectorTests
 
     private static readonly IReadOnlyList<RaceItemTalisman> TwoTalismans = new[]
     {
-        new RaceItemTalisman(1000, "Crimson Amber Medallion", 1050290300),
-        new RaceItemTalisman(8240, "Talisman of All Crucibles", 1050290301),
+        RaceItemTalisman.Numbered(0, 1000, "Crimson Amber Medallion"),
+        RaceItemTalisman.Numbered(1, 8240, "Talisman of All Crucibles"),
     };
 
     private static EMEVD RunInject(Events events, IReadOnlyList<RaceItemTalisman>? talismans = null)
@@ -187,6 +187,88 @@ public class RaceItemsEmevdInjectorTests
     }
 
     [Fact]
+    public void Adds_one_gift_event_per_talisman_in_its_own_range()
+    {
+        var events = BuildEvents();
+        if (events == null)
+            return;
+
+        var emevd = RunInject(events, TwoTalismans);
+
+        var range = SpeedFogIds.RaceItemTalismanGiftEvents;
+        var expectedIds = new long[] { range.Base, range.Base + 1 };
+        Assert.Equal(expectedIds,
+            emevd.Events.Select(e => e.ID).Where(id => id >= range.Base && id < range.End).Order());
+        var initIds = Evt(emevd, 0).Instructions
+            .Where(i => i.Bank == 2000 && i.ID == 0)
+            .Select(i => (long)BitConverter.ToInt32(i.ArgData, 4))
+            .Where(id => id >= range.Base && id < range.End)
+            .Order();
+        Assert.Equal(expectedIds, initIds);
+    }
+
+    [Fact]
+    public void TalismanGiftEvent_polls_its_flag_then_awards_its_lot_and_clears_it()
+    {
+        var events = BuildEvents();
+        if (events == null)
+            return;
+
+        var second = Evt(RunInject(events, TwoTalismans), SpeedFogIds.RaceItemTalismanGiftEvents.Base + 1);
+
+        // SKIP IF Event Flag, Award Item Lot, Set Event Flag, WAIT Fixed
+        // Time (Frames), END Unconditionally: a poll, not a wait on the flag
+        // (a wait misses a flag raised during a loading screen, seen in game
+        // by the relay).
+        Assert.Equal(
+            new[] { (1003, 1), (2003, 4), (2003, 66), (1001, 1), (1000, 4) },
+            second.Instructions.Select(i => (i.Bank, i.ID)).ToArray());
+        // Skip the award and the clear (2 lines) while the flag is OFF (0):
+        // lines @0, state @1, flag @4, the second give flag.
+        Assert.Equal(2, second.Instructions[0].ArgData[0]);
+        Assert.Equal(0, second.Instructions[0].ArgData[1]);
+        Assert.Equal(1050299001u, BitConverter.ToUInt32(second.Instructions[0].ArgData, 4));
+        // Award Item Lot: the lot id @0, the second talisman's.
+        Assert.Equal(1451102, BitConverter.ToInt32(second.Instructions[1].ArgData, 0));
+        // Set Event Flag: the same flag, OFF (0).
+        Assert.Equal(1050299001u, BitConverter.ToUInt32(second.Instructions[2].ArgData, 4));
+        Assert.Equal(0, second.Instructions[2].ArgData[8]);
+        Assert.Equal(10, BitConverter.ToInt32(second.Instructions[3].ArgData, 0));
+        AssertRestart(second.Instructions[4]);
+    }
+
+    [Fact]
+    public void A_talisman_table_gets_a_page_event_raising_the_give_flags_category()
+    {
+        var events = BuildEvents();
+        if (events == null)
+            return;
+
+        var page = Evt(RunInject(events, TwoTalismans), SpeedFogIds.RaceItemTalismanPageEvents.Base);
+
+        // Set Event Flag ON, END Unconditionally (End, not Restart).
+        Assert.Equal(
+            new[] { (2003, 66), (1000, 4) },
+            page.Instructions.Select(i => (i.Bank, i.ID)).ToArray());
+        Assert.Equal(1050299999u, BitConverter.ToUInt32(page.Instructions[0].ArgData, 4));
+        Assert.Equal(1, page.Instructions[0].ArgData[8]);
+        Assert.Equal(0, page.Instructions[1].ArgData[0]); // EventEndType.End
+        Assert.Contains(Evt(RunInject(events, TwoTalismans), 0).Instructions,
+            i => i.Bank == 2000 && i.ID == 0
+                 && BitConverter.ToInt32(i.ArgData, 4) == SpeedFogIds.RaceItemTalismanPageEvents.Base);
+    }
+
+    [Fact]
+    public void No_talisman_no_page_event()
+    {
+        var events = BuildEvents();
+        if (events == null)
+            return;
+
+        Assert.DoesNotContain(RunInject(events).Events, e => e.ID == SpeedFogIds.RaceItemTalismanPageEvents.Base);
+    }
+
+    [Fact]
     public void Rejects_more_talismans_than_event_slots()
     {
         var events = BuildEvents();
@@ -194,7 +276,7 @@ public class RaceItemsEmevdInjectorTests
             return;
 
         var tooMany = Enumerable.Range(0, SpeedFogIds.RaceItemTalismanEvents.Capacity + 1)
-            .Select(n => new RaceItemTalisman(1000 + n, "T", SpeedFogIds.RaceItemTalismanRemoveFlagBase + n))
+            .Select(n => RaceItemTalisman.Numbered(n, 1000 + n, "T"))
             .ToList();
         Assert.Throws<InvalidOperationException>(() => RunInject(events, tooMany));
     }

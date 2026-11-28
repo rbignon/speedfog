@@ -128,6 +128,65 @@ public class SpeedFogIdsTests
     }
 
     [Fact]
+    public void TalismanGifts_HaveAFlagAnEventAndALotPerTalismanInTheirOwnRanges()
+    {
+        int count = SpeedFogIds.RaceItemTalismanRemoveFlagCount;
+        Assert.Contains(SpeedFogIds.RaceItemTalismanGiftEvents, SpeedFogIds.EventRanges);
+        Assert.Contains(SpeedFogIds.RaceItemTalismanPageEvents, SpeedFogIds.EventRanges);
+        Assert.Equal(count, SpeedFogIds.RaceItemTalismanGiftEvents.Capacity);
+
+        // Category 1050290 is full (the relay holds its top); the give flags
+        // and the page flag that makes the game allocate it have saved
+        // category 1050299 to themselves, the page flag above the give flags.
+        int firstFlag = SpeedFogIds.RaceItemTalismanGiveFlagBase;
+        int lastFlag = firstFlag + count - 1;
+        Assert.Equal(1050299, firstFlag / 1000);
+        Assert.Equal(1050299, lastFlag / 1000);
+        Assert.Equal(1050299, SpeedFogIds.RaceItemTalismanPageFlag / 1000);
+        Assert.True(SpeedFogIds.RaceItemTalismanPageFlag > lastFlag);
+
+        // Lot n at base + 2n, each followed by an empty id, above the winter
+        // gift's lot and the empty id it needs.
+        Assert.True(SpeedFogIds.RaceItemTalismanItemLotBase > SpeedFogIds.WinterGiftItemLotId + 1);
+    }
+
+    [Fact]
+    public void SpeedFogSavedFlags_SitOnSavedOffsets()
+    {
+        // The fourth-from-last digit of a flag id sets its kind: 0, 4, 7, 8
+        // and 9 are saved, 2 and 5 temporary, 1, 3 and 6 no flag at all (the
+        // game never allocates such a category, so a write is a silent no-op;
+        // see docs/event-flags.md). Every flag range SpeedFog owns, first and
+        // last flag.
+        var ranges = new (string Name, int First, int Count)[]
+        {
+            ("banner", SpeedFogIds.BannerShownFlag, 1),
+            ("jumpscare layers", SpeedFogIds.HalloweenJumpscareLayerFlagBase, SpeedFogIds.HalloweenJumpscareLayerFlagCount),
+            ("jumpscare left", SpeedFogIds.HalloweenJumpscareLeftFlagBase, SpeedFogIds.HalloweenJumpscareLeftFlagCount),
+            ("jumpscare entered", SpeedFogIds.HalloweenJumpscareEnteredFlagBase, SpeedFogIds.HalloweenJumpscareEnteredFlagCount),
+            ("race item use", SpeedFogIds.RaceItemUseFlagBase, 100),
+            ("race item removal", SpeedFogIds.RaceItemRemoveFlagBase, 100),
+            ("talisman removal", SpeedFogIds.RaceItemTalismanRemoveFlagBase, SpeedFogIds.RaceItemTalismanRemoveFlagCount),
+            ("talisman give", SpeedFogIds.RaceItemTalismanGiveFlagBase, SpeedFogIds.RaceItemTalismanRemoveFlagCount),
+            ("talisman page", SpeedFogIds.RaceItemTalismanPageFlag, 1),
+            ("zone tracking", SpeedFogIds.ZoneFlagBase, 1000),
+            ("relay single", SpeedFogIds.RelayLockFlag, 5),
+            ("relay warps", SpeedFogIds.RelayWarpFlagBase, SpeedFogIds.RelayWarpFlagCount),
+            ("relay loot", SpeedFogIds.RelayLootFlagBase, SpeedFogIds.RelayLootFlagCount),
+            ("relay token", SpeedFogIds.RelayTokenFlagBase, SpeedFogIds.RelayTokenBits),
+            ("relay page", SpeedFogIds.RelayPageFlag, 1),
+            ("winter arrival", SpeedFogIds.WinterGiftArrivalFlagBase, SpeedFogIds.WinterGiftArrivalFlagCount),
+            ("winter active", SpeedFogIds.WinterGiftActiveFlagBase, SpeedFogIds.WinterGiftActiveFlagCount),
+            ("winter wrapped", SpeedFogIds.WinterGiftWrappedFlagBase, SpeedFogIds.WinterGiftWrappedFlagCount),
+            ("winter delivered", SpeedFogIds.WinterGiftDeliveredFlagBase, SpeedFogIds.WinterGiftDeliveredFlagCount),
+        };
+        var saved = new[] { 0, 4, 7, 8, 9 };
+        foreach (var (name, first, count) in ranges)
+            foreach (int flag in new[] { first, first + count - 1 })
+                Assert.True(saved.Contains(flag / 1000 % 10), $"{name}: flag {flag} is not on a saved offset");
+    }
+
+    [Fact]
     public void RelayFlags_HaveAnEventPerWarpFlagAndStayClearOfEveryOtherSavedFlag()
     {
         Assert.Contains(SpeedFogIds.RelayEvents, SpeedFogIds.EventRanges);
