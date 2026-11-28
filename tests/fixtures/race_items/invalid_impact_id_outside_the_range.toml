@@ -1,4 +1,4 @@
-# expect: behavior without the effect that fires it
+# expect: impact id 1450825 outside 1450850-1450879
 [icons]
 foo = 60385
 
@@ -16,4 +16,4 @@ key = "a"
 goods = "g"
 icon = "foo"
 name = "A"
-behavior = { id = 1450821, template = 2201, fields = { refId = 1450822 } }
+impact = { id = 1450825, template = 511081 }

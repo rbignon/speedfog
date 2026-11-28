@@ -295,11 +295,18 @@ public static class SpeedFogIds
 
     /// <summary>SpEffectParam ids of the race items' effect rows (applied by
     /// the racing mod): a slice of the param range above, right after the
-    /// goods ids. An effect's explosion takes its BehaviorParam_PC and Bullet
-    /// row ids here too (each param its own namespace; vanilla has no row
-    /// there, checked 2026-11-28).</summary>
+    /// goods ids.</summary>
     public const int RaceItemEffectIdMin = 1450820;
     public const int RaceItemEffectIdMax = 1450849;
+
+    /// <summary>SpEffectParam ids of the race items' impact rows (applied once
+    /// by the racing mod when the item lands, after its effect), and the ids
+    /// of the BehaviorParam_PC, Bullet and AtkParam_Pc rows an impact fires
+    /// (each param its own namespace; vanilla has no row there, checked
+    /// 2026-11-28). The same numbers as the Hunter's NpcParam rows below,
+    /// another namespace.</summary>
+    public const int RaceItemImpactIdMin = 1450850;
+    public const int RaceItemImpactIdMax = 1450879;
 
     /// <summary>Reserved NpcParam and NpcThinkParam ids of the Hunter race item
     /// (vanilla tops out at 1300000 below 500000000 in both; the enemy

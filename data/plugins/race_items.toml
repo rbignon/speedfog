@@ -104,20 +104,32 @@ key = "banana"
 goods = "race_item"
 icon = "banana"
 name = "Banana"
+# The racing mod applies the damage curve, then this impact: the slip, the
+# Ruptured Crystal Tear's hit on its own drinker (511086 fires BehaviorParam_PC
+# 2203, which fires the unseen bullet 11101790, whose attack 11101701 hits
+# only its shooter, with no damage) without its 300 HP, in a long stagger in
+# place (dmgLevel 3, LARGE) instead of the tear's launch (9, UPPER: near a
+# ledge it could kill), with a poise damage no armor holds (the tear's 30).
+impact = { id = 1450854, template = 511086, fields = { changeHpPoint = 0, behaviorId = 1450854 } }
+behavior = { id = 1450854, template = 2203, fields = { refId = 1450854 } }
+bullet = { id = 1450854, template = 11101790, fields = { atkId_Bullet = 1450854 } }
+attack = { id = 1450854, template = 11101701, fields = { dmgLevel = 3, atkSuperArmor = 200 } }
 
 [[item]]
 key = "red_shell"
 goods = "race_item"
 icon = "red_shell"
 name = "Red Shell"
-# The racing mod applies the damage curve (never kills), then this effect: the
+# The racing mod applies the damage curve (never kills), then this impact: the
 # one-tear Ruptured Crystal Tear explosion (511081 fires BehaviorParam_PC 2201,
-# which fires bullet 11101600: 800 holy to the foes within 2 m), at once, with
-# no fuse. Its bullet applies nothing to its shooter: the vanilla one applies
-# 511085, which takes 300 HP and can kill.
-effect = { id = 1450825, template = 511081, fields = { behaviorId = 1450825 } }
-behavior = { id = 1450825, template = 2201, fields = { refId = 1450825 } }
-bullet = { id = 1450825, template = 11101600, fields = { spEffectIDForShooter = -1 } }
+# which fires the bullet 11101600), at once, with no fuse, as a sight only. The
+# bullet applies nothing to its shooter (the vanilla one applies 511085, 300 HP
+# that can kill) and its attack is the Banana's slip, which hits only the
+# shooter (the vanilla attack hits the foes within 2 m for 800 holy).
+impact = { id = 1450855, template = 511081, fields = { behaviorId = 1450855 } }
+behavior = { id = 1450855, template = 2201, fields = { refId = 1450855 } }
+bullet = { id = 1450855, template = 11101600, fields = { spEffectIDForShooter = -1, atkId_Bullet = 1450855 } }
+attack = { id = 1450855, template = 11101701, fields = { dmgLevel = 3, atkSuperArmor = 200 } }
 
 [[item]]
 key = "mushroom"
@@ -157,6 +169,12 @@ icon = "lightning"
 name = "Lightning"
 duration_s = 15
 effect = { id = 1450830, template = 10600, fields = { effectEndurance = 15, motionInterval = 0.06, cycleOccurrenceSpEffectId = 4101 } }
+# The Red Shell's impact (see there), once on arrival: the effect above comes
+# back after every load with its time left, the impact does not.
+impact = { id = 1450860, template = 511081, fields = { behaviorId = 1450860 } }
+behavior = { id = 1450860, template = 2201, fields = { refId = 1450860 } }
+bullet = { id = 1450860, template = 11101600, fields = { spEffectIDForShooter = -1, atkId_Bullet = 1450860 } }
+attack = { id = 1450860, template = 11101701, fields = { dmgLevel = 3, atkSuperArmor = 200 } }
 
 [[item]]
 key = "flask_stopper"

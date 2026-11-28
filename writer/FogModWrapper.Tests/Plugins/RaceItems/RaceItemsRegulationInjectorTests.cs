@@ -21,13 +21,20 @@ public class RaceItemsRegulationInjectorTests
         throw new FileNotFoundException("data/plugins/race_items.toml not found above " + AppContext.BaseDirectory);
     }
 
-    // The vanilla rows of the one-tear Ruptured Crystal Tear explosion: the
-    // SpEffect that fires it, its BehaviorParam_PC row, its Bullet row and the
-    // SpEffect the bullet applies to its shooter (300 HP).
+    // The vanilla rows the impacts clone. The one-tear Ruptured Crystal Tear
+    // explosion: the SpEffect that fires it, its BehaviorParam_PC row and its
+    // Bullet row, which applies 511085 (300 HP) to its shooter. The tear's hit
+    // on its own drinker: the SpEffect 511086 (the 300 HP, fired by 511085's
+    // cycle), its behavior, its unseen bullet and its attack, which hits only
+    // its shooter, launching them (dmgLevel 9).
     private const int TearExplosionSpEffect = 511081;
     private const int TearExplosionBehavior = 2201;
     private const int TearExplosionBullet = 11101600;
     private const int TearShooterSpEffect = 511085;
+    private const int TearSelfHitSpEffect = 511086;
+    private const int TearSelfHitBehavior = 2203;
+    private const int TearSelfHitBullet = 11101790;
+    private const int TearSelfHitAttack = 11101701;
 
     /// <summary>The SpEffect templates the shipped catalog clones from.</summary>
     private static PARAM SpEffectTemplates()
@@ -38,33 +45,51 @@ public class RaceItemsRegulationInjectorTests
         var tear = AddRowFromTemplate(sp, TearExplosionSpEffect);
         tear["behaviorId"].Value = TearExplosionBehavior;
         tear["vfxId"].Value = 5807;
+        var selfHit = AddRowFromTemplate(sp, TearSelfHitSpEffect);
+        selfHit["behaviorId"].Value = TearSelfHitBehavior;
+        selfHit["changeHpPoint"].Value = 300;
         return sp;
     }
 
-    /// <summary>The tear's BehaviorParam_PC and Bullet rows, with the cells a
-    /// clone keeps.</summary>
-    private static (PARAM behavior, PARAM bullet) ExplosionSources()
+    /// <summary>The tear's BehaviorParam_PC, Bullet and AtkParam_Pc rows, with
+    /// the vanilla cells the clones keep or must override.</summary>
+    private static (PARAM behavior, PARAM bullet, PARAM attack) ImpactSources()
     {
         var behavior = BuildParamFromDef("BehaviorParam", TearExplosionBehavior, "BehaviorParam_PC");
         behavior[TearExplosionBehavior]!["refType"].Value = (byte)1;
         behavior[TearExplosionBehavior]!["refId"].Value = TearExplosionBullet;
+        var selfHitBehavior = AddRowFromTemplate(behavior, TearSelfHitBehavior);
+        selfHitBehavior["refType"].Value = (byte)1;
+        selfHitBehavior["refId"].Value = TearSelfHitBullet;
+
         var bullet = BuildParamFromDef("BulletParam", TearExplosionBullet, "Bullet");
         bullet[TearExplosionBullet]!["atkId_Bullet"].Value = TearExplosionBullet;
         bullet[TearExplosionBullet]!["spEffectIDForShooter"].Value = TearShooterSpEffect;
         bullet[TearExplosionBullet]!["hitRadiusMax"].Value = 2f;
-        return (behavior, bullet);
+        var selfHitBullet = AddRowFromTemplate(bullet, TearSelfHitBullet);
+        selfHitBullet["atkId_Bullet"].Value = TearSelfHitAttack;
+        selfHitBullet["spEffectIDForShooter"].Value = -1;
+
+        var attack = BuildParamFromDef("AtkParam", TearSelfHitAttack, "AtkParam_Pc");
+        var selfHit = attack[TearSelfHitAttack]!;
+        selfHit["selfTarget"].Value = (byte)1;
+        selfHit["opposeTarget"].Value = (byte)0;
+        selfHit["dmgLevel"].Value = (byte)9;
+        selfHit["atkSuperArmor"].Value = 30f;
+        return (behavior, bullet, attack);
     }
 
     /// <summary>Applies <paramref name="catalog"/> (the shipped one by default)
     /// with every source param it clones from.</summary>
-    private static (PARAM behavior, PARAM bullet) ApplyShipped(
+    private static (PARAM behavior, PARAM bullet, PARAM attack) ApplyShipped(
         PARAM goods, PARAM sp, RaceItemsCatalog? catalog = null)
     {
         var (npc, think) = HunterSources();
-        var (behavior, bullet) = ExplosionSources();
+        var (behavior, bullet, attack) = ImpactSources();
         RaceItemsRegulationInjector.Apply(
-            goods, sp, catalog ?? RaceItemsCatalog.Load(ShippedCatalogPath()), npc, think, behavior, bullet);
-        return (behavior, bullet);
+            goods, sp, catalog ?? RaceItemsCatalog.Load(ShippedCatalogPath()), npc, think,
+            behavior, bullet, attack);
+        return (behavior, bullet, attack);
     }
 
     private static (PARAM goods, PARAM sp) Inject()
@@ -257,70 +282,97 @@ public class RaceItemsRegulationInjectorTests
         new("g", "i", 60385, "G", "i", "c", 1450801, 1050290101, 1050290201,
             new RaceItemRow(1450801, 10600, new Dictionary<string, double>()));
 
-    /// <summary>One item "x" exploding as the tear does, its bullet carrying
-    /// <paramref name="bulletFields"/>.</summary>
-    private static RaceItemsCatalog ExplosionCatalog(Dictionary<string, double> bulletFields) => new(
+    /// <summary>One item "x" whose impact fires the tear's explosion, its
+    /// attack carrying <paramref name="attackFields"/>.</summary>
+    private static RaceItemsCatalog ImpactCatalog(Dictionary<string, double> attackFields) => new(
         new[] { UsableGoods },
         new[]
         {
-            new RaceItem("x", "g", "i", 60385, "X",
-                new RaceItemRow(1450825, TearExplosionSpEffect, new Dictionary<string, double> { ["behaviorId"] = 1450825 }),
-                new RaceItemRow(1450825, TearExplosionBehavior, new Dictionary<string, double> { ["refId"] = 1450825 }),
-                new RaceItemRow(1450825, TearExplosionBullet, bulletFields)),
+            new RaceItem("x", "g", "i", 60385, "X", null,
+                Impact: new RaceItemRow(1450855, TearExplosionSpEffect, new Dictionary<string, double> { ["behaviorId"] = 1450855 }),
+                Behavior: new RaceItemRow(1450855, TearExplosionBehavior, new Dictionary<string, double> { ["refId"] = 1450855 }),
+                Bullet: new RaceItemRow(1450855, TearExplosionBullet,
+                    new Dictionary<string, double> { ["spEffectIDForShooter"] = -1, ["atkId_Bullet"] = 1450855 }),
+                Attack: new RaceItemRow(1450855, TearSelfHitAttack, attackFields)),
         });
 
     [Fact]
-    public void Explosion_rows_are_cloned_into_their_own_params()
+    public void Impact_rows_are_cloned_into_their_own_params()
     {
         var sp = SpEffectTemplates();
-        var (behavior, bullet) = ExplosionSources();
+        var (behavior, bullet, attack) = ImpactSources();
         RaceItemsRegulationInjector.Apply(
             BuildParamFromDef("EquipParamGoods", 250), sp,
-            ExplosionCatalog(new Dictionary<string, double> { ["spEffectIDForShooter"] = -1 }),
-            behavior: behavior, bullet: bullet);
+            ImpactCatalog(new Dictionary<string, double> { ["dmgLevel"] = 3, ["atkSuperArmor"] = 200 }),
+            behavior: behavior, bullet: bullet, attack: attack);
 
-        Assert.Equal(1450825, sp[1450825]!["behaviorId"].Value);
-        Assert.Equal(5807, sp[1450825]!["vfxId"].Value);
-        Assert.Equal(1450825, behavior[1450825]!["refId"].Value);
-        Assert.Equal((byte)1, behavior[1450825]!["refType"].Value);
-        Assert.Equal(-1, bullet[1450825]!["spEffectIDForShooter"].Value);
-        Assert.Equal(TearExplosionBullet, bullet[1450825]!["atkId_Bullet"].Value);
-        Assert.Equal(2f, bullet[1450825]!["hitRadiusMax"].Value);
-        // The vanilla tear keeps hurting whoever drinks it.
+        Assert.Equal(1450855, sp[1450855]!["behaviorId"].Value);
+        Assert.Equal(5807, sp[1450855]!["vfxId"].Value);
+        Assert.Equal(1450855, behavior[1450855]!["refId"].Value);
+        Assert.Equal((byte)1, behavior[1450855]!["refType"].Value);
+        Assert.Equal(-1, bullet[1450855]!["spEffectIDForShooter"].Value);
+        Assert.Equal(1450855, bullet[1450855]!["atkId_Bullet"].Value);
+        Assert.Equal(2f, bullet[1450855]!["hitRadiusMax"].Value);
+        Assert.Equal((byte)3, attack[1450855]!["dmgLevel"].Value);
+        Assert.Equal(200f, attack[1450855]!["atkSuperArmor"].Value);
+        Assert.Equal((byte)1, attack[1450855]!["selfTarget"].Value);
+        Assert.Equal((byte)0, attack[1450855]!["opposeTarget"].Value);
+        // The vanilla tear keeps hurting and launching whoever drinks it.
         Assert.Equal(TearShooterSpEffect, bullet[TearExplosionBullet]!["spEffectIDForShooter"].Value);
+        Assert.Equal((byte)9, attack[TearSelfHitAttack]!["dmgLevel"].Value);
     }
 
     [Fact]
-    public void An_explosion_without_its_params_fails_loudly()
+    public void An_impact_chain_without_its_params_fails_loudly()
     {
         Assert.Throws<ArgumentException>(() => RaceItemsRegulationInjector.Apply(
             BuildParamFromDef("EquipParamGoods", 250), SpEffectTemplates(),
-            ExplosionCatalog(new Dictionary<string, double>())));
+            ImpactCatalog(new Dictionary<string, double>())));
     }
 
     [Fact]
-    public void An_unknown_bullet_field_names_the_item_and_the_param()
+    public void An_unknown_attack_field_names_the_item_and_the_param()
     {
-        var (behavior, bullet) = ExplosionSources();
+        var (behavior, bullet, attack) = ImpactSources();
         var ex = Assert.Throws<InvalidDataException>(() => RaceItemsRegulationInjector.Apply(
             BuildParamFromDef("EquipParamGoods", 250), SpEffectTemplates(),
-            ExplosionCatalog(new Dictionary<string, double> { ["nope"] = 1 }),
-            behavior: behavior, bullet: bullet));
-        Assert.StartsWith("race_items: item 'x' bullet: unknown field 'nope' on Bullet row 1450825", ex.Message);
+            ImpactCatalog(new Dictionary<string, double> { ["nope"] = 1 }),
+            behavior: behavior, bullet: bullet, attack: attack));
+        Assert.StartsWith("race_items: item 'x' attack: unknown field 'nope' on AtkParam_Pc row 1450855", ex.Message);
     }
 
+    /// <summary>dmgLevel values that keep the character in place (none, small,
+    /// medium, large, minimum): the others push, launch or fling it, and near
+    /// a ledge the fall could kill.</summary>
+    private static readonly int[] InPlaceDamageLevels = { 0, 1, 2, 3, 8 };
+
     [Fact]
-    public void Red_shell_explosion_spares_the_runner_it_lands_on()
+    public void Shipped_impacts_neither_hurt_nor_throw_their_victim()
     {
         // The racing mod applies the item's damage curve, which never kills:
-        // the explosion it fires must not hurt its victim on top of it.
+        // what an impact fires must not hurt its victim on top of it, nor
+        // throw them off a ledge.
         var catalog = RaceItemsCatalog.Load(ShippedCatalogPath());
         var sp = SpEffectTemplates();
-        var (_, bullet) = ApplyShipped(BuildParamFromDef("EquipParamGoods", 250), sp, catalog);
-        var redShell = catalog.Items.Single(i => i.Key == "red_shell");
-
-        Assert.Equal(redShell.Behavior!.Id, sp[redShell.Effect!.Id]!["behaviorId"].Value);
-        Assert.Equal(-1, bullet[redShell.Bullet!.Id]!["spEffectIDForShooter"].Value);
+        var (behavior, bullet, attack) = ApplyShipped(BuildParamFromDef("EquipParamGoods", 250), sp, catalog);
+        var impacts = catalog.Items.Where(i => i.Impact != null).ToList();
+        Assert.NotEmpty(impacts);
+        foreach (var item in impacts)
+        {
+            var impact = sp[item.Impact!.Id]!;
+            Assert.True((int)impact["changeHpPoint"].Value <= 0, item.Key);
+            var behaviorRow = behavior[(int)impact["behaviorId"].Value]!;
+            var bulletRow = bullet[(int)behaviorRow["refId"].Value]!;
+            Assert.NotEqual(TearShooterSpEffect, bulletRow["spEffectIDForShooter"].Value);
+            var attackRow = attack[(int)bulletRow["atkId_Bullet"].Value]!;
+            Assert.Contains((int)(byte)attackRow["dmgLevel"].Value, InPlaceDamageLevels);
+            // The victim is a player: a level of its own would override it.
+            var vsPlayer = (int)(sbyte)attackRow["dmgLevel_vsPlayer"].Value;
+            Assert.True(vsPlayer == 0 || InPlaceDamageLevels.Contains(vsPlayer), item.Key);
+            // It hits its victim alone, nobody around.
+            Assert.Equal((byte)0, attackRow["opposeTarget"].Value);
+            Assert.Equal((byte)0, attackRow["friendlyTarget"].Value);
+        }
     }
 
     // --- The Hunter's rows (Margit cloned once per enemy tier) ---

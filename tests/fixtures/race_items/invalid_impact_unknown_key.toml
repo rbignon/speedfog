@@ -1,4 +1,4 @@
-# expect: behavior 1450821 is not the effect's behaviorId
+# expect: unknown key 'fiels'
 [icons]
 foo = 60385
 
@@ -16,5 +16,4 @@ key = "a"
 goods = "g"
 icon = "foo"
 name = "A"
-effect = { id = 1450820, template = 511081 }
-behavior = { id = 1450821, template = 2201, fields = { refId = 1450822 } }
+impact = { id = 1450850, template = 511081, fiels = {} }

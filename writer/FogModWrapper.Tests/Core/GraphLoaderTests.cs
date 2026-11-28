@@ -259,6 +259,36 @@ public class GraphLoaderTests
     }
 
     [Fact]
+    public void Load_Version418_LoadsWithoutWarning()
+    {
+        // 4.18 adds the race items' impact_speffect, which only the racing
+        // server reads: the writer loads the version as it is.
+        var json = """
+            {
+                "version": "4.18",
+                "seed": 42,
+                "event_map": {},
+                "finish_event": 9000001,
+                "connections": []
+            }
+            """;
+
+        var original = Console.Out;
+        var captured = new StringWriter();
+        Console.SetOut(captured);
+        try
+        {
+            Assert.Equal("4.18", GraphLoader.Parse(json).Version);
+        }
+        finally
+        {
+            Console.SetOut(original);
+        }
+
+        Assert.DoesNotContain("Warning: Expected graph.json version", captured.ToString());
+    }
+
+    [Fact]
     public void Load_Version417WithWinterGifts_LoadsWithoutWarning()
     {
         var json = """

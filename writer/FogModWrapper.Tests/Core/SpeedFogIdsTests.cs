@@ -280,6 +280,14 @@ public class SpeedFogIdsTests
     }
 
     [Fact]
+    public void RaceItemImpactRange_SitsAboveTheEffectsInsideTheParamRange()
+    {
+        Assert.True(SpeedFogIds.RaceItemImpactIdMin <= SpeedFogIds.RaceItemImpactIdMax);
+        Assert.True(SpeedFogIds.RaceItemEffectIdMax < SpeedFogIds.RaceItemImpactIdMin);
+        Assert.True(SpeedFogIds.RaceItemImpactIdMax <= SpeedFogIds.RaceItemParamIdMax);
+    }
+
+    [Fact]
     public void JumpscareMirrorFlags_AreSavedModStateFlagsDisjointFromTheLayerFlags()
     {
         // The mirror flags replace the zone-tracking flags the racing mod

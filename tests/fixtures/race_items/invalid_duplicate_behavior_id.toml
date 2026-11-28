@@ -1,4 +1,4 @@
-# expect: duplicate behavior id 1450821
+# expect: duplicate behavior id 1450851
 [icons]
 foo = 60385
 
@@ -16,13 +16,13 @@ key = "a"
 goods = "g"
 icon = "foo"
 name = "A"
-effect = { id = 1450820, template = 511081, fields = { behaviorId = 1450821 } }
-behavior = { id = 1450821, template = 2201 }
+impact = { id = 1450850, template = 511081, fields = { behaviorId = 1450851 } }
+behavior = { id = 1450851, template = 2201 }
 
 [[item]]
 key = "b"
 goods = "g"
 icon = "foo"
 name = "A"
-effect = { id = 1450823, template = 511081, fields = { behaviorId = 1450821 } }
-behavior = { id = 1450821, template = 2201 }
+impact = { id = 1450854, template = 511081, fields = { behaviorId = 1450851 } }
+behavior = { id = 1450851, template = 2201 }

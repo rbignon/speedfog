@@ -11,6 +11,7 @@ from speedfog.race_items import (
     GOODS_ID_RANGE,
     HUNTER_TIERS,
     ICON_ID_RANGE,
+    IMPACT_ID_RANGE,
     NPC_PARAM_RANGE,
     REMOVE_FLAG_BASE,
     TALISMAN_FLAG_BASE,
@@ -52,6 +53,7 @@ def test_shipped_catalog_matches_the_contract():
         "goods": "race_item",
         "effect_speffect": 1450827,
         "duration_ms": 15000,
+        "impact_speffect": None,
     }
     assert catalog["items"]["shield"] == {
         "name": "Shield",
@@ -60,6 +62,7 @@ def test_shipped_catalog_matches_the_contract():
         "goods": "shield",
         "effect_speffect": None,
         "duration_ms": None,
+        "impact_speffect": None,
     }
 
 
@@ -230,6 +233,24 @@ def test_loader_rejects_a_goods_without_its_texts(tmp_path, field):
         load_race_items_catalog(path)
 
 
+def test_loader_exports_the_impact_apart_from_the_effect(tmp_path):
+    # The racing mod applies the effect as the item's (timed or not) and the
+    # impact once on arrival: both reach graph.json, each in its own key.
+    impact = "impact = { id = 1450857, template = 511081, fields = {} }\n"
+    path = _write_catalog(
+        tmp_path,
+        _usable_goods(),
+        _item("both", extra=_effect(1450830) + impact),
+        _item("none"),
+    )
+    items = load_race_items_catalog(path)["items"]
+    assert (items["both"]["effect_speffect"], items["both"]["impact_speffect"]) == (
+        1450830,
+        1450857,
+    )
+    assert items["none"]["impact_speffect"] is None
+
+
 def test_loader_derives_the_flags_from_the_goods_id(tmp_path):
     # The flags are not in the catalog: two goods cannot share one, and only
     # a goods with a marker (one that can be used) gets a use flag.
@@ -300,6 +321,8 @@ def test_loader_rejects_the_shared_invalid_catalogs(path):
         ("RaceItemGoodsIdMax", GOODS_ID_RANGE.stop - 1),
         ("RaceItemEffectIdMin", EFFECT_ID_RANGE.start),
         ("RaceItemEffectIdMax", EFFECT_ID_RANGE.stop - 1),
+        ("RaceItemImpactIdMin", IMPACT_ID_RANGE.start),
+        ("RaceItemImpactIdMax", IMPACT_ID_RANGE.stop - 1),
         ("RaceItemNpcParamIdMin", NPC_PARAM_RANGE.start),
         ("RaceItemNpcParamIdMax", NPC_PARAM_RANGE.stop - 1),
         ("RaceItemHunterTierCount", HUNTER_TIERS),

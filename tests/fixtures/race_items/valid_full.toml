@@ -39,16 +39,19 @@ icon = "foo"
 name = "A"
 duration_s = 15
 
-# An explosion: the effect fires its behavior, which fires its bullet. One id
-# in three params, each its own namespace.
+# An impact: applied once on arrival, it fires its behavior, which fires its
+# bullet, whose attack hits. One id in four params, each its own namespace.
 [[item]]
 key = "c"
 goods = "g"
 icon = "foo"
 name = "A"
-effect = { id = 1450821, template = 511081, fields = { behaviorId = 1450821 } }
-behavior = { id = 1450821, template = 2201, fields = { refId = 1450821 } }
-bullet = { id = 1450821, template = 11101600, fields = { spEffectIDForShooter = -1 } }
+duration_s = 15
+effect = { id = 1450821, template = 10600, fields = { effectEndurance = 15 } }
+impact = { id = 1450851, template = 511081, fields = { behaviorId = 1450851 } }
+behavior = { id = 1450851, template = 2201, fields = { refId = 1450851 } }
+bullet = { id = 1450851, template = 11101600, fields = { atkId_Bullet = 1450851, spEffectIDForShooter = -1 } }
+attack = { id = 1450851, template = 11101701, fields = { dmgLevel = 3, atkSuperArmor = 200 } }
 
 [[junk_weapon]]
 id = 20000000

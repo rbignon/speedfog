@@ -17,9 +17,11 @@ from typing import Any
 # Goods ids (and their marker SpEffects) sit below the item effect SpEffects,
 # so a marker never takes an effect's id.
 GOODS_ID_RANGE = range(1450800, 1450820)
-# Item effect SpEffects; an effect's explosion rows (its BehaviorParam_PC and
-# Bullet rows, each param its own id namespace) take their ids here too.
-EFFECT_ID_RANGE = range(1450820, 1450850)
+EFFECT_ID_RANGE = range(1450820, 1450850)  # Item effect SpEffects
+# Item impact SpEffects (applied once on arrival) and the rows they fire: the
+# BehaviorParam_PC, Bullet and AtkParam_Pc rows of an impact take their ids
+# here too, each param its own id namespace.
+IMPACT_ID_RANGE = range(1450850, 1450880)
 # Flags of goods n (n = goods_id - 1450800): base + n. Same values as
 # SpeedFogIds.RaceItemUseFlagBase / RaceItemRemoveFlagBase.
 USE_FLAG_BASE = 1050290100
@@ -46,9 +48,19 @@ _ITEM_KEYS = {
     "name",
     "duration_s",
     "effect",
+    "impact",
     "behavior",
     "bullet",
+    "attack",
 }
+# An impact's chain: each row is fired by the one before it, which names it in
+# the field given here (the impact's behaviorId, the behavior's refId, the
+# bullet's atkId_Bullet).
+_IMPACT_CHAIN = (
+    ("behavior", "behaviorId"),
+    ("bullet", "refId"),
+    ("attack", "atkId_Bullet"),
+)
 _HUNTER_KEYS = {
     "chr_id",
     "source_npc_param",
@@ -162,12 +174,13 @@ def _referenced_row(
     parent_field: str,
     reference: str,
 ) -> tuple[int, dict[str, Any]]:
-    """Validate an item's ``behavior`` or ``bullet`` row; return its id and
-    its fields.
+    """Validate an item's ``behavior``, ``bullet`` or ``attack`` row; return
+    its id and its fields.
 
-    The row exists to be fired by its parent (the effect for the behavior,
-    the behavior for the bullet): the parent must name it in its
-    ``reference`` field, or the chain would silently fire something else.
+    The row exists to be fired by its parent (the impact for the behavior,
+    the behavior for the bullet, the bullet for the attack): the parent must
+    name it in its ``reference`` field, or the chain would silently fire
+    something else.
     """
     if parent is None:
         raise ValueError(
@@ -175,7 +188,7 @@ def _referenced_row(
         )
     row = _row(entry, field, key, own_id=True)
     row_id = row[0]
-    _check_range(f"{field} id", key, row_id, EFFECT_ID_RANGE)
+    _check_range(f"{field} id", key, row_id, IMPACT_ID_RANGE)
     if parent[1].get(reference) != row_id:
         raise ValueError(
             f"race_items: {key}: {field} {row_id} is not the "
@@ -192,16 +205,37 @@ def _check_dangling(
     child: tuple[int, dict[str, Any]] | None,
     child_field: str,
 ) -> None:
-    """Reject a parent naming a row of the race items' slice that the item
-    does not write: the chain would fire a row that does not exist."""
+    """Reject a parent naming a row of the impact slice that the item does not
+    write: the chain would fire a row that does not exist."""
     if parent is None or child is not None:
         return
     target = parent[1].get(reference)
-    if _is_number(target) and target in EFFECT_ID_RANGE:
+    if _is_number(target) and target in IMPACT_ID_RANGE:
         raise ValueError(
             f"race_items: {key}: {parent_field}'s {reference} {target} has no "
             f"{child_field} table"
         )
+
+
+def _applied_row(
+    entry: dict[str, Any],
+    field: str,
+    key: str,
+    goods_key: str,
+    usable: bool,
+    allowed: range,
+) -> tuple[int, dict[str, Any]] | None:
+    """Validate an item's ``effect`` or ``impact`` SpEffect, which the racing
+    mod applies when the item is used; return its id and fields, or None."""
+    if field not in entry:
+        return None
+    if not usable:
+        raise ValueError(
+            f"race_items: {key}: {field} on goods '{goods_key}', which cannot be used"
+        )
+    row = _row(entry, field, key, own_id=True)
+    _check_range(f"{field} id", key, row[0], allowed)
+    return row
 
 
 def _named_ids(
@@ -267,7 +301,8 @@ def load_race_items_catalog(path: Path) -> dict[str, Any]:
     [...], "junk_weapons": [...], "hunter": {...} | None}``: the goods rows
     the game holds (``goods_id``, ``use_flag``, ``remove_flag``, ``icon``,
     ``icon_id``), the items that point at one of them (``name``, ``icon``,
-    ``icon_id``, ``goods``, ``effect_speffect``, ``duration_ms``), the
+    ``icon_id``, ``goods``, ``effect_speffect``, ``duration_ms``,
+    ``impact_speffect``: the SpEffect applied once on arrival), the
     talisman table (``id``, ``name``, ``flag``) read from the sibling
     ``race_items_talismans.toml`` (empty when absent), the junk weapons
     (``id``, ``name``) and the Hunter's ``chr_id``, ``think_param`` and
@@ -280,12 +315,12 @@ def load_race_items_catalog(path: Path) -> dict[str, Any]:
 
     Raises:
         ValueError: on a malformed catalog (unknown key, missing or mistyped
-            field, duplicate key, goods id, effect id, behavior id or
-            bullet id, id outside its reserved range, unknown icon or goods,
-            effect on a goods that cannot be used, malformed marker, effect,
-            behavior or bullet table, a behavior its effect does not fire, a
-            bullet its behavior does not fire, an effect or behavior naming
-            a row of the slice the item does not write, non-positive
+            field, duplicate key, goods id, effect, impact, behavior,
+            bullet or attack id, id outside its reserved range, unknown icon
+            or goods, effect or impact on a goods that cannot be used,
+            malformed marker, effect, impact, behavior, bullet or attack
+            table, a chain row its parent does not fire, a parent naming a
+            row of the impact slice the item does not write, non-positive
             duration, talismans not strictly ascending, an empty name, a
             non-positive or duplicate id, more talismans than reserved flags,
             a Hunter row outside its range).
@@ -341,9 +376,9 @@ def load_race_items_catalog(path: Path) -> dict[str, Any]:
         }
 
     items: dict[str, dict[str, Any]] = {}
-    effect_ids: set[int] = set()
-    behavior_ids: set[int] = set()
-    bullet_ids: set[int] = set()
+    row_ids: dict[str, set[int]] = {
+        label: set() for label in ("effect", "impact", "behavior", "bullet", "attack")
+    }
     for entry in _tables(data, "item"):
         key = _str(entry, "key")
         _check_keys(entry, _ITEM_KEYS, key)
@@ -354,29 +389,26 @@ def load_race_items_catalog(path: Path) -> dict[str, Any]:
         if icon not in icons:
             raise ValueError(f"race_items: {key}: unknown icon '{icon}'")
 
-        effect = None
-        if "effect" in entry:
-            if goods[goods_key]["use_flag"] is None:
-                raise ValueError(
-                    f"race_items: {key}: effect on goods '{goods_key}', "
-                    "which cannot be used"
+        usable = goods[goods_key]["use_flag"] is not None
+        rows = {
+            "effect": _applied_row(
+                entry, "effect", key, goods_key, usable, EFFECT_ID_RANGE
+            ),
+            "impact": _applied_row(
+                entry, "impact", key, goods_key, usable, IMPACT_ID_RANGE
+            ),
+        }
+        parent_field = "impact"
+        for field, reference in _IMPACT_CHAIN:
+            parent = rows[parent_field]
+            row = None
+            if field in entry:
+                row = _referenced_row(
+                    entry, field, key, parent, parent_field, reference
                 )
-            effect = _row(entry, "effect", key, own_id=True)
-            _check_range("effect id", key, effect[0], EFFECT_ID_RANGE)
-        effect_id = None if effect is None else effect[0]
-        # An explosion: the effect fires the behavior, which fires the bullet.
-        behavior = None
-        if "behavior" in entry:
-            behavior = _referenced_row(
-                entry, "behavior", key, effect, "effect", "behaviorId"
-            )
-        bullet = None
-        if "bullet" in entry:
-            bullet = _referenced_row(
-                entry, "bullet", key, behavior, "behavior", "refId"
-            )
-        _check_dangling(key, effect, "effect", "behaviorId", behavior, "behavior")
-        _check_dangling(key, behavior, "behavior", "refId", bullet, "bullet")
+            _check_dangling(key, parent, parent_field, reference, row, field)
+            rows[field] = row
+            parent_field = field
 
         name = _str(entry, "name")
         duration_s = entry.get("duration_s")
@@ -391,27 +423,21 @@ def load_race_items_catalog(path: Path) -> dict[str, Any]:
 
         if key in items:
             raise ValueError(f"race_items: duplicate item key '{key}'")
-        if effect_id is not None:
-            if effect_id in effect_ids:
-                raise ValueError(f"race_items: {key}: duplicate effect id {effect_id}")
-            effect_ids.add(effect_id)
-        for label, row, seen in (
-            ("behavior", behavior, behavior_ids),
-            ("bullet", bullet, bullet_ids),
-        ):
+        for label, row in rows.items():
             if row is not None:
-                if row[0] in seen:
+                if row[0] in row_ids[label]:
                     raise ValueError(
                         f"race_items: {key}: duplicate {label} id {row[0]}"
                     )
-                seen.add(row[0])
+                row_ids[label].add(row[0])
         items[key] = {
             "name": name,
             "icon": icon,
             "icon_id": icons[icon],
             "goods": goods_key,
-            "effect_speffect": effect_id,
+            "effect_speffect": None if rows["effect"] is None else rows["effect"][0],
             "duration_ms": None if duration_s is None else round(duration_s * 1000),
+            "impact_speffect": None if rows["impact"] is None else rows["impact"][0],
         }
 
     talismans_path = path.parent / TALISMANS_FILE

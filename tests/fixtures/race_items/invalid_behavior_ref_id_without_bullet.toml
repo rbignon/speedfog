@@ -1,4 +1,4 @@
-# expect: behavior's refId 1450822 has no bullet table
+# expect: behavior's refId 1450852 has no bullet table
 [icons]
 foo = 60385
 
@@ -16,5 +16,5 @@ key = "a"
 goods = "g"
 icon = "foo"
 name = "A"
-effect = { id = 1450820, template = 511081, fields = { behaviorId = 1450821 } }
-behavior = { id = 1450821, template = 2201, fields = { refId = 1450822 } }
+impact = { id = 1450850, template = 511081, fields = { behaviorId = 1450851 } }
+behavior = { id = 1450851, template = 2201, fields = { refId = 1450852 } }

@@ -41,7 +41,8 @@ warning.
 The ranges are reserved in `SpeedFogIds` and documented in
 `docs/event-flags.md`: goods and SpEffect ids 1450800-1450899 (goods ids and
 their markers in 1450800-1450819, item effect SpEffects in 1450820-1450849,
-also the ids of an effect's explosion rows in BehaviorParam_PC and Bullet),
+item impact SpEffects in 1450850-1450879, also the ids of the BehaviorParam_PC,
+Bullet and AtkParam_Pc rows an impact fires),
 use flags 1050290100-1050290199, removal flags 1050290200-1050290299,
 talisman removal flags 1050290300-1050290499 (saved category 1050290),
 common.emevd events 755865700-755865799 and 755865800-755865999 (talismans),
@@ -82,13 +83,13 @@ per item, 1450800 + index), so the v1 effect ids keep their meaning.
 | `rune_pouch_1` | Small Rune Pouch | `race_item` | `rune_pouch` | 1450821, 3269, `soul = 10000` | none |
 | `rune_pouch_2` | Rune Pouch | `race_item` | `rune_pouch` | 1450822, 3269, `soul = 20000` | none |
 | `rune_pouch_3` | Large Rune Pouch | `race_item` | `rune_pouch` | 1450823, 3269, `soul = 40000` | none |
-| `banana` | Banana | `race_item` | `banana` | none | none |
-| `red_shell` | Red Shell | `race_item` | `red_shell` | 1450825, 511081, `behaviorId = 1450825`, the explosion below (the damage curve is the racing mod's) | none |
+| `banana` | Banana | `race_item` | `banana` | none (the damage curve is the racing mod's); impact 1450854, the slip below | none |
+| `red_shell` | Red Shell | `race_item` | `red_shell` | none (the damage curve is the racing mod's); impact 1450855, the explosion below | none |
 | `mushroom` | Mushroom | `race_item` | `mushroom` | 1450826, 10600, `effectEndurance = 15`, cycles 102360 every 0.5 s | 30 s |
 | `hammer` | Hammer | `race_item` | `hammer` | 1450827, 10600, `equipWeightChangeRate = 0.35` (rewritten per target by the racing mod), `effectEndurance = 15` | 15 s |
 | `ink` | Ink | `race_item` | `ink` | none (overlay only; the racing mod keeps it waiting until the runner stands in a zone whose node has `unused_exits` above 0; in such a boss arena, the exits hidden through the fight, its time runs from the boss's kill) | 30 s |
 | `blue_shell` | Blue Shell | `race_item` | `blue_shell` | 1450829, 10600, `maxHpRate = 0.5`, `effectEndurance = 15` | 15 s |
-| `lightning` | Lightning | `race_item` | `lightning` | 1450830, 10600, `effectEndurance = 15`, cycles 4101 every 0.06 s (the racing mod also shrinks the target for the same time) | 15 s |
+| `lightning` | Lightning | `race_item` | `lightning` | 1450830, 10600, `effectEndurance = 15`, cycles 4101 every 0.06 s (the racing mod also shrinks the target for the same time); impact 1450860, the explosion below | 15 s |
 | `flask_stopper` | Flask Stopper | `race_item` | `flask_stopper` | 1450831, 10600, `stateInfo = 154`, `effectEndurance = 15` | 15 s |
 | `toxic_blossom` | Toxic Blossom | `race_item` | `toxic_blossom` | 1450832, 3370, `poizonAttackPower = 99999` | none |
 | `star` | Star | `race_item` | `star` | 1450833, 10600, `noDead = 1`, the eight damage cut rates and `toughnessDamageCutRate` at 0, the seven status `disable*` bits at 1 and `*DefDamageRate` at 0, `effectEndurance = 15` | 15 s |
@@ -171,23 +172,39 @@ only gives them a name, an icon and a duration.
 An effect on an item of the Shield goods is rejected when the catalog loads:
 the Shield is never used, so nothing would apply it.
 
-The Red Shell explodes on the runner it lands on, as the winter Firecracker
-gift does (`docs/plugins/winter.md`): the one-tear Ruptured Crystal Tear
-explosion, which hits the foes within 2 m (800 holy, knockback, bosses
-included). Its attack has the target flags of a weapon swing
-(`opposeTarget 1`, `friendlyTarget 0`), so it likely hits a neutral NPC
-within 2 m too, a merchant or a Roundtable Hold resident (not checked in
-game). The racing mod applies the item's damage curve, then the effect
-1450825 at once (protocol 1.20, the `damage` payload's `speffect_id`; a 1.19
-mod ignores it and applies the damage alone). Its chain is the tear's last
-link cloned, with no fuse: 1450825 copies 511081 and fires BehaviorParam_PC
-1450825, a copy of 2201, which fires Bullet 1450825, a copy of 11101600 with
-`spEffectIDForShooter = -1`. The vanilla bullet applies 511085 to its
-shooter, whose cycle 511086 takes 300 HP flat and can kill: the clone keeps
-the tear's attack and drops that, so the curve, which never kills, stays the
-only damage the victim takes. The item's `behavior` and `bullet` tables
-(`{ id, template, fields }`) write the two rows; vanilla has no row in
-1450800-1451099 in either param (checked 2026-11-28).
+An item's impact is a SpEffect the racing mod applies once when the item
+lands on a runner, after its effect (graph.json `impact_speffect`, the
+`item_effect` message's `impact_speffect_id`; an older mod ignores it). The
+item's `impact` table writes it; its `behavior`, `bullet` and `attack` tables
+(`{ id, template, fields }`) write the BehaviorParam_PC, Bullet and
+AtkParam_Pc rows it fires, each named by the row before it (`behaviorId`,
+`refId`, `atkId_Bullet`). Vanilla has no row in 1450800-1451099 in any of
+the four params (checked 2026-11-28). The Lightning's effect comes back
+after every load with its time left; its impact, applied once, does not.
+
+Three impacts reuse the Ruptured Crystal Tear (the winter Firecracker gift
+copies it whole, `docs/plugins/winter.md`). Vanilla, the tear's last link
+511081 fires BehaviorParam_PC 2201, which fires the explosion, Bullet
+11101600: its attack hits the foes within 2 m (800 holy, knockback), and it
+applies 511085 to its shooter, whose cycle 511086 takes 300 HP and fires
+BehaviorParam_PC 2203, the unseen Bullet 11101790, whose attack 11101701 hits
+only its shooter, with no damage, launching them (`dmgLevel 9`, UPPER, poise
+damage 30). The impacts keep none of the damage:
+
+- **The slip (the Banana, 1450854):** 511086 with `changeHpPoint = 0`, then
+  copies of 2203, 11101790 and 11101701, the attack set to a long stagger in
+  place (`dmgLevel 3`, LARGE: a launch near a ledge could kill, and the
+  curve, which never kills, must stay the only damage) with a poise damage
+  of 200 instead of 30 (30 launched a runner in game; 200 is meant to break
+  any armor's poise, not checked in game). Nothing shows but the stagger.
+- **The explosion (the Red Shell, 1450855, and the Lightning, 1450860):** a
+  copy of 511081 (no fuse), then copies of 2201 and 11101600, the bullet with
+  `spEffectIDForShooter = -1` (no 300 HP) and the slip's attack as its own
+  (`atkId_Bullet`, a copy of 11101701 set as above), so the explosion shows
+  and staggers its victim but hits no foe. The first build, whose bullet
+  kept the tear's attack, was seen in game (2026-11-28): the explosion went
+  off at once, the victim lost no HP, and nearby enemies took heavy damage;
+  the victim was not staggered, which the slip's attack now adds.
 
 Templates: 10600 is FogRando's Bell of Return marker (neutral, every rate at
 1, self-targeted; `GameDataWriterE.cs:3857-3871`), 3269 is Golden Rune [1]
@@ -231,19 +248,21 @@ must contain. A rule added to one loader gets a file there, which fails the
 other loader's tests until it has the rule too.
 
 - **Unknown keys** are rejected in every table (top level, `[[goods]]`,
-  `[[item]]`, `marker`, `effect`, `behavior`, `bullet`, `[hunter]`, and
-  `[[talisman]]` of the talisman table), so a typo such as `efect` or
-  `duration` cannot silently
-  give an item without effect or duration. `use_flag` and `remove_flag`, which
+  `[[item]]`, `marker`, `effect`, `impact`, `behavior`, `bullet`, `attack`,
+  `[hunter]`, and `[[talisman]]` of the talisman table), so a typo such as
+  `efect` or `duration` cannot silently give an item without effect or
+  duration. `use_flag` and `remove_flag`, which
   the catalog carried until the flags were derived, are unknown keys now.
-- **Shapes**: `marker` is `{ template, fields }` and `effect`, `behavior`
-  and `bullet` `{ id, template, fields }`, `fields` holding finite numbers
-  only; a `behavior` needs an `effect` whose `behaviorId` field is its id, a
-  `bullet` a `behavior` whose `refId` field is its id, and an effect's
-  `behaviorId` or a behavior's `refId` inside 1450820-1450849 needs the table
-  it names (a broken chain would fire another row, or nothing, without an
-  error); the effect, behavior and
-  bullet ids are each unique across the items, in 1450820-1450849;
+- **Shapes**: `marker` is `{ template, fields }` and `effect`, `impact`,
+  `behavior`, `bullet` and `attack` `{ id, template, fields }`, `fields`
+  holding finite numbers only; an effect or an impact needs a goods that can
+  be used; a `behavior` needs an `impact` whose `behaviorId` field is its id,
+  a `bullet` a `behavior` whose `refId` field is its id, an `attack` a
+  `bullet` whose `atkId_Bullet` field is its id, and any of those fields
+  inside 1450850-1450879 needs the table it names (a broken chain would fire
+  another row, or nothing, without an error); each kind of id is unique
+  across the items, the effects in 1450820-1450849, the impacts and their
+  chains in 1450850-1450879;
   `duration_s` is a finite number of at least 1 ms; ids are 32-bit integers,
   in their reserved ranges where one exists; `[hunter]` needs
   its five fields in both loaders, the writer-only source rows included.
@@ -293,10 +312,12 @@ or, for the Mushroom and the Rune Pouches, to the sender.
 
 ## graph.json `race_items`
 
-Present only when the plugin is enabled (`GRAPH_JSON_VERSION` 4.17; 4.11
-had one goods per item; 4.14 added `talismans`, `junk_weapons` and `hunter`). `goods` has one entry per goods key, `items` one per
-item key, each item naming its goods by key; `use_flag`, `effect_speffect`
-and `duration_ms` are `null` where the tables above say none. The real value
+Present only when the plugin is enabled (`GRAPH_JSON_VERSION` 4.18; 4.11
+had one goods per item; 4.14 added `talismans`, `junk_weapons` and `hunter`;
+4.18 `impact_speffect`). `goods` has one entry per goods key, `items` one per
+item key, each item naming its goods by key; `use_flag`, `effect_speffect`,
+`duration_ms` and `impact_speffect` are `null` where the tables above say
+none. The real value
 lists every item; this excerpt shows two:
 
 ```json
@@ -306,8 +327,8 @@ lists every item; this excerpt shows two:
     "shield":    {"goods_id": 1450800, "use_flag": null,       "remove_flag": 1050290200, "icon": "shield",   "icon_id": 60385}
   },
   "items": {
-    "hammer": {"name": "Hammer", "icon": "hammer", "icon_id": 60390, "goods": "race_item", "effect_speffect": 1450827, "duration_ms": 15000},
-    "shield": {"name": "Shield", "icon": "shield", "icon_id": 60385, "goods": "shield", "effect_speffect": null, "duration_ms": null}
+    "hammer": {"name": "Hammer", "icon": "hammer", "icon_id": 60390, "goods": "race_item", "effect_speffect": 1450827, "duration_ms": 15000, "impact_speffect": null},
+    "shield": {"name": "Shield", "icon": "shield", "icon_id": 60385, "goods": "shield", "effect_speffect": null, "duration_ms": null, "impact_speffect": null}
   },
   "talismans": [{"id": 1000, "name": "Crimson Amber Medallion", "flag": 1050290300}],
   "junk_weapons": [{"id": 20000000, "name": "Whip"}],
@@ -468,14 +489,17 @@ Mushroom and the Rune Pouches applied by their use markers):
 
 To check on the next seed:
 
-- the Red Shell's explosion (1450825, applied with ApplyEffect, as the racing
-  mod applies it): an explosion on the player at once, foes within 2 m hit,
-  and no HP lost (the racing mod's curve takes them in a race). Then next to
-  a neutral NPC (a merchant, the Twin Maiden Husks): whether it is hit and
-  turns hostile. If nothing explodes, the suspect is the direct application
-  (the Firecracker reaches the same row through an EMEVD `SetSpEffect` and
-  the tear's replace chain); the behavior script is not one (`c0000.hks` tests
-  none of the 5110xx ids, so a copy under another id loses nothing there);
+- the impacts, applied with ApplyEffect as the racing mod applies them: the
+  explosion (1450855, 1450860) at once, the player staggered in place, no HP
+  lost, foes within 2 m untouched; the slip (1450854): the stagger alone, no
+  HP lost. Both once in heavy armor (the poise damage of 200 must still
+  stagger), once on Torrent, and once next to a neutral NPC (a merchant, the
+  Twin Maiden Husks), which must not turn hostile; in a race, also one
+  landing during a fog gate's loading screen (the mod applies it on the
+  first loaded frame). If nothing staggers, the
+  attack may not hit its own shooter from the explosion's bullet (the tear
+  hits it from a bullet of its own, 11101790): give the explosion the slip
+  as its bullet's `spEffectIDForShooter` instead;
 - the large icon of every item in the inventory's detail panel, the item box
   included;
 - the Race Item: one quick slot only after many grants and uses, its use flag

@@ -29,7 +29,9 @@ from __future__ import annotations
 #       boss loot merged from FogModWrapper's relay_loot.json after the build
 # 4.17: optional winter_gifts ({connection flag id: gift key}, written when
 #       [plugin.winter] gifts is enabled)
-GRAPH_JSON_VERSION = "4.17"
+# 4.18: race_items items gain impact_speffect (the SpEffect the racing mod
+#       applies once when the item lands, after its effect)
+GRAPH_JSON_VERSION = "4.18"
 
 # SpeedFog's dedicated flag base: 1050290000 (m60_50_29_00, unclaimed).
 # Saved flags (4xxx): zone tracking, finish event, death markers.
