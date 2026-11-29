@@ -16,8 +16,8 @@ Independent of the item/enemy randomizer and applied to every run, except
 randomizer placed that enemy.
 
 The applier and loader are theme-parameterized (TextTheme /
-TextThemeCatalogLoader); the halloween theme reuses them with its own
-catalogue.
+TextThemeCatalogLoader); the halloween and winter themes reuse them with
+their own catalogues.
 
 ## Catalogue: data/plugins/summer.toml
 

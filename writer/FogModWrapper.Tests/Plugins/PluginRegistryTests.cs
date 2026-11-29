@@ -178,18 +178,4 @@ public class PluginRegistryTests
 
         Assert.Throws<InvalidDataException>(() => PluginRegistry.CreateEnabled(graph));
     }
-
-    [Fact]
-    public void Shipped_winter_theme_catalogue_loads_empty()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "data", "plugins", "winter.toml")))
-            dir = dir.Parent;
-        Assert.NotNull(dir);
-
-        var catalog = FogModWrapper.Plugins.Themes.TextThemeCatalogLoader.Load(
-            Path.Combine(dir!.FullName, "data", "plugins", "winter.toml"), "winter");
-
-        Assert.True(catalog.IsEmpty);
-    }
 }

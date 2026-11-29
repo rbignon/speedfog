@@ -1,4 +1,417 @@
 # Winter theme text catalogue. Consumed by TextTheme (C#) when
-# [plugin.winter] enabled = true. Same format as summer.toml: [[bosses]]
-# (npc_name_id, name, en, fr) and [[ui]] (fmg, id, en, fr). Empty for now:
-# the winter boss names are a content task.
+# [plugin.winter] enabled = true in the seed config. `en` is required;
+# `fr` is optional (written to the frafr FMG, falls back to en when absent).
+# `name` is a human-readable label only, not written to game data.
+# Bosses absent here keep their vanilla names. Generate more boss skeletons
+# with tools/seed_theme_catalog.py.
+# `fr` follows vanilla frafr casing and may use its own joke: see
+# "French conventions" in docs/plugins/summer-theme.md.
+#
+# Register: kitsch Christmas, New Year and winter (Santa, elves, gifts,
+# feasts, snow), same tone as halloween.toml. The racing window runs from
+# December 1 to January 31, so a few entries are New Year or plain winter
+# rather than Christmas. Same npc_name_id roster as summer.toml and
+# halloween.toml, with mirrors where they land (Rennala's Cold Moon, the
+# December full moon; Snowscourge Radahn; the Nokstella ski instructor
+# against summer's lifeguard; Scadutree Mistletoe against summer's
+# Scadutree Sunflower). Threads: Margit the Mall Santa turns out to be
+# Morgott the Krampus King; Godfrey the First Santa Claus strips into
+# Hoarah Loux the Shirtless Santa; Dickens's ghosts for Godfrey's golden
+# shade and the Aging Untouchable. Avoid repeating the winter gift names
+# (data/plugins/winter_gifts.toml: Mulled Wine, Candy Cane, Big Sweater,
+# Coal, Hangover, Shepherd's Star...) and never use "spook" (see
+# docs/plugins/halloween-theme.md).
+
+# ---- Boss epithets (NpcName) ----
+
+[[bosses]]
+npc_name_id = 902030001
+name = "Rennala"
+en = "Rennala, Queen of the Cold Moon"
+fr = "Rennala, reine de la lune froide"
+
+[[bosses]]
+npc_name_id = 903181000
+name = "Red Wolf of Radagon"
+en = "Red-Nosed Wolf of Radagon"
+fr = "Loup au nez rouge de Radagon"
+
+[[bosses]]
+npc_name_id = 904620001
+name = "Astel, Naturalborn of the Void"
+en = "Astel, the Christmas Star"
+fr = "Astel, l'Étoile de Noël"
+
+[[bosses]]
+npc_name_id = 904650000
+name = "Dragonkin Soldier of Nokstella"
+en = "Dragonkin Ski Instructor of Nokstella"
+fr = "Moniteur de ski draconide de Nokstella"
+
+[[bosses]]
+npc_name_id = 905210000
+name = "Divine Beast Dancing Lion"
+en = "New Year Dancing Lion"
+fr = "Lion dansant du Nouvel An"
+
+[[bosses]]
+npc_name_id = 904730000
+name = "Starscourge Radahn"
+en = "Snowscourge Radahn"
+fr = "Radahn, fléau des neiges"
+
+[[bosses]]
+npc_name_id = 905300000
+name = "Rellana, Twin Moon Knight"
+en = "Rellana, Twin Bauble Knight"
+fr = "Rellana, chevaleresse des deux boules de Noël"
+
+[[bosses]]
+npc_name_id = 903575000
+name = "Godskin Duo"
+en = "Present Wrapper Duo"
+fr = "Duo papier cadeau"
+
+[[bosses]]
+npc_name_id = 902110001
+name = "Maliketh, the Black Blade"
+en = "Maliketh, the Black Ice Blade"
+fr = "Maliketh, la Lame de verglas"
+
+[[bosses]]
+npc_name_id = 904520000
+name = "Dragonlord Placidusax"
+en = "Yulelord Placidusax"
+fr = "Placidusax, seigneur de la bûche"
+
+[[bosses]]
+npc_name_id = 905200000
+name = "Metyr, Mother of Fingers"
+en = "Metyr, Mother of Mittens"
+fr = "Metyr, mère des Moufles"
+
+[[bosses]]
+npc_name_id = 905020000
+name = "Putrescent Knight"
+en = "Slush Knight"
+fr = "Chevalier de la gadoue"
+
+[[bosses]]
+npc_name_id = 904760000
+name = "Fire Giant"
+en = "Big Elf"
+fr = "Lutin géant"
+
+[[bosses]]
+npc_name_id = 903252000
+name = "Loretta, Knight of the Haligtree"
+en = "Loretta, Knight of the Hollytree"
+fr = "Loretta, chevaleresse du Houx-Sacré"
+
+[[bosses]]
+npc_name_id = 902120000
+name = "Malenia, Blade of Miquella"
+en = "Malenia, Ice Skate of Miquella"
+fr = "Malenia, patin à glace de Miquella"
+
+[[bosses]]
+npc_name_id = 905120000
+name = "Bayle the Dread"
+en = "Bayle the Sled"
+fr = "Bayle le Traîneau"
+
+[[bosses]]
+npc_name_id = 132400
+name = "Sir Gideon Ofnir, the All-Knowing"
+en = "Sir Gideon Ofnir, Keeper of the Naughty List"
+fr = "Sire Gideon Ofnir, le Père Fouettard"
+
+[[bosses]]
+npc_name_id = 904720001
+name = "Hoarah Loux, Warrior"
+en = "Hoarah Loux, Shirtless Santa"
+fr = "Hoarah Loux, Père Noël torse nu"
+
+[[bosses]]
+npc_name_id = 904720002
+name = "Godfrey, First Elden Lord"
+en = "Godfrey, First Santa Claus"
+fr = "Godfrey, premier Père Noël"
+
+[[bosses]]
+npc_name_id = 902130003
+name = "Morgott, the Omen King"
+en = "Morgott, the Krampus King"
+fr = "Morgott, roi Krampus"
+
+[[bosses]]
+npc_name_id = 903253500
+name = "Royal Knight Loretta"
+en = "Frozen Knight Loretta"
+fr = "Loretta, chevaleresse gelée"
+
+[[bosses]]
+npc_name_id = 905051000
+name = "Midra, Lord of Frenzied Flame"
+en = "Midra, Lord of Frenzied Shopping"
+fr = "Midra, seigneur des Soldes frénétiques"
+
+[[bosses]]
+npc_name_id = 904800000
+name = "Mohg, Lord of Blood"
+en = "Mohg, Lord of Cranberry Sauce"
+fr = "Mohg, seigneur du réveillon"
+
+[[bosses]]
+npc_name_id = 903050500
+name = "Commander Niall"
+en = "Niall and His Little Elves"
+fr = "Niall et ses petits lutins"
+
+[[bosses]]
+npc_name_id = 903460500
+name = "Leonine Misbegotten Boss"
+en = "Gingerbread Misbegotten"
+fr = "Chimère en pain d'épices"
+
+[[bosses]]
+npc_name_id = 904910000
+name = "Magma Wyrm Makar"
+en = "Fondue Wyrm Makar"
+fr = "Makar, le Dragon à raclette"
+
+[[bosses]]
+npc_name_id = 905030000
+name = "Romina, Saint of the Bud"
+en = "Romina, Saint of the Poinsettia"
+fr = "Romina, sainte du poinsettia"
+
+[[bosses]]
+npc_name_id = 905230000
+name = "Scadutree Avatar"
+en = "Scadutree Mistletoe"
+fr = "Gui de l'Arbre-Occulte"
+
+[[bosses]]
+npc_name_id = 905230001
+name = "Scadutree Avatar (P2)"
+en = "Scadutree Mistletoe"
+fr = "Gui de l'Arbre-Occulte"
+
+[[bosses]]
+npc_name_id = 905230002
+name = "Scadutree Avatar (P3)"
+en = "Scadutree Mistletoe"
+fr = "Gui de l'Arbre-Occulte"
+
+[[bosses]]
+npc_name_id = 905000000
+name = "Commander Gaius"
+en = "Christmas Ham Rider Gaius"
+fr = "Gaïus, cavalier du jambon de Noël"
+
+[[bosses]]
+npc_name_id = 904800002
+name = "Mohg, the Omen"
+en = "Mohg, the Abominable Snowman"
+fr = "Mohg, l'Abominable Homme des neiges"
+
+[[bosses]]
+npc_name_id = 905010000
+name = "Golden Hippopotamus"
+en = "Hippopotamus for Christmas"
+fr = "Hippopotame au pied du sapin"
+
+[[bosses]]
+npc_name_id = 904670001
+name = "Regal Ancestor Spirit"
+en = "Regal Reindeer Spirit"
+fr = "Renne ancestral royal"
+
+[[bosses]]
+npc_name_id = 904770000
+name = "Valiant Gargoyles"
+en = "Valiant Nutcracker"
+fr = "Casse-noisette vaillant"
+
+[[bosses]]
+npc_name_id = 904770001
+name = "Valiant Gargoyle (Twinblade)"
+en = "Valiant Nutcracker"
+fr = "Casse-noisette vaillant"
+
+[[bosses]]
+npc_name_id = 903320000
+name = "Mimic Tear"
+en = "Mimic Icicle"
+fr = "Glaçon imitateur"
+
+[[bosses]]
+npc_name_id = 905130001
+name = "Base Serpent Messmer"
+en = "Tinsel Serpent Messmer"
+fr = "Messmer, la Guirlande"
+
+[[bosses]]
+npc_name_id = 904750000
+name = "Godrick the Grafted"
+en = "Godrick the Regifted"
+fr = "Godrick le Farci"
+
+[[bosses]]
+npc_name_id = 902130000
+name = "Margit, the Fell Omen"
+en = "Margit, the Mall Santa"
+fr = "Margit, le Père Noël de supermarché"
+
+[[bosses]]
+npc_name_id = 904710001
+name = "Rykard, Lord of Blasphemy"
+en = "Rykard, Lord of Leftovers"
+fr = "Rykard, seigneur des restes"
+
+[[bosses]]
+npc_name_id = 903570000
+name = "Godskin Noble Boss"
+en = "Snowman Noble"
+fr = "Noble en bonhomme de neige"
+
+# Final boss (not a major_boss cluster, so not emitted by the seeding tool;
+# kept here so the final fight is themed too).
+[[bosses]]
+npc_name_id = 902190000
+name = "Radagon"
+en = "Radagon of the Frosted Order"
+fr = "Radagon de l'Ordre givré"
+
+# ---- Final bosses + distinct phase / alternate-instance forms ----
+# Same hand-maintained ids as summer.toml (no DefeatFlag, so the seeding
+# tool cannot emit them).
+
+[[bosses]]
+npc_name_id = 902200000
+name = "Elden Beast"
+en = "Elden Feast"
+fr = "Fête d'Elden"
+
+[[bosses]]
+npc_name_id = 905220000
+name = "Promised Consort Radahn"
+en = "Radahn, the Promised Present"
+fr = "Radahn, le Cadeau promis"
+
+[[bosses]]
+npc_name_id = 905220001
+name = "Radahn, Consort of Miquella"
+en = "Radahn, Present of Miquella"
+fr = "Radahn, cadeau de Miquella"
+
+[[bosses]]
+npc_name_id = 904710000
+name = "God-Devouring Serpent"
+en = "Turkey-Devouring Serpent"
+fr = "Serpent dévoreur de dinde"
+
+[[bosses]]
+npc_name_id = 902110000
+name = "Beast Clergyman"
+en = "Midnight Mass Clergyman"
+fr = "Clerc de la messe de minuit"
+
+[[bosses]]
+npc_name_id = 902120001
+name = "Malenia, Goddess of Rot"
+en = "Malenia, Goddess of the Flu"
+fr = "Malenia, déesse de la grippe"
+
+[[bosses]]
+npc_name_id = 905130000
+name = "Messmer the Impaler"
+en = "Messmer the Chestnut Roaster"
+fr = "Messmer le Grilleur de marrons"
+
+[[bosses]]
+npc_name_id = 902030000
+name = "Rennala (alternate)"
+en = "Rennala, Queen of the Cold Moon"
+fr = "Rennala, reine de la lune froide"
+
+[[bosses]]
+npc_name_id = 902130002
+name = "Morgott (alternate)"
+en = "Morgott, the Krampus King"
+fr = "Morgott, roi Krampus"
+
+[[bosses]]
+npc_name_id = 904720000
+name = "Godfrey (golden shade)"
+en = "Godfrey, Ghost of Christmas Past"
+fr = "Godfrey, esprit des Noëls passés"
+
+# ---- Enemies with no vanilla healthbar name (boss_name) ----
+# Keyed by the name BossNameInjector gives the placed enemy (graph.json
+# boss_names), since its NpcName id is allocated per seed. Applies only on
+# seeds where the enemy randomizer places it in a boss arena. Devonia
+# (themed by halloween.toml) has no winter entry: no pun landed.
+
+[[bosses]]
+boss_name = "Aging Untouchable"
+en = "Ghost of Christmas Yet to Come"
+fr = "Esprit des Noëls futurs"
+
+# ---- Universal UI banners (GR_MenuText in menu_dlc02.msgbnd.dcx) ----
+# IDs sorted ascending; 331314 is reserved (vanilla) and must not appear here.
+# WRAPPED rather than FROZEN for the felled family: FROZEN reads like the
+# Frostbite status, and "emballé, c'est pesé" doubles the French meaning.
+
+[[ui]]
+bnd = "menu_dlc02.msgbnd.dcx"
+fmg = "GR_MenuText"
+id = 331301
+en = "DEMIGOD WRAPPED"
+fr = "DEMI-DIEU EMBALLÉ"
+
+[[ui]]
+bnd = "menu_dlc02.msgbnd.dcx"
+fmg = "GR_MenuText"
+id = 331302
+en = "LEGEND WRAPPED"
+fr = "LÉGENDE EMBALLÉE"
+
+[[ui]]
+bnd = "menu_dlc02.msgbnd.dcx"
+fmg = "GR_MenuText"
+id = 331303
+en = "GREAT ENEMY WRAPPED"
+fr = "ENNEMI MAJEUR EMBALLÉ"
+
+[[ui]]
+bnd = "menu_dlc02.msgbnd.dcx"
+fmg = "GR_MenuText"
+id = 331304
+en = "ENEMY WRAPPED"
+fr = "ENNEMI EMBALLÉ"
+
+[[ui]]
+bnd = "menu_dlc02.msgbnd.dcx"
+fmg = "GR_MenuText"
+id = 331305
+en = "YOU FROZE"
+fr = "MORT DE FROID"
+
+[[ui]]
+bnd = "menu_dlc02.msgbnd.dcx"
+fmg = "GR_MenuText"
+id = 331311
+en = "WARM FIRESIDE DISCOVERED"
+fr = "COIN DU FEU DÉCOUVERT"
+
+[[ui]]
+bnd = "menu_dlc02.msgbnd.dcx"
+fmg = "GR_MenuText"
+id = 331322
+en = "GOD WRAPPED"
+fr = "DIEU EMBALLÉ"
+
+# No item renames: the Halloween ones (Golden Seed, Sacred Tear) came with
+# their own icons, and a winter name on the vanilla icon would not match.

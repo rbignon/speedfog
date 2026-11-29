@@ -82,6 +82,8 @@ base (levers, pitfalls, coverage numbers): [winter-rendering.md](../winter-rende
   reindeer): the reindeer meshes are added to the vanilla `c8002` FLVER, and
   the `c8000` animation set is re-exported with frost particle events
   (InvokeFFX) on 51 animations and a replaced double-jump burst.
+- Renames boss healthbars and the felled, death and grace banners in the
+  Christmas, New Year and winter register (see "Text theme").
 - Does not make it snow. Snowfall comes from the weather plugin (below).
 
 Not covered: trees (SpeedTree trunks and canopies outside the shrub atlases),
@@ -127,6 +129,33 @@ seed without its files, or with part of them, is a broken seed.
 `gifts` (default `false`) adds the gift layer when `true`. It must be a
 boolean and requires `enabled = true`: Python refuses the config otherwise,
 and the C# plugin rejects any other key in the table.
+
+## Text theme
+
+`data/plugins/winter.toml` is a text theme (`TextThemeName = "winter"`),
+applied by `TextTheme` like the summer and Halloween ones: mechanism, schema
+and French conventions in [summer-theme.md](summer-theme.md). It is on with
+`enabled = true` alone, gifts or not.
+
+Register: kitsch Christmas, New Year and winter, same tone as Halloween's.
+The racing window runs from December 1 to January 31, so some entries are
+New Year (the New Year Dancing Lion, Midra's Frenzied Shopping for the
+January sales) or plain winter (Snowscourge Radahn, the Slush Knight).
+Same boss roster as the Halloween catalogue, minus Devonia (no pun landed);
+the Aging Untouchable is the Ghost of Christmas Yet to Come.
+
+Banners: the felled family reads WRAPPED / EMBALLÉ (FROZEN would read like
+the Frostbite status), YOU DIED reads YOU FROZE / MORT DE FROID, and LOST
+GRACE DISCOVERED reads WARM FIRESIDE DISCOVERED / COIN DU FEU DÉCOUVERT.
+No item renames: Halloween's came with their own icons. Theme entries avoid
+the gift names of `winter_gifts.toml`.
+
+With `[plugin.halloween]` on as well, winter runs after halloween
+(`PluginRegistry` order), so its text wins on every collision: all the boss
+names and the seven banners. Only Halloween's item renames (Pumpkin Seed,
+Profane Tear) and Demonia survive, and `ModDirPhase` logs its "multiple text
+themes" warning. The racing `_base.toml` carries `[plugin.winter]` during
+the season, so a Halloween pool generated then gets that mix.
 
 ## Gifts
 
@@ -305,9 +334,6 @@ shared icons overlay
 winter gifts is on, and `stale_icon_overlay` checks the gift icon only when
 gifts are on. The PNG is a 768x768 placeholder drawn by
 `tools/generate_winter_icon.py` (run with `uv run --with pillow`).
-`data/plugins/winter.toml` is the text theme (`TextThemeName = "winter"`); it
-is header-only today and renames nothing (winter boss names are a content
-task).
 
 ### Deployment
 

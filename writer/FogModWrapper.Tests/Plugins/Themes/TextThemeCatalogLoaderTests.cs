@@ -170,6 +170,7 @@ public class TextThemeCatalogLoaderTests
     [Theory]
     [InlineData("summer")]
     [InlineData("halloween")]
+    [InlineData("winter")]
     public void Load_RealCatalogueValidates(string theme)
     {
         var path = Path.Combine(RepoPluginsDir(), $"{theme}.toml");
