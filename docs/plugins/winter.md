@@ -148,7 +148,8 @@ Banners: the felled family reads WRAPPED / EMBALLÉ (FROZEN would read like
 the Frostbite status), YOU DIED reads YOU FROZE / MORT DE FROID, and LOST
 GRACE DISCOVERED reads WARM FIRESIDE DISCOVERED / COIN DU FEU DÉCOUVERT.
 No item renames: Halloween's came with their own icons. Theme entries avoid
-the gift names of `winter_gifts.toml`.
+the names of the gift kinds (`[[gift]]` in `winter_gifts.toml`), except
+Mohg's French "vin chaud" (the Mulled Wine gift), kept on purpose.
 
 With `[plugin.halloween]` on as well, winter runs after halloween
 (`PluginRegistry` order), so its text wins on every collision: all the boss

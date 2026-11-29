@@ -15,12 +15,17 @@
 # December full moon; Snowscourge Radahn; the Nokstella ski instructor
 # against summer's lifeguard; Scadutree Mistletoe against summer's
 # Scadutree Sunflower). Threads: Margit the Mall Santa turns out to be
-# Morgott the Krampus King; Godfrey the First Santa Claus strips into
-# Hoarah Loux the Shirtless Santa; Dickens's ghosts for Godfrey's golden
-# shade and the Aging Untouchable. Avoid repeating the winter gift names
-# (data/plugins/winter_gifts.toml: Mulled Wine, Candy Cane, Big Sweater,
-# Coal, Hangover, Shepherd's Star...) and never use "spook" (see
-# docs/plugins/halloween-theme.md).
+# Morgott the Krampus King, and his twin Mohg is the Krampus too; Godfrey
+# the First Santa Claus strips into Hoarah Loux the Shirtless Santa;
+# Dickens's ghosts for Godfrey's golden shade and the Aging Untouchable.
+# French jokes of their own, where the English pun does not carry over:
+# Morgott, roi de la fève (the galette des rois), Bayle l'Effroidable,
+# Messmer, serpentin maléfique, Metyr, Mère Noël.
+# Prefer names the gift kinds do not use ([[gift]] in
+# data/plugins/winter_gifts.toml: Mulled Wine, Candy Cane, Big Sweater,
+# Coal, Hangover, Shepherd's Star...); Mohg's French "vin chaud" repeats
+# the Mulled Wine gift on purpose. Never
+# use "spook" (see docs/plugins/halloween-theme.md).
 
 # ---- Boss epithets (NpcName) ----
 
@@ -34,7 +39,7 @@ fr = "Rennala, reine de la lune froide"
 npc_name_id = 903181000
 name = "Red Wolf of Radagon"
 en = "Red-Nosed Wolf of Radagon"
-fr = "Loup au nez rouge de Radagon"
+fr = "Chien de traîneau de Radagon"
 
 [[bosses]]
 npc_name_id = 904620001
@@ -45,8 +50,8 @@ fr = "Astel, l'Étoile de Noël"
 [[bosses]]
 npc_name_id = 904650000
 name = "Dragonkin Soldier of Nokstella"
-en = "Dragonkin Ski Instructor of Nokstella"
-fr = "Moniteur de ski draconide de Nokstella"
+en = "Dragon Ski Instructor of Nokstella"
+fr = "Moniteur de ski de Nokstella"
 
 [[bosses]]
 npc_name_id = 905210000
@@ -70,7 +75,7 @@ fr = "Rellana, chevaleresse des deux boules de Noël"
 npc_name_id = 903575000
 name = "Godskin Duo"
 en = "Present Wrapper Duo"
-fr = "Duo papier cadeau"
+fr = "Duo en papier mâché"
 
 [[bosses]]
 npc_name_id = 902110001
@@ -88,7 +93,7 @@ fr = "Placidusax, seigneur de la bûche"
 npc_name_id = 905200000
 name = "Metyr, Mother of Fingers"
 en = "Metyr, Mother of Mittens"
-fr = "Metyr, mère des Moufles"
+fr = "Metyr, Mère Noël"
 
 [[bosses]]
 npc_name_id = 905020000
@@ -100,13 +105,13 @@ fr = "Chevalier de la gadoue"
 npc_name_id = 904760000
 name = "Fire Giant"
 en = "Big Elf"
-fr = "Lutin géant"
+fr = "Abominable homme des neiges"
 
 [[bosses]]
 npc_name_id = 903252000
 name = "Loretta, Knight of the Haligtree"
 en = "Loretta, Knight of the Hollytree"
-fr = "Loretta, chevaleresse du Houx-Sacré"
+fr = "Loretta, chevaleresse du Gui-Sacré"
 
 [[bosses]]
 npc_name_id = 902120000
@@ -118,7 +123,7 @@ fr = "Malenia, patin à glace de Miquella"
 npc_name_id = 905120000
 name = "Bayle the Dread"
 en = "Bayle the Sled"
-fr = "Bayle le Traîneau"
+fr = "Bayle l'Effroidable"
 
 [[bosses]]
 npc_name_id = 132400
@@ -130,7 +135,7 @@ fr = "Sire Gideon Ofnir, le Père Fouettard"
 npc_name_id = 904720001
 name = "Hoarah Loux, Warrior"
 en = "Hoarah Loux, Shirtless Santa"
-fr = "Hoarah Loux, Père Noël torse nu"
+fr = "Hoarah Loux, Père Noël nudiste"
 
 [[bosses]]
 npc_name_id = 904720002
@@ -142,7 +147,7 @@ fr = "Godfrey, premier Père Noël"
 npc_name_id = 902130003
 name = "Morgott, the Omen King"
 en = "Morgott, the Krampus King"
-fr = "Morgott, roi Krampus"
+fr = "Morgott, roi de la fève"
 
 [[bosses]]
 npc_name_id = 903253500
@@ -160,7 +165,7 @@ fr = "Midra, seigneur des Soldes frénétiques"
 npc_name_id = 904800000
 name = "Mohg, Lord of Blood"
 en = "Mohg, Lord of Cranberry Sauce"
-fr = "Mohg, seigneur du réveillon"
+fr = "Mohg, seigneur du vin chaud"
 
 [[bosses]]
 npc_name_id = 903050500
@@ -184,25 +189,25 @@ fr = "Makar, le Dragon à raclette"
 npc_name_id = 905030000
 name = "Romina, Saint of the Bud"
 en = "Romina, Saint of the Poinsettia"
-fr = "Romina, sainte du poinsettia"
+fr = "Romina, sainte du réveillon"
 
 [[bosses]]
 npc_name_id = 905230000
 name = "Scadutree Avatar"
 en = "Scadutree Mistletoe"
-fr = "Gui de l'Arbre-Occulte"
+fr = "Sapin de Noël"
 
 [[bosses]]
 npc_name_id = 905230001
 name = "Scadutree Avatar (P2)"
 en = "Scadutree Mistletoe"
-fr = "Gui de l'Arbre-Occulte"
+fr = "Sapin de Noël"
 
 [[bosses]]
 npc_name_id = 905230002
 name = "Scadutree Avatar (P3)"
 en = "Scadutree Mistletoe"
-fr = "Gui de l'Arbre-Occulte"
+fr = "Sapin de Noël"
 
 [[bosses]]
 npc_name_id = 905000000
@@ -213,14 +218,14 @@ fr = "Gaïus, cavalier du jambon de Noël"
 [[bosses]]
 npc_name_id = 904800002
 name = "Mohg, the Omen"
-en = "Mohg, the Abominable Snowman"
-fr = "Mohg, l'Abominable Homme des neiges"
+en = "Mohg, the Krampus"
+fr = "Mohg le Grincheux"
 
 [[bosses]]
 npc_name_id = 905010000
 name = "Golden Hippopotamus"
 en = "Hippopotamus for Christmas"
-fr = "Hippopotame au pied du sapin"
+fr = "Hippopotame en peluche"
 
 [[bosses]]
 npc_name_id = 904670001
@@ -232,13 +237,13 @@ fr = "Renne ancestral royal"
 npc_name_id = 904770000
 name = "Valiant Gargoyles"
 en = "Valiant Nutcracker"
-fr = "Casse-noisette vaillant"
+fr = "Gargouille en chocolat"
 
 [[bosses]]
 npc_name_id = 904770001
 name = "Valiant Gargoyle (Twinblade)"
 en = "Valiant Nutcracker"
-fr = "Casse-noisette vaillant"
+fr = "Gargouille en chocolat"
 
 [[bosses]]
 npc_name_id = 903320000
@@ -250,7 +255,7 @@ fr = "Glaçon imitateur"
 npc_name_id = 905130001
 name = "Base Serpent Messmer"
 en = "Tinsel Serpent Messmer"
-fr = "Messmer, la Guirlande"
+fr = "Messmer, serpentin maléfique"
 
 [[bosses]]
 npc_name_id = 904750000
@@ -298,7 +303,7 @@ fr = "Fête d'Elden"
 npc_name_id = 905220000
 name = "Promised Consort Radahn"
 en = "Radahn, the Promised Present"
-fr = "Radahn, le Cadeau promis"
+fr = "Radahn, le Cadeau qu'on t'a promis"
 
 [[bosses]]
 npc_name_id = 905220001
@@ -340,7 +345,7 @@ fr = "Rennala, reine de la lune froide"
 npc_name_id = 902130002
 name = "Morgott (alternate)"
 en = "Morgott, the Krampus King"
-fr = "Morgott, roi Krampus"
+fr = "Morgott, roi de la fève"
 
 [[bosses]]
 npc_name_id = 904720000
