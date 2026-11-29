@@ -2875,6 +2875,30 @@ class TestDagToDictWinterGifts:
                 "bonus"
             }
 
+    def test_gifts_into_the_end_node_are_combat_bonuses(self):
+        # The real end node is a major_boss cluster: its effective type makes
+        # it the final boss. Gold Coins also stay out of the dungeons a and b,
+        # even as the start's forced bonus.
+        cat = load_winter_gifts_catalog(SHIPPED_WINTER_GIFTS)
+        kind = {g.key: g.kind for g in cat.gifts}
+        dag = make_test_dag()
+        dag.nodes["end"].cluster.type = "major_boss"
+        drawn_end, drawn_dungeons = set(), set()
+        for seed in range(30):
+            dag.seed = seed
+            result = dag_to_dict(
+                dag, self._clusters(dag), GraphExportOptions(winter_gifts=cat)
+            )
+            for c in result["connections"]:
+                key = result["winter_gifts"][str(c["flag_id"])]
+                if c["entrance_area"] == "z_end":
+                    drawn_end.add(key)
+                else:
+                    drawn_dungeons.add(key)
+        assert drawn_end and {kind[k] for k in drawn_end} == {"bonus"}
+        assert drawn_end.isdisjoint({"candy_cane", "gold_coins"})
+        assert drawn_dungeons and "gold_coins" not in drawn_dungeons
+
     def test_export_json_returns_the_dict(self, tmp_path):
         dag = make_test_dag()
         data = export_json(dag, self._clusters(dag), tmp_path / "g.json")

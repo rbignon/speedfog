@@ -76,11 +76,12 @@ public class WinterGiftsEmevdInjectorTests
         // right before the arrival must not open the new one too.
         Assert.Equal("IfCharacterHasSpEffect(MAIN, 10000, 1450950, false, ComparisonType.Equal, 1)", lines[10]);
 
-        Assert.Equal(13, Catalog.Gifts.Count);
+        int n = Catalog.Gifts.Count;
+        Assert.Equal(12, n);
         var dark = Catalog.ByKey("christmas_night");
         Assert.Equal($"SkipIfEventFlag(1, OFF, TargetEventFlagType.EventFlag, {dark.ActiveFlag})", lines[11]);
         Assert.Equal("DeactivateGparamOverride(0)", lines[12]);
-        for (int i = 0; i < 13; i++)
+        for (int i = 0; i < n; i++)
         {
             var g = Catalog.Gifts[i];
             Assert.Equal($"SetEventFlag(TargetEventFlagType.EventFlag, {g.ActiveFlag}, OFF)", lines[13 + 2 * i]);
@@ -90,19 +91,21 @@ public class WinterGiftsEmevdInjectorTests
         // their flags are down so their loops cannot put them back.
         var zoneEffects = Catalog.Gifts
             .Where(g => g.Duration.Kind == GiftDurationKind.Zone && g.Effect != null).ToList();
-        Assert.Equal(9, zoneEffects.Count);
+        Assert.Equal(8, zoneEffects.Count);
+        int clears = 13 + 2 * n;
         for (int i = 0; i < zoneEffects.Count; i++)
-            Assert.Equal($"ClearSpEffect(10000, {zoneEffects[i].Effect!.Id})", lines[39 + i]);
+            Assert.Equal($"ClearSpEffect(10000, {zoneEffects[i].Effect!.Id})", lines[clears + i]);
         // One goods for every kind: take back the unopened one, mark the new
         // kind, award it through its item lot (the pickup popup).
-        Assert.Equal("RemoveItemFromPlayer(ItemType.Goods, 1450900, 1)", lines[48]);
-        Assert.Equal($"SetEventFlag(TargetEventFlagType.EventFlag, {wool.WrappedFlag}, ON)", lines[49]);
-        Assert.Equal("AwardItemLot(1450900)", lines[50]);
+        int tail = clears + zoneEffects.Count;
+        Assert.Equal("RemoveItemFromPlayer(ItemType.Goods, 1450900, 1)", lines[tail]);
+        Assert.Equal($"SetEventFlag(TargetEventFlagType.EventFlag, {wool.WrappedFlag}, ON)", lines[tail + 1]);
+        Assert.Equal("AwardItemLot(1450900)", lines[tail + 2]);
         // Delivered and arrival flags change last, so a quit-out mid-sequence replays it.
-        Assert.Equal("SetEventFlag(TargetEventFlagType.EventFlag, 1050298600, ON)", lines[51]);
-        Assert.Equal("SetEventFlag(TargetEventFlagType.EventFlag, 1050298000, OFF)", lines[52]);
-        Assert.Equal("EndUnconditionally(EventEndType.Restart)", lines[53]);
-        Assert.Equal(54, lines.Length);
+        Assert.Equal("SetEventFlag(TargetEventFlagType.EventFlag, 1050298600, ON)", lines[tail + 3]);
+        Assert.Equal("SetEventFlag(TargetEventFlagType.EventFlag, 1050298000, OFF)", lines[tail + 4]);
+        Assert.Equal("EndUnconditionally(EventEndType.Restart)", lines[tail + 5]);
+        Assert.Equal(tail + 6, lines.Length);
         Assert.DoesNotContain(lines, l => l.StartsWith("DirectlyGivePlayerItem"));
     }
 
@@ -113,9 +116,9 @@ public class WinterGiftsEmevdInjectorTests
         var lines = WinterGiftsEmevdInjector.ArrivalLines(
             new GiftArrival(3, 1050298000, plain.Gifts[0]), plain);
         Assert.DoesNotContain(lines, l => l.StartsWith("SkipIfEventFlag(1,") || l.StartsWith("DeactivateGparam"));
-        // Polling, delivered check, bounded load wait, marker wait, 12 pairs,
-        // 9 zone effect clears, remove, wrap, award, delivered, arrival, restart.
-        Assert.Equal(11 + 2 * plain.Gifts.Count + 9 + 6, lines.Length);
+        // Polling, delivered check, bounded load wait, marker wait, 11 pairs,
+        // 8 zone effect clears, remove, wrap, award, delivered, arrival, restart.
+        Assert.Equal(11 + 2 * plain.Gifts.Count + 8 + 6, lines.Length);
     }
 
     [Fact]
@@ -247,14 +250,17 @@ public class WinterGiftsEmevdInjectorTests
         // The bounded load wait: IF Elapsed Seconds (1[00]) and IF Condition
         // Group (0[00]) on OR_01 (-1), the group MAIN (0) waits on as PASS (1).
         var arrival = emevd.Events.Single(e => e.ID == SpeedFogIds.WinterGiftArrivalEvents.Base);
-        Assert.Equal(54, arrival.Instructions.Count);
+        // 13 fixed lines, an active and a wrapped flag per kind, the zone
+        // effect clears, then remove, wrap, award, delivered, arrival, restart.
+        int clears = 13 + 2 * Catalog.Gifts.Count;
+        Assert.Equal(clears + zoneLoops + 6, arrival.Instructions.Count);
         // Clear SpEffect is 2004[21].
-        var clear = arrival.Instructions[39];
+        var clear = arrival.Instructions[clears];
         Assert.Equal((2004, 21), (clear.Bank, clear.ID));
         Assert.Equal(10000, BitConverter.ToInt32(clear.ArgData, 0));
         Assert.Equal(1451001, BitConverter.ToInt32(clear.ArgData, 4));
         // Award Item Lot is 2003[04].
-        var award = arrival.Instructions[50];
+        var award = arrival.Instructions[clears + zoneLoops + 2];
         Assert.Equal((2003, 4), (award.Bank, award.ID));
         Assert.Equal(1450900, BitConverter.ToInt32(award.ArgData, 0));
         var flagWait = arrival.Instructions[7];

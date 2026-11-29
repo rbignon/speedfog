@@ -22,10 +22,9 @@
 # Morgott, roi de la fève (the galette des rois), Bayle l'Effroidable,
 # Messmer, serpentin maléfique, Metyr, Mère Noël.
 # Prefer names the gift kinds do not use ([[gift]] in
-# data/plugins/winter_gifts.toml: Mulled Wine, Candy Cane, Big Sweater,
-# Coal, Hangover, Shepherd's Star...); Mohg's French "vin chaud" repeats
-# the Mulled Wine gift on purpose. Never
-# use "spook" (see docs/plugins/halloween-theme.md).
+# data/plugins/winter_gifts.toml: Mulled Wine, Candy Cane, Coal, Hangover,
+# Shepherd's Star...); Mohg's French "vin chaud" repeats the Mulled Wine
+# gift on purpose. Never use "spook" (see docs/plugins/halloween-theme.md).
 
 # ---- Boss epithets (NpcName) ----
 

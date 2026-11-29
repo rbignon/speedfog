@@ -35,8 +35,10 @@ public sealed record WinterGiftGoodsTexts(
 /// The winter gifts catalogue (data/plugins/winter_gifts.toml), validated as
 /// the Python loader (speedfog/winter_gifts.py) does: strict keys, kinds,
 /// durations, effect id range and uniqueness, positive effect templates, the
-/// darkness gift lasting the zone without an effect, at most
-/// <see cref="SpeedFogIds.WinterGiftMaxKinds"/> gifts.
+/// darkness gift lasting the zone without an effect, the cluster types of
+/// <c>clusters</c>, at most <see cref="SpeedFogIds.WinterGiftMaxKinds"/> gifts.
+/// <c>clusters</c> (where a gift can be drawn) only matters to the Python
+/// draw: it is validated here, not kept.
 /// </summary>
 public sealed record WinterGiftsCatalog(
     int IconId, string IconPng, WinterGiftGoodsTexts Goods, IReadOnlyList<WinterGift> Gifts)
@@ -44,6 +46,10 @@ public sealed record WinterGiftsCatalog(
     private const string Prefix = "winter_gifts:";
     private static readonly string[] Kinds = { "bonus", "malus", "neutral" };
     private static readonly string[] Extras = { "darkness" };
+    // The effective types of an entered cluster (GIFT_CLUSTER_TYPES in
+    // speedfog/winter_gifts.py).
+    private static readonly string[] ClusterTypes =
+        { "boss_arena", "mini_dungeon", "legacy_dungeon", "major_boss", "final_boss" };
 
     public static WinterGiftsCatalog Load(string path)
     {
@@ -99,7 +105,8 @@ public sealed record WinterGiftsCatalog(
             string key = NonEmpty(e, "key", "[[gift]]");
             string where = $"gift '{key}'";
             TomlHelpers.CheckKeys(e, where, Prefix,
-                "key", "name", "fr_name", "kind", "weight", "duration", "reveal", "fr_reveal", "effect", "extra");
+                "key", "name", "fr_name", "kind", "weight", "duration", "reveal", "fr_reveal", "effect", "extra",
+                "clusters");
             if (!keys.Add(key))
                 throw new InvalidDataException($"{Prefix} duplicate gift key '{key}'");
 
@@ -120,6 +127,7 @@ public sealed record WinterGiftsCatalog(
             }
 
             var duration = ParseDuration(e, where);
+            ValidateClusters(e, where);
             string? extra = null;
             if (e.TryGetValue("extra", out var xObj))
             {
@@ -178,6 +186,18 @@ public sealed record WinterGiftsCatalog(
             return new GiftDuration(GiftDurationKind.Timed, seconds);
         throw new InvalidDataException(
             $"{Prefix} {where}: duration must be \"zone\", \"instant\" or a positive number, got {v}");
+    }
+
+    private static void ValidateClusters(TomlTable e, string where)
+    {
+        if (!e.TryGetValue("clusters", out var obj))
+            return;
+        if (obj is not TomlArray types || types.Count == 0)
+            throw new InvalidDataException($"{Prefix} {where}: clusters must be a non-empty list");
+        foreach (var t in types)
+            if (t is not string type || !ClusterTypes.Contains(type))
+                throw new InvalidDataException(
+                    $"{Prefix} {where}: clusters must hold {string.Join(", ", ClusterTypes)}, got '{t}'");
     }
 
     private static WinterGiftEffect ParseEffect(object? obj, string where)

@@ -8,6 +8,7 @@ import pytest
 from speedfog.race_items import ICON_ID_RANGE as RACE_ITEM_ICON_ID_RANGE
 from speedfog.spoiler import append_winter_gifts_to_spoiler
 from speedfog.winter_gifts import (
+    GIFT_CLUSTER_TYPES,
     WINTER_GIFT_EFFECT_ID_MAX,
     WINTER_GIFT_EFFECT_ID_MIN,
     WINTER_GIFT_GOODS_ID,
@@ -20,6 +21,10 @@ from speedfog.winter_gifts import (
 
 SHIPPED = Path(__file__).parent.parent / "data" / "plugins" / "winter_gifts.toml"
 CS_IDS = Path(__file__).parent.parent / "writer/FogModWrapper.Core/SpeedFogIds.cs"
+CS_CATALOG = (
+    Path(__file__).parent.parent
+    / "writer/FogModWrapper.Core/Plugins/Winter/WinterGiftsCatalog.cs"
+)
 
 HEADER = """
 [icon]
@@ -37,7 +42,15 @@ fr_caption = "c"
 """
 
 
-def _gift(key="a", kind="bonus", weight=10, duration='"zone"', effect=None, extra=None):
+def _gift(
+    key="a",
+    kind="bonus",
+    weight=10,
+    duration='"zone"',
+    effect=None,
+    extra=None,
+    clusters=None,
+):
     text = (
         f'\n[[gift]]\nkey = "{key}"\nname = "N"\nfr_name = "N"\nkind = "{kind}"\n'
         f'weight = {weight}\nduration = {duration}\nreveal = "r"\nfr_reveal = "r"\n'
@@ -46,6 +59,8 @@ def _gift(key="a", kind="bonus", weight=10, duration='"zone"', effect=None, extr
         text += f"effect = {effect}\n"
     if extra is not None:
         text += f'extra = "{extra}"\n'
+    if clusters is not None:
+        text += f"clusters = {clusters}\n"
     return text
 
 
@@ -59,9 +74,9 @@ def _write(tmp_path, *gifts, goods_id=1450900):
     return path
 
 
-def test_shipped_catalog_loads_with_thirteen_gifts():
+def test_shipped_catalog_loads_with_twelve_gifts():
     cat = load_winter_gifts_catalog(SHIPPED)
-    assert len(cat.gifts) == 13
+    assert len(cat.gifts) == 12
     assert cat.goods_id == WINTER_GIFT_GOODS_ID
     assert cat.icon_id == WINTER_GIFT_ICON_ID and cat.icon_png == "winter_icon_gift.png"
     assert {g.kind for g in cat.gifts} == {"bonus", "malus", "neutral"}
@@ -204,6 +219,33 @@ def test_loader_rejects_a_goods_id_other_than_the_reserved_one(tmp_path):
         load_winter_gifts_catalog(_write(tmp_path, _gift(), goods_id=1450901))
 
 
+def test_loader_reads_the_cluster_types(tmp_path):
+    cat = load_winter_gifts_catalog(
+        _write(tmp_path, _gift(clusters='["boss_arena", "final_boss"]'))
+    )
+    assert cat.gifts[0].clusters == {"boss_arena", "final_boss"}
+
+
+def test_a_gift_without_cluster_types_is_allowed_everywhere(tmp_path):
+    cat = load_winter_gifts_catalog(_write(tmp_path, _gift()))
+    assert cat.gifts[0].clusters == set(GIFT_CLUSTER_TYPES)
+
+
+@pytest.mark.parametrize("clusters", ["[]", '["dungeon"]', '"boss_arena"', "[1]"])
+def test_loader_rejects_bad_cluster_types(tmp_path, clusters):
+    with pytest.raises(ValueError, match="gift 'a': clusters"):
+        load_winter_gifts_catalog(_write(tmp_path, _gift(clusters=clusters)))
+
+
+def test_cluster_types_match_the_csharp_ones():
+    # The C# loader validates the same list; it must not reject a catalogue
+    # the Python draw accepts, or the other way round.
+    text = CS_CATALOG.read_text(encoding="utf-8")
+    match = re.search(r"ClusterTypes\s*=\s*\{([^}]*)\}", text)
+    assert match
+    assert set(re.findall(r'"(\w+)"', match.group(1))) == set(GIFT_CLUSTER_TYPES)
+
+
 def test_gifts_require_enabled():
     with pytest.raises(ValueError, match="requires enabled"):
         winter_gifts_enabled({"winter": {"enabled": False, "gifts": True}})
@@ -230,24 +272,31 @@ def _conn(flag, exit_area, entrance_area, entrance_gate="g"):
     }
 
 
+def _types(conns, cluster_type="boss_arena", **overrides):
+    """Every entrance area of ``conns`` typed ``cluster_type``, but ``overrides``."""
+    types = {c["entrance_area"]: cluster_type for c in conns}
+    types.update(overrides)
+    return types
+
+
+def _draw(conns, cat, seed, *, start_areas=(), area_types=None):
+    if area_types is None:
+        area_types = _types(conns)
+    return draw_gifts(conns, cat, seed, start_areas=start_areas, area_types=area_types)
+
+
 def test_draw_is_deterministic_and_keyed_by_flag():
     cat = load_winter_gifts_catalog(SHIPPED)
     conns = [_conn(1050294000, "a", "b"), _conn(1050294001, "b", "c")]
-    assert draw_gifts(conns, cat, 42, start_areas=()) == draw_gifts(
-        conns, cat, 42, start_areas=()
-    )
-    assert set(draw_gifts(conns, cat, 42, start_areas=())) == {
-        "1050294000",
-        "1050294001",
-    }
+    assert _draw(conns, cat, 42) == _draw(conns, cat, 42)
+    assert set(_draw(conns, cat, 42)) == {"1050294000", "1050294001"}
 
 
 def test_draw_covers_every_kind_over_many_seeds():
+    # A boss arena allows every shipped gift.
     cat = load_winter_gifts_catalog(SHIPPED)
     conns = [_conn(1050294000 + i, "a", f"z{i}") for i in range(20)]
-    seen = {
-        k for s in range(50) for k in draw_gifts(conns, cat, s, start_areas=()).values()
-    }
+    seen = {k for s in range(50) for k in _draw(conns, cat, s).values()}
     assert seen == {g.key for g in cat.gifts}
 
 
@@ -257,7 +306,7 @@ def test_draw_follows_the_weights(tmp_path):
     ]
     cat = load_winter_gifts_catalog(_write(tmp_path, *gifts))
     conns = [_conn(1050294000 + i, "a", f"z{i}") for i in range(200)]
-    drawn = list(draw_gifts(conns, cat, 3, start_areas=()).values())
+    drawn = list(_draw(conns, cat, 3).values())
     # 1000/1003 of the draws; a uniform draw would give about a quarter.
     assert drawn.count("heavy") >= 190
 
@@ -269,11 +318,24 @@ def test_shared_entrance_gets_one_draw():
         _conn(1050294001, "b", "c", "gate"),
         _conn(1050294002, "c", "d"),
     ]
-    plan = draw_gifts(conns, cat, 7, start_areas=())
+    plan = _draw(conns, cat, 7)
     assert plan["1050294000"] == plan["1050294001"]
     # the shared pair consumes one draw: same plan as a graph with the pair collapsed
-    collapsed = draw_gifts([conns[0], conns[2]], cat, 7, start_areas=())
+    collapsed = _draw([conns[0], conns[2]], cat, 7)
     assert plan["1050294002"] == collapsed["1050294002"]
+
+
+def test_a_gift_is_drawn_only_in_its_cluster_types(tmp_path):
+    gifts = [
+        _gift("only_boss", weight=1000, clusters=["boss_arena"]),
+        _gift("any", weight=1),
+    ]
+    cat = load_winter_gifts_catalog(_write(tmp_path, *gifts))
+    conns = [_conn(1050294000 + i, "a", f"z{i}") for i in range(200)]
+    in_dungeons = _draw(conns, cat, 3, area_types=_types(conns, "mini_dungeon"))
+    assert set(in_dungeons.values()) == {"any"}
+    in_arenas = list(_draw(conns, cat, 3, area_types=_types(conns)).values())
+    assert in_arenas.count("only_boss") >= 190
 
 
 def _kinds(cat):
@@ -291,9 +353,7 @@ def test_entrances_behind_the_start_draw_only_bonuses():
     later = [_conn(1050294100 + i, "a", f"z{i}") for i in range(20)]
     seen_later = set()
     for seed in range(50):
-        plan = draw_gifts(
-            first + later, cat, seed, start_areas={"chapel", "roundtable"}
-        )
+        plan = _draw(first + later, cat, seed, start_areas={"chapel", "roundtable"})
         assert {kind[plan[str(c["flag_id"])]] for c in first} == {"bonus"}
         seen_later |= {kind[plan[str(c["flag_id"])]] for c in later}
     # the other entrances keep the full draw
@@ -305,7 +365,7 @@ def test_a_start_bonus_draws_among_every_bonus_by_weight(tmp_path):
     gifts += [_gift("bad", kind="malus", weight=100000)]
     cat = load_winter_gifts_catalog(_write(tmp_path, *gifts))
     first = [_conn(1050294000 + i, "chapel", f"z{i}") for i in range(200)]
-    drawn = list(draw_gifts(first, cat, 3, start_areas={"chapel"}).values())
+    drawn = list(_draw(first, cat, 3, start_areas={"chapel"}).values())
     assert drawn.count("heavy") >= 190
     assert "bad" not in drawn
 
@@ -319,7 +379,7 @@ def test_a_shared_entrance_reached_from_the_start_is_a_bonus():
         _conn(1050294001, "chapel", "c", "gate"),
     ]
     for seed in range(50):
-        plan = draw_gifts(conns, cat, seed, start_areas={"chapel"})
+        plan = _draw(conns, cat, seed, start_areas={"chapel"})
         assert plan["1050294000"] == plan["1050294001"]
         assert kind[plan["1050294000"]] == "bonus"
 
@@ -331,8 +391,8 @@ def test_start_bonuses_leave_the_other_draws_unchanged():
     conns = [_conn(1050294000, "chapel", "first")] + [
         _conn(1050294100 + i, "a", f"z{i}") for i in range(10)
     ]
-    with_rule = draw_gifts(conns, cat, 9, start_areas={"chapel"})
-    without = draw_gifts(conns, cat, 9, start_areas=())
+    with_rule = _draw(conns, cat, 9, start_areas={"chapel"})
+    without = _draw(conns, cat, 9)
     assert {f: k for f, k in with_rule.items() if f != "1050294000"} == {
         f: k for f, k in without.items() if f != "1050294000"
     }
@@ -340,8 +400,78 @@ def test_start_bonuses_leave_the_other_draws_unchanged():
 
 def test_start_bonus_without_a_bonus_gift_fails(tmp_path):
     cat = load_winter_gifts_catalog(_write(tmp_path, _gift("bad", kind="malus")))
+    conns = [_conn(1050294000, "chapel", "z")]
     with pytest.raises(ValueError, match="bonus"):
-        draw_gifts([_conn(1050294000, "chapel", "z")], cat, 1, start_areas={"chapel"})
+        _draw(conns, cat, 1, start_areas={"chapel"})
+
+
+def test_entrances_into_the_final_boss_draw_combat_bonuses():
+    # Runes are no use past the final boss's fog: no Candy Cane, no Gold Coins.
+    cat = load_winter_gifts_catalog(SHIPPED)
+    kind = _kinds(cat)
+    final = [_conn(1050294000 + i, f"a{i}", "end", f"gate{i}") for i in range(3)]
+    later = [_conn(1050294100 + i, "a", f"z{i}") for i in range(20)]
+    conns = final + later
+    types = _types(conns, end="final_boss")
+    drawn_final = set()
+    for seed in range(50):
+        plan = _draw(conns, cat, seed, area_types=types)
+        drawn_final |= {plan[str(c["flag_id"])] for c in final}
+    assert {kind[k] for k in drawn_final} == {"bonus"}
+    assert drawn_final.isdisjoint({"candy_cane", "gold_coins"})
+
+
+def test_a_final_entrance_behind_the_start_uses_the_final_pool(tmp_path):
+    gifts = [
+        _gift("runes", weight=1000, clusters=["boss_arena"]),
+        _gift("combat", weight=1),
+    ]
+    cat = load_winter_gifts_catalog(_write(tmp_path, *gifts))
+    conns = [_conn(1050294000 + i, "chapel", "end", f"g{i}") for i in range(50)]
+    plan = _draw(
+        conns,
+        cat,
+        3,
+        start_areas={"chapel"},
+        area_types=_types(conns, "final_boss"),
+    )
+    assert set(plan.values()) == {"combat"}
+
+
+def test_forced_final_bonus_leaves_the_other_draws_unchanged():
+    cat = load_winter_gifts_catalog(SHIPPED)
+    conns = [_conn(1050294000, "a", "end")] + [
+        _conn(1050294100 + i, "a", f"z{i}") for i in range(10)
+    ]
+    with_rule = _draw(conns, cat, 9, area_types=_types(conns, end="final_boss"))
+    without = _draw(conns, cat, 9)
+    assert {f: k for f, k in with_rule.items() if f != "1050294000"} == {
+        f: k for f, k in without.items() if f != "1050294000"
+    }
+
+
+def test_final_bonus_without_an_allowed_bonus_fails(tmp_path):
+    gifts = [_gift("runes", clusters=["boss_arena"]), _gift("bad", kind="malus")]
+    cat = load_winter_gifts_catalog(_write(tmp_path, *gifts))
+    conns = [_conn(1050294000, "a", "end")]
+    with pytest.raises(ValueError, match="final_boss"):
+        _draw(conns, cat, 1, area_types=_types(conns, "final_boss"))
+
+
+def test_a_cluster_type_without_any_gift_fails(tmp_path):
+    cat = load_winter_gifts_catalog(
+        _write(tmp_path, _gift("only_boss", clusters=["boss_arena"]))
+    )
+    conns = [_conn(1050294000, "a", "z")]
+    with pytest.raises(ValueError, match="mini_dungeon"):
+        _draw(conns, cat, 1, area_types=_types(conns, "mini_dungeon"))
+
+
+def test_an_entrance_area_without_a_type_fails():
+    cat = load_winter_gifts_catalog(SHIPPED)
+    conns = [_conn(1050294000, "a", "z")]
+    with pytest.raises(ValueError, match="'z'"):
+        _draw(conns, cat, 1, area_types={})
 
 
 @pytest.mark.parametrize(

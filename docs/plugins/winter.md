@@ -197,13 +197,19 @@ pickup dialog, on every gift. Every gift is the same goods, so the inventory
 holds a single Gift entry whatever is inside. Using it opens it: a blinking
 message names the gift and what it does, and the effect applies until the
 next fog gate. A gift left unopened is lost at the next fog gate. Effects
-are bonuses, maluses or neutral (Coal); a seed shows no hint of what is
-behind a gate, except that the gifts behind the start's exits (the
-Chapel's gate and the Roundtable Hold's) are always bonuses: the first gift
-a racer opens shows that opening the next ones can pay off. A relay runner
-who starts from an entrance further in gets that entrance's gift, a bonus
-or not. The final boss entrance gives a gift too. Two connections merging on
-one entrance gate give one gift, whichever way the racer comes in.
+are bonuses, maluses or neutral (Coal), bonuses more than twice as likely
+as maluses; a seed shows no hint of what is behind a gate, except at both ends
+of the run. The gifts behind the start's exits (the Chapel's gate and the
+Roundtable Hold's) are always bonuses: the first gift a racer opens shows
+that opening the next ones can pay off. The final boss entrance's gift is
+always a combat bonus (neither Candy Cane nor Gold Coins: no rune is left
+to spend past that fog), so the last gift helps the final fight instead of
+spoiling it. A relay runner who starts from an entrance further in gets
+that entrance's gift, a bonus or not. Gold Coins only come up at the
+entrance of a boss cluster (`boss_arena`, `major_boss`), where the boss's
+runes make it pay; in a dungeon it is of no use. Two connections
+merging on one entrance gate give one gift, whichever way the racer comes
+in.
 
 A gift is delivered once per entrance. Walking back through the fog and in
 again, or dying before resting at a grace of the new zone and walking back
@@ -213,23 +219,29 @@ another branch and comes back into an already visited zone keeps the gift
 state of the last new zone (say A to B, back to A, A to C, back to A, A to B
 again: the racer is in B with C's gift).
 
-The 13 gifts (`data/plugins/winter_gifts.toml`, weight 10 each, so uniform):
+The 12 gifts (`data/plugins/winter_gifts.toml`; bonuses weigh 15, maluses
+and Coal 10; Clusters: the entered clusters where the gift can be drawn, all
+when blank):
 
-| Key | Kind | Duration | Effect |
-|---|---|---|---|
-| `reindeer_breath` | bonus | zone | stamina recovery speed 1000 |
-| `warm_wool` | bonus | zone | all damage cut rates 0.6 (-40% damage taken) |
-| `mulled_wine` | bonus | zone | health regeneration, `changeHpPoint = -3` per second (negative heals) |
-| `gold_coins` | bonus | zone | runes gained x2 |
-| `seven_league_boots` | bonus | zone | equip load x2 |
-| `shepherds_star` | bonus | zone | attack power x1.4 (all five types) |
-| `candy_cane` | bonus | instant | 10000 runes |
-| `big_sweater` | malus | zone | equip load x0.35 |
-| `christmas_night` | malus | zone | darkness (gparam override, no effect row) |
-| `hangover` | malus | zone | max HP x0.6 |
-| `frost` | malus | zone | max stamina x0.5, stamina recovery speed -10 |
-| `firecracker` | malus | instant | copy of 511078, the physick effect of the second Ruptured Crystal Tear (goods 11017), one-tear size: its vanilla chain 511079, 511080, 511081 fires bullet 11101600 about 2.9 s later from dummy poly 220, a 2 m explosion of 800 holy attack power (before the enemies' absorption) and 300 flat HP off the racer (511085, 511086: not reduced by damage negation, can kill a racer below 300 HP). Not the first tear's 511070: it also carries a cycle branch (511071 to 511077) to the two-tear explosion, 4 m, 1750 holy, 700 HP |
-| `coal` | neutral | instant | nothing |
+| Key | Kind | Duration | Clusters | Effect |
+|---|---|---|---|---|
+| `reindeer_breath` | bonus | zone | | stamina recovery speed 1000 |
+| `warm_wool` | bonus | zone | | all damage cut rates 0.6 (-40% damage taken) |
+| `mulled_wine` | bonus | zone | | health regeneration, `changeHpPoint = -3` per second (negative heals) |
+| `gold_coins` | bonus | zone | `boss_arena`, `major_boss` | runes gained x2 |
+| `seven_league_boots` | bonus | zone | | equip load x2 |
+| `shepherds_star` | bonus | zone | | attack power x1.4 (all five types) |
+| `candy_cane` | bonus | instant | all but `final_boss` | 10000 runes |
+| `christmas_night` | malus | zone | | darkness (gparam override, no effect row) |
+| `hangover` | malus | zone | | max HP x0.6 |
+| `frost` | malus | zone | | max stamina x0.5, stamina recovery speed -10 |
+| `firecracker` | malus | instant | | copy of 511078, the physick effect of the second Ruptured Crystal Tear (goods 11017), one-tear size: its vanilla chain 511079, 511080, 511081 fires bullet 11101600 about 2.9 s later from dummy poly 220, a 2 m explosion of 800 holy attack power (before the enemies' absorption) and 300 flat HP off the racer (511085, 511086: not reduced by damage negation, can kill a racer below 300 HP). Not the first tear's 511070: it also carries a cycle branch (511071 to 511077) to the two-tear explosion, 4 m, 1750 holy, 700 HP |
+| `coal` | neutral | instant | | nothing |
+
+The resulting odds of a random draw: 68% bonus, 26% malus, 6% neutral at a
+boss cluster; 64%, 29%, 7% at a dungeon (no Gold Coins). The final boss
+draws among the five combat bonuses. Big Sweater (equip load x0.35, effect
+1451008) was removed on 2026-11-29 as too punishing.
 
 ### Mechanism
 
@@ -237,11 +249,15 @@ The 13 gifts (`data/plugins/winter_gifts.toml`, weight 10 each, so uniform):
    `random.Random(f"{seed}-winter-gifts")`, weighted by the catalogue) and
    writes `winter_gifts: {"<connection flag id>": "<gift key>"}` to
    graph.json 4.17. The connections of a shared entrance carry the same key.
-   An entrance reached from the start cluster (any of its zones, the
-   Roundtable Hold included) draws among the `START_GIFT_KIND` (bonus)
-   gifts only, by their weights; each entrance uses one
-   random number either way, so the rule does not move the other draws. A
-   catalogue without a bonus gift fails the generation.
+   Each entrance draws among the gifts whose `clusters` hold the effective
+   type of the cluster it enters (`graph_export.effective_type`: the end
+   node is `final_boss`, whatever its cluster's own type). An entrance
+   reached from the start cluster (any of its zones, the Roundtable Hold
+   included) or into the final boss keeps the `FORCED_GIFT_KIND` (bonus)
+   gifts only, by their weights; each entrance uses one random number
+   either way, so the rule does not move the other draws. An entrance whose
+   pool is empty (no gift allowed in its cluster type, or no bonus for a
+   forced draw) fails the generation.
 2. `WinterGiftsPlan` maps each entrance region to its gift and appends one
    arrival flag per region to `RegionToFlags`, so `ZoneTrackingInjector`
    sets it before the warp like a zone flag. Only connection flags
@@ -319,8 +335,13 @@ Read by both sides (Python `load_winter_gifts_catalog`, C#
 - French texts are optional on both sides: a missing `fr_*` falls back to
   English.
 - At most 50 gifts; effect ids must lie in 1451000-1451099.
-- At least one `bonus` gift: the entrances behind the start draw among them
-  (checked by the Python draw only; the C# loader does not draw).
+- `clusters`, optional: a non-empty list of the entered cluster types the
+  gift can be drawn at (`boss_arena`, `mini_dungeon`, `legacy_dungeon`,
+  `major_boss`, `final_boss`); absent, every type. Both loaders validate it,
+  only the Python draw reads it.
+- Every cluster type of a seed needs a gift allowed there, and the start's
+  first entrances and the final boss a `bonus` one (checked by the Python
+  draw only; the C# loader does not draw).
 
 ### Ids and flags
 
@@ -330,7 +351,7 @@ Read by both sides (Python `load_winter_gifts_catalog`, C#
 | Gift item lot (ItemLotParam_map, clone of 50000, goods category 1, no flag) | 1450900 (no row may follow it: the game awards the following ids with it) |
 | Marker SpEffect (template 10600, `effectEndurance 1`) | 1450950 |
 | Reveal texts (EventTextForMap) | `1450900 + k`, k up to 50 |
-| Effect SpEffects (catalogue ids) | 1451001-1451011 (range 1451000-1451099) |
+| Effect SpEffects (catalogue ids) | 1451001-1451011 but 1451008 (Big Sweater's, removed; range 1451000-1451099) |
 | Icon | 60415 (`data/plugins/winter_icon_gift.png`), right after the race items' range 60385-60414 |
 | Arrival flags (saved) | `1050298000 + i`, one per entrance region, up to 400 |
 | Active flags (saved) | `1050298500 + k`, one per gift kind, up to 50 |
@@ -390,12 +411,21 @@ or not:
   from that commit on. Racing hosts should do it before the December 1
   activation.
 
+The balance pass of 2026-11-29 (the `clusters` key) needs one step, for
+every gifts seed: the C# catalogue loader refuses unknown keys, so a
+`FogModWrapper.exe` published before it fails every gifts build on
+`winter_gifts: gift 'gold_coins': unknown key 'clusters'`. Republish
+FogModWrapper before generating.
+
 ### Failure modes
 
 The build (or generation) fails, naming the cause, on: gifts on with no
 `winter_gifts` block, a connection flag without a gift, one region with two
-gift keys (a hand-edited graph.json), an unknown gift key, a catalogue
-without a bonus gift (the start's entrances need one), more than 400
+gift keys (a hand-edited graph.json), an unknown gift key, an entrance
+with no gift allowed in its cluster type, an entrance behind the start or
+into the final boss with no bonus allowed there, an entrance area without a
+cluster type, a `clusters` value that is not a non-empty list of known
+cluster types, more than 400
 entrance regions, more than 50 gifts, an effect id outside its range, an
 effect template that is not a positive integer, a darkness gift with another
 duration or an effect, an unknown SpEffectParam field, a common.emevd
@@ -458,7 +488,7 @@ opening; the rest was not reported check by check):
   wait).
 - Gift in the quick slot; opening it; the blinking reveal text (engus and
   frafr).
-- Each of the 13 effects once (Hangover, Frost and the Firecracker's
+- Each of the 12 effects once (Hangover, Frost and the Firecracker's
   explosion seen, above). Firecracker: 300 HP lost, nearby enemies hit, a
   death below 300 HP. Mulled Wine: regen rate. Candy Cane: runes.
 - Persistence through a grace rest, a quit-out and a death.
@@ -466,7 +496,7 @@ opening; the rest was not reported check by check):
 - A shared entrance gives one gift.
 - Re-entering an entrance after a backtrack, and after a death without a
   rested grace in the new zone: no new gift, the current effect kept.
-- The final boss entrance gift.
+- The final boss entrance gift (a combat bonus).
 - Darkness ends at the next fog. A darkness gift still active at a fog into
   an evergaol, the Roundtable Hold, the Specimen Storehouse or Enir-Ilim: the
   reset also cancels that area's vanilla look until the area re-applies it

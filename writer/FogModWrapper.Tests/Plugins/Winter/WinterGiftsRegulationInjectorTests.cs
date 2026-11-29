@@ -162,7 +162,7 @@ public class WinterGiftsRegulationInjectorTests
     public void Apply_writes_the_catalogue_fields()
     {
         var (_, sp, _) = ApplyShipped();
-        Assert.Equal(0.35f, sp[1451008]!["equipWeightChangeRate"].Value);   // big_sweater
+        Assert.Equal(2.0f, sp[1451005]!["equipWeightChangeRate"].Value);   // seven_league_boots
     }
 
     [Fact]

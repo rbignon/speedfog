@@ -11,10 +11,12 @@ from __future__ import annotations
 import math
 import random
 import tomllib
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from speedfog.constants import INTERMEDIATE_CLUSTER_TYPES
 
 # Reserved ranges, mirrored from SpeedFogIds.cs (checked by the tests).
 WINTER_GIFT_GOODS_ID = 1450900
@@ -24,9 +26,14 @@ WINTER_GIFT_EFFECT_ID_MAX = 1451099
 WINTER_GIFT_ICON_ID = 60415
 
 KINDS = {"bonus", "malus", "neutral"}
-# The gifts behind the start's exits are of this kind: the first gift a racer
-# opens shows that opening the next ones can pay off.
-START_GIFT_KIND = "bonus"
+# The gifts behind the start's exits and into the final boss are of this
+# kind: the first gift a racer opens shows that opening the next ones can pay
+# off, and the last one helps the final fight instead of spoiling it.
+FORCED_GIFT_KIND = "bonus"
+# The effective types (graph_export.effective_type) of an entered cluster, for
+# a gift's `clusters`: the end node is "final_boss" whatever its cluster.
+FINAL_CLUSTER_TYPE = "final_boss"
+GIFT_CLUSTER_TYPES = (*INTERMEDIATE_CLUSTER_TYPES, FINAL_CLUSTER_TYPE)
 EXTRAS = {"darkness"}
 
 _TOP_KEYS = {"icon", "goods", "gift"}
@@ -51,6 +58,7 @@ _GIFT_KEYS = {
     "fr_reveal",
     "effect",
     "extra",
+    "clusters",
 }
 _EFFECT_KEYS = {"id", "template", "fields"}
 
@@ -64,6 +72,9 @@ class WinterGift:
     duration: str | float
     effect_id: int | None
     extra: str | None
+    # The effective cluster types an entrance can lead to for this gift to be
+    # drawn there; every type when the catalogue gives none.
+    clusters: frozenset[str] = frozenset(GIFT_CLUSTER_TYPES)
 
 
 @dataclass(frozen=True)
@@ -164,6 +175,21 @@ def _effect(entry: dict[str, Any], where: str) -> int:
     return effect_id
 
 
+def _clusters(entry: dict[str, Any], where: str) -> frozenset[str]:
+    if "clusters" not in entry:
+        return frozenset(GIFT_CLUSTER_TYPES)
+    value = entry["clusters"]
+    if not isinstance(value, list) or not value:
+        raise ValueError(f"winter_gifts: {where}: clusters must be a non-empty list")
+    for item in value:
+        if item not in GIFT_CLUSTER_TYPES:
+            raise ValueError(
+                f"winter_gifts: {where}: clusters must hold "
+                f"{', '.join(GIFT_CLUSTER_TYPES)}, got {item!r}"
+            )
+    return frozenset(value)
+
+
 def load_winter_gifts_catalog(path: Path) -> WinterGiftsCatalog:
     """Load and strictly validate the winter gifts catalogue."""
     data = tomllib.loads(path.read_text(encoding="utf-8-sig"))
@@ -251,7 +277,16 @@ def load_winter_gifts_catalog(path: Path) -> WinterGiftsCatalog:
                     f'winter_gifts: {where}: extra "darkness" must have no effect'
                 )
         gifts.append(
-            WinterGift(key, entry["name"], kind, weight, duration, effect_id, extra)
+            WinterGift(
+                key,
+                entry["name"],
+                kind,
+                weight,
+                duration,
+                effect_id,
+                extra,
+                _clusters(entry, where),
+            )
         )
 
     return WinterGiftsCatalog(icon_id, icon_png, goods_id, tuple(gifts))
@@ -276,14 +311,18 @@ def draw_gifts(
     seed: int,
     *,
     start_areas: Collection[str],
+    area_types: Mapping[str, str],
 ) -> dict[str, str]:
     """Draw one gift per distinct entrance, keyed by connection flag id.
 
     Connections merging on one entrance gate share a single draw, so the racer
-    gets the same gift whichever way in. An entrance reached from one of
-    ``start_areas`` (the start cluster's zones) draws among the
-    ``START_GIFT_KIND`` gifts only, by their weights. Every entrance consumes
-    one random number either way, so the rule leaves the other draws alone.
+    gets the same gift whichever way in. Each entrance draws, by weight, among
+    the gifts whose ``clusters`` hold the effective type of the cluster it
+    enters (``area_types``: entrance area to type). An entrance reached from
+    one of ``start_areas`` (the start cluster's zones), or into the final
+    boss, keeps the ``FORCED_GIFT_KIND`` gifts only. Every entrance consumes
+    one random number either way, so the forced draws leave the other draws
+    alone.
     """
     groups: dict[tuple[str, str], list[str]] = {}
     from_start: set[tuple[str, str]] = set()
@@ -292,23 +331,41 @@ def draw_gifts(
         groups.setdefault(entrance, []).append(str(conn["flag_id"]))
         if conn["exit_area"] in start_areas:
             from_start.add(entrance)
-    start_gifts = [g for g in catalog.gifts if g.kind == START_GIFT_KIND]
-    if from_start and not start_gifts:
-        raise ValueError(
-            f"winter_gifts: no {START_GIFT_KIND} gift in the catalogue for the "
-            "entrances behind the start"
-        )
+
+    pools: dict[tuple[str, bool], tuple[list[str], list[int]]] = {}
+
+    def pool(cluster_type: str, forced: bool) -> tuple[list[str], list[int]]:
+        if (cluster_type, forced) not in pools:
+            gifts = [
+                g
+                for g in catalog.gifts
+                if cluster_type in g.clusters
+                and (not forced or g.kind == FORCED_GIFT_KIND)
+            ]
+            if not gifts:
+                wanted = f"{FORCED_GIFT_KIND} gift" if forced else "gift"
+                raise ValueError(
+                    f"winter_gifts: no {wanted} in the catalogue allowed in a "
+                    f"{cluster_type} cluster"
+                )
+            pools[(cluster_type, forced)] = (
+                [g.key for g in gifts],
+                [g.weight for g in gifts],
+            )
+        return pools[(cluster_type, forced)]
+
     rng = random.Random(f"{seed}-winter-gifts")
-    keys = [g.key for g in catalog.gifts]
-    weights = [g.weight for g in catalog.gifts]
-    start_keys = [g.key for g in start_gifts]
-    start_weights = [g.weight for g in start_gifts]
     plan: dict[str, str] = {}
     for entrance, flags in groups.items():
-        if entrance in from_start:
-            key = rng.choices(start_keys, start_weights)[0]
-        else:
-            key = rng.choices(keys, weights)[0]
+        area = entrance[0]
+        if area not in area_types:
+            raise ValueError(
+                f"winter_gifts: no cluster type for entrance area {area!r}"
+            )
+        cluster_type = area_types[area]
+        forced = entrance in from_start or cluster_type == FINAL_CLUSTER_TYPE
+        keys, weights = pool(cluster_type, forced)
+        key = rng.choices(keys, weights)[0]
         for flag in flags:
             plan[flag] = key
     return plan

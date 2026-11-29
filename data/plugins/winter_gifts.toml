@@ -17,7 +17,7 @@ key = "reindeer_breath"
 name = "Reindeer's Breath"
 fr_name = "Souffle du renne"
 kind = "bonus"
-weight = 10
+weight = 15
 duration = "zone"
 reveal = "Reindeer's Breath: stamina recovery greatly increased until the next fog gate"
 fr_reveal = "Souffle du renne : récupération d'endurance très accélérée jusqu'au prochain brouillard"
@@ -28,7 +28,7 @@ key = "warm_wool"
 name = "Woollen Coat"
 fr_name = "Manteau de laine"
 kind = "bonus"
-weight = 10
+weight = 15
 duration = "zone"
 reveal = "Woollen Coat: damage taken -40% until the next fog gate"
 fr_reveal = "Manteau de laine : dégâts subis -40 % jusqu'au prochain brouillard"
@@ -39,7 +39,7 @@ key = "mulled_wine"
 name = "Mulled Wine"
 fr_name = "Vin chaud"
 kind = "bonus"
-weight = 10
+weight = 15
 duration = "zone"
 reveal = "Mulled Wine: slow health regeneration until the next fog gate"
 fr_reveal = "Vin chaud : régénération lente de PV jusqu'au prochain brouillard"
@@ -50,8 +50,10 @@ key = "gold_coins"
 name = "Gold Coins"
 fr_name = "Pièces d'or"
 kind = "bonus"
-weight = 10
+weight = 15
 duration = "zone"
+# Runes pay off on a boss kill, not in a dungeon or past the final boss.
+clusters = ["boss_arena", "major_boss"]
 reveal = "Gold Coins: runes gained x2 until the next fog gate"
 fr_reveal = "Pièces d'or : runes gagnées x2 jusqu'au prochain brouillard"
 effect = { id = 1451004, template = 10600, fields = { soulRate = 2.0 } }
@@ -61,7 +63,7 @@ key = "seven_league_boots"
 name = "Seven-League Boots"
 fr_name = "Bottes de sept lieues"
 kind = "bonus"
-weight = 10
+weight = 15
 duration = "zone"
 reveal = "Seven-League Boots: equip load x2 until the next fog gate"
 fr_reveal = "Bottes de sept lieues : charge d'équipement x2 jusqu'au prochain brouillard"
@@ -72,7 +74,7 @@ key = "shepherds_star"
 name = "Shepherd's Star"
 fr_name = "Étoile du berger"
 kind = "bonus"
-weight = 10
+weight = 15
 duration = "zone"
 reveal = "Shepherd's Star: attack power +40% until the next fog gate"
 fr_reveal = "Étoile du berger : puissance d'attaque +40 % jusqu'au prochain brouillard"
@@ -83,22 +85,13 @@ key = "candy_cane"
 name = "Candy Cane"
 fr_name = "Sucre d'orge"
 kind = "bonus"
-weight = 10
+weight = 15
 duration = "instant"
+# No rune left to spend past the final boss's fog.
+clusters = ["boss_arena", "major_boss", "mini_dungeon", "legacy_dungeon"]
 reveal = "Candy Cane: 10000 runes, sweet"
 fr_reveal = "Sucre d'orge : 10000 runes, un vrai régal"
 effect = { id = 1451007, template = 3269, fields = { soul = 10000 } }
-
-[[gift]]
-key = "big_sweater"
-name = "Big Sweater"
-fr_name = "Gros pull"
-kind = "malus"
-weight = 10
-duration = "zone"
-reveal = "Big Sweater: equip load x0.35 until the next fog gate"
-fr_reveal = "Gros pull : charge d'équipement x0,35 jusqu'au prochain brouillard"
-effect = { id = 1451008, template = 10600, fields = { equipWeightChangeRate = 0.35 } }
 
 [[gift]]
 key = "christmas_night"

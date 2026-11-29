@@ -64,7 +64,7 @@ speedfog/
 │   ├── tarnished.py         # Tarnished Pack showcase: class loadout + Torrent skin draws
 │   ├── race_items.py        # Race items catalog loader (data/plugins/race_items.toml -> graph.json race_items)
 │   ├── relay_loot.py        # Merge FogModWrapper's relay_loot.json (each boss's loot) into graph.json relay.loot after the build, then delete it
-│   ├── winter_gifts.py      # Winter gifts catalogue loader (data/plugins/winter_gifts.toml) + per-entrance gift draw (bonuses only behind the start; graph.json winter_gifts)
+│   ├── winter_gifts.py      # Winter gifts catalogue loader (data/plugins/winter_gifts.toml) + per-entrance gift draw (per entered cluster type, bonuses only behind the start and into the final boss; graph.json winter_gifts)
 │   ├── boss_arena_constraints.py  # Boss/arena tag model, compat check, matcher
 │   ├── fog_mod.py           # FogMod wrapper (runs FogModWrapper.exe)
 │   ├── item_randomizer.py   # Item Randomizer integration
@@ -97,7 +97,7 @@ speedfog/
 │   │   ├── halloween_icon_pumpkin_seed.png  # Golden Seed ("Pumpkin Seed") authored icon art, 160x160 (tracked)
 │   │   ├── halloween_icon_profane_tear.png  # Sacred Tear ("Profane Tear") authored icon art, 160x160 (tracked)
 │   │   ├── winter_materials.toml  # Winter material catalogue: snow textures, templates, 49 conversion rules, retargets, terrain selectors (tracked)
-│   │   ├── winter_gifts.toml  # Winter gifts catalogue: the gift goods texts and icon, the 13 gifts (kind, weight, duration, effect row or extra, reveal texts; tracked)
+│   │   ├── winter_gifts.toml  # Winter gifts catalogue: the gift goods texts and icon, the 12 gifts (kind, weight, duration, allowed cluster types, effect row or extra, reveal texts; tracked)
 │   │   ├── winter_icon_gift.png  # Winter gift icon art, the artist's drawing reframed at 768x768 (the placeholder of tools/generate_winter_icon.py until 2026-11-29; tracked)
 │   │   ├── winter_icon_<name>.png  # Winter theme icon art (snowman_seed: Golden Seed, sparkling_tear: Sacred Tear), the artist's drawings reframed at 768x768 (tracked)
 │   │   ├── winter.toml  # Winter text theme (Christmas, New Year and winter boss names + banners, Golden Seed and Sacred Tear renames; tracked)

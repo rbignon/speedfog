@@ -53,10 +53,10 @@ public class WinterGiftsCatalogTests
     }
 
     [Fact]
-    public void Shipped_catalog_has_thirteen_gifts_with_derived_ids()
+    public void Shipped_catalog_has_twelve_gifts_with_derived_ids()
     {
         var c = WinterGiftsCatalog.Load(ShippedCatalogPath());
-        Assert.Equal(13, c.Gifts.Count);
+        Assert.Equal(12, c.Gifts.Count);
         Assert.Equal(60415, c.IconId);
         Assert.Equal("winter_icon_gift.png", c.IconPng);
         Assert.Equal(1050298500, c.Gifts[0].ActiveFlag);
@@ -201,6 +201,27 @@ public class WinterGiftsCatalogTests
         var ex = Assert.Throws<InvalidDataException>(
             () => WinterGiftsCatalog.Parse(Header + Gift(extraLines: "colour = 1")));
         Assert.Contains("unknown key 'colour'", ex.Message);
+    }
+
+    [Fact]
+    public void Parse_accepts_a_clusters_list()
+    {
+        // The Python draw reads it; the C# side only has to let it through.
+        var c = WinterGiftsCatalog.Parse(
+            Header + Gift(extraLines: "clusters = [\"boss_arena\", \"final_boss\"]"));
+        Assert.Single(c.Gifts);
+    }
+
+    [Theory]
+    [InlineData("clusters = []")]
+    [InlineData("clusters = [\"dungeon\"]")]
+    [InlineData("clusters = \"boss_arena\"")]
+    [InlineData("clusters = [1]")]
+    public void Parse_rejects_bad_clusters(string line)
+    {
+        var ex = Assert.Throws<InvalidDataException>(
+            () => WinterGiftsCatalog.Parse(Header + Gift(extraLines: line)));
+        Assert.Contains("gift 'coal': clusters", ex.Message);
     }
 
     [Fact]

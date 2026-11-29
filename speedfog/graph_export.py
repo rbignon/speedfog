@@ -697,6 +697,11 @@ def dag_to_dict(
             export.winter_gifts,
             dag.seed,
             start_areas=dag.nodes[dag.start_id].cluster.zones,
+            area_types={
+                zone: effective_type(node, dag)
+                for node in dag.nodes.values()
+                for zone in node.cluster.zones
+            },
         )
 
     # Relay plugin flag ids: only present when [plugin.relay] is enabled.
