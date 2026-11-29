@@ -155,5 +155,5 @@ fr_name = "Charbon"
 kind = "neutral"
 weight = 10
 duration = "instant"
-reveal = "Coal: nothing at all, Santa Claus says you were not good this year"
+reveal = "Coal: just a lump of coal, Krampus says you were not good this year"
 fr_reveal = "Charbon : rien du tout, le Père Noël dit que tu n'as pas été sage cette année"
