@@ -40,7 +40,7 @@ internal static class RegulationPhase
         // (never granted at start) and the Sentry's Torch (a weapon row), so
         // they can never match a saturated good; revisit if ShopInjector
         // ever sells a granted good. Reads EquipParamGoods (maxNum) only,
-        // disjoint from HalloweenIconInjector's iconId writes.
+        // disjoint from ThemeIconRedirect's iconId writes (Halloween, winter).
         UniqueItemNeutralizer.ApplyTo(reg, ctx.GraphData);
 
         if (ctx.GraphData.ChapelGrace)

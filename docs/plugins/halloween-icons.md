@@ -61,16 +61,21 @@ engine looks up `MENU_ItemIcon_60383` / `MENU_ItemIcon_60384` by name
 wherever it draws
 that item's icon, and the fallback lookup resolves them from the shipped
 `05_dummy.tpf.dcx` superset. `01_common` and its layouts are never
-touched; a seed with the plugin disabled ships nothing extra at all.
+touched; a seed with none of the plugins that use the overlay (Halloween,
+race items, winter) ships nothing extra at all.
 
 ## The shared icon overlay
 
 The overlay is shared with the race items plugin ([race-items.md](race-items.md)),
 which ships 19 more icons (ids 60385-60403). ModEngine 2 keeps the first copy
 of a given file, so a second overlay shipping its own `05_dummy.tpf.dcx` would
-hide the other's icons: both icon sets live in ONE file, in ONE overlay,
-`data/mods/speedfog-icons/`, shipped when Halloween OR race items OR winter gifts is enabled
-(the winter gift icon, id 60415, is a third source: [winter.md](winter.md)).
+hide the other's icons: every icon set lives in ONE file, in ONE overlay,
+`data/mods/speedfog-icons/`, shipped when Halloween OR race items OR winter is enabled
+(the winter gift icon, id 60415, is a third source, and the winter theme's
+Golden Seed and Sacred Tear icons, ids 60416-60417, a fourth: [winter.md](winter.md)).
+The iconId redirect itself is `ThemeIconRedirect`
+(`writer/FogModWrapper/Plugins/Themes/`), which `HalloweenIconInjector` and
+`WinterPlugin` call with their own (goods row, icon id) pairs.
 Everything below about the
 patcher and the packaging applies to both sets; the rest of this page is about
 the two Halloween icons.
@@ -124,12 +129,13 @@ the two Halloween icons.
 ### Gating: the double condition
 
 The regulation redirect is gated on `[plugin.halloween] enabled = true`.
-The packaging copy is gated on Halloween or race items being enabled, and
-additionally requires the overlay directory to actually exist and hold files:
+The packaging copy is gated on any plugin that uses the overlay being
+enabled (Halloween, race items, winter), and additionally requires the
+overlay directory to actually exist and hold files:
 
 ```python
 icons_mod_enabled = (
-    halloween_enabled or race_items_enabled
+    halloween_enabled or race_items_enabled or winter_enabled or winter_gifts_enabled
 ) and _copy_optional_mod(project_root, seed_dir, "speedfog-icons", "icons overlay")
 ```
 
@@ -144,8 +150,8 @@ malformed template); in that case the iconId redirect still fires in
 FogModWrapper (it only touches `regulation.bin`, no dependency on the
 overlay), but nothing is copied or registered, so the game falls back to
 its own dummy/blank icon instead of a broken reference to a mod file that
-was never shipped. The reverse (overlay built, neither plugin enabled) never
-ships the overlay either.
+was never shipped. The reverse (overlay built, none of those plugins
+enabled) never ships the overlay either.
 
 ## The art and how to replace it
 
@@ -216,7 +222,7 @@ fallbacks below applies.
 If the in-game check fails, remove the `HalloweenIconInjector.ApplyTo(reg)`
 call from `HalloweenPlugin.OnRegulation` (or simply disable the plugin
 in config, `[plugin.halloween] enabled = false`): `iconId` stays vanilla,
-and with the plugin off packaging never ships the overlay either. No
+and the overlay only ships if race items or winter is on. No
 other part of the Halloween theme depends on this feature.
 
 ### Fallbacks if the experiment fails

@@ -418,5 +418,38 @@ id = 331322
 en = "GOD WRAPPED"
 fr = "DIEU EMBALLÉ"
 
-# No item renames: the Halloween ones (Golden Seed, Sacred Tear) came with
-# their own icons, and a winter name on the vanilla icon would not match.
+# ---- Item renames (GoodsName/GoodsCaption in item_dlc02.msgbnd.dcx) ----
+# 10010 = Golden Seed, 10020 = Sacred Tear, as in the Halloween theme; both
+# carry a winter icon (WinterPlugin repoints them, the art is
+# winter_icon_snowman_seed.png and winter_icon_sparkling_tear.png). The
+# captions parody the vanilla ones and keep their function lines word for
+# word. "Larme de champagne" is the French idiom for a splash of champagne;
+# the vanilla French name of the Sacred Tear is "Larme de vie".
+
+[[ui]]
+bnd = "item_dlc02.msgbnd.dcx"
+fmg = "GoodsName"
+id = 10010
+en = "Snowman Seed"
+fr = "Graine de bonhomme de neige"
+
+[[ui]]
+bnd = "item_dlc02.msgbnd.dcx"
+fmg = "GoodsCaption"
+id = 10010
+en = "A snowball with a carrot nose, found at the foot of a melting snowman.\n\nIncreases a Sacred Flask's number of uses.\n(Can be used after resting at a site of grace.)\n\nWhen the thaw came, these seeds rolled away from the snowmen, as if each one knew that its end had come. Every snowman starts out this small: good things snowball."
+fr = "Boule de neige au nez de carotte, trouvée au pied d'un bonhomme de neige en train de fondre.\n\nAugmente le nombre maximal d'utilisations de vos Fioles sacrées.\n(Utilisable lors d'un repos auprès d'un Site de grâce.)\n\nQuand vint le dégel, ces graines roulèrent loin des bonshommes de neige, comme si chacun savait que son heure avait sonné. Tout bonhomme commence aussi petit : les bonnes choses font toujours boule de neige."
+
+[[ui]]
+bnd = "item_dlc02.msgbnd.dcx"
+fmg = "GoodsName"
+id = 10020
+en = "Sparkling Tear"
+fr = "Larme de champagne"
+
+[[ui]]
+bnd = "item_dlc02.msgbnd.dcx"
+fmg = "GoodsCaption"
+id = 10020
+en = "Blessing of the New Year, raised in the taverns of all lands at the stroke of midnight; this is but a single flute.\n\nIncreases the potency of a Sacred Flask's restorative effects.\n(Can be used after resting at a site of grace.)\n\nOn the last night of the year, these tears were poured to spread good cheer, for theirs was once a certain blessing, until the morning after."
+fr = "Bénédiction du Nouvel An, portée en toast dans les tavernes à travers le monde sur le coup de minuit. Ce n'est qu'une flûte parmi d'autres.\n\nAugmente la puissance curatrice des Fioles sacrées.\n(Utilisable lors d'un repos auprès d'un Site de grâce.)\n\nLa dernière nuit de l'année, on versait ces larmes pour répandre la bonne humeur, car elles étaient alors considérées comme une véritable bénédiction, jusqu'au lendemain."

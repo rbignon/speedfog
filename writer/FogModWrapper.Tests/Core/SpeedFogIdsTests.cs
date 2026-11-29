@@ -309,6 +309,8 @@ public class SpeedFogIdsTests
             SpeedFogIds.HalloweenGoldenSeedIcon,
             SpeedFogIds.HalloweenSacredTearIcon,
             SpeedFogIds.WinterGiftIconId,
+            SpeedFogIds.WinterGoldenSeedIcon,
+            SpeedFogIds.WinterSacredTearIcon,
         };
         Assert.Equal(singles.Length, singles.Distinct().Count());
         Assert.All(singles, id => Assert.DoesNotContain(id, raceItems));

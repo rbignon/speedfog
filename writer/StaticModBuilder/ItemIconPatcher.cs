@@ -14,11 +14,12 @@ using SoulsFormats;
 namespace StaticModBuilder;
 
 /// <summary>
-/// Ships new item icon textures (the Halloween icons, the race item icons and
-/// the winter gift icon)
+/// Ships new item icon textures (the Halloween icons, the race item icons, the
+/// winter gift icon and the winter theme icons)
 /// as a superset of the vanilla menu/{hi,low}/05_dummy.tpf.dcx, so the per-seed
-/// injectors (HalloweenIconInjector, see docs/plugins/halloween-icons.md, and
-/// the race items plugin, see docs/plugins/race-items.md) can repoint
+/// injectors (ThemeIconRedirect for the Halloween and winter themes, see
+/// docs/plugins/halloween-icons.md, and the race items plugin, see
+/// docs/plugins/race-items.md) can repoint
 /// EquipParamGoods.iconId at them without shipping a bloated shared UI atlas.
 /// All icon sets live in this ONE overlay: ModEngine 2 keeps the first copy of
 /// a file, so a second overlay shipping its own 05_dummy.tpf.dcx would hide the
@@ -42,7 +43,7 @@ namespace StaticModBuilder;
 /// DdsAtlas.BuildStandaloneDds; only the header shape is borrowed; width,
 /// height and pixel data are fully replaced. Written to its own
 /// --icons-dir output rather than data/mods/speedfog/, so the icons stay
-/// opt-in (shipped when Halloween, race items or winter gifts is enabled) and separate from
+/// opt-in (shipped when Halloween, race items or winter is enabled) and separate from
 /// the base mod.
 ///
 /// What the overlay was built from (icon id, PNG name and SHA-256 per icon)
@@ -69,12 +70,22 @@ public static class ItemIconPatcher
         (SpeedFogIds.HalloweenSacredTearIcon, "halloween_icon_profane_tear.png"),
     };
 
+    // The two winter theme icons, the same goods as Halloween's (WinterPlugin
+    // repoints them). speedfog's stale overlay check names the same PNGs and
+    // ids (WINTER_THEME_ICONS in speedfog/packaging.py).
+    private static readonly (int IconId, string Png)[] WinterThemeIcons =
+    {
+        (SpeedFogIds.WinterGoldenSeedIcon, "winter_icon_snowman_seed.png"),
+        (SpeedFogIds.WinterSacredTearIcon, "winter_icon_sparkling_tear.png"),
+    };
+
     /// <summary>
     /// The Halloween icons, then the race item icons, one entry per
     /// distinct (icon, icon id) of the race items catalog's goods and items
     /// (dataDir/plugins/race_items.toml, [icons]): icon id and source PNG
     /// (race_items_icon_&lt;icon&gt;.png) under dataDir/plugins; then the winter
-    /// gift icon of dataDir/plugins/winter_gifts.toml ([icon] id and png).
+    /// gift icon of dataDir/plugins/winter_gifts.toml ([icon] id and png), then
+    /// the winter theme icons.
     /// </summary>
     private static (int IconId, string Png)[] LoadIcons(string dataDir)
     {
@@ -85,7 +96,8 @@ public static class ItemIconPatcher
             .OrderBy(icon => icon.IconId)
             .Select(icon => (icon.IconId, $"race_items_icon_{icon.Icon}.png"));
         var gifts = WinterGiftsCatalog.Load(Path.Combine(dataDir, "plugins", "winter_gifts.toml"));
-        return HalloweenIcons.Concat(raceIcons).Append((gifts.IconId, gifts.IconPng)).ToArray();
+        return HalloweenIcons.Concat(raceIcons).Append((gifts.IconId, gifts.IconPng))
+            .Concat(WinterThemeIcons).ToArray();
     }
 
     /// <summary>

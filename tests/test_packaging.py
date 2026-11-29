@@ -3,11 +3,13 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 
 import pytest
 
 from speedfog.packaging import (
+    WINTER_THEME_ICONS,
     PackagingError,
     copy_packaging_assets,
     missing_winter_mod_files,
@@ -271,6 +273,27 @@ def test_icons_overlay_shipped_for_winter_gifts(tmp_path: Path) -> None:
     (overlay / "menu" / "hi" / "05_dummy.tpf.dcx").write_bytes(b"x")
 
     package_seed(project_root, seed_dir, winter_gifts_enabled=True)
+
+    assert (
+        seed_dir / "mods" / "speedfog-icons" / "menu" / "hi" / "05_dummy.tpf.dcx"
+    ).exists()
+    content = (seed_dir / "modengine2" / "config_speedfog.toml").read_text(
+        encoding="utf-8"
+    )
+    assert content.count('name = "speedfog-icons"') == 1
+
+
+def test_icons_overlay_shipped_for_winter_without_gifts(tmp_path: Path) -> None:
+    # The winter theme's Golden Seed and Sacred Tear icons live in the overlay.
+    project_root = tmp_path / "project"
+    seed_dir = tmp_path / "seed"
+    _make_packaging_tree(project_root)
+    _populate_winter(project_root)
+    overlay = project_root / "data" / "mods" / "speedfog-icons"
+    (overlay / "menu" / "hi").mkdir(parents=True)
+    (overlay / "menu" / "hi" / "05_dummy.tpf.dcx").write_bytes(b"x")
+
+    package_seed(project_root, seed_dir, winter_enabled=True)
 
     assert (
         seed_dir / "mods" / "speedfog-icons" / "menu" / "hi" / "05_dummy.tpf.dcx"
@@ -872,3 +895,105 @@ def test_stale_icon_overlay_ignores_the_gift_icon_when_gifts_are_off(
     _add_gift_icon(tmp_path, record=False)
 
     assert _stale_icons(tmp_path) == []
+
+
+def _add_winter_theme_icons(root: Path, *, record: bool = True) -> None:
+    """The winter theme icon PNGs, listed in the record or not."""
+    plugins = root / "data" / "plugins"
+    for png in WINTER_THEME_ICONS:
+        (plugins / png).write_bytes(png.encode())
+        os.utime(plugins / png, (1_000, 1_000))
+    if record:
+        path = root / _ICON_RECORD
+        data = json.loads(path.read_text())
+        data["icons"].extend(
+            {
+                "icon_id": icon_id,
+                "png": png,
+                "sha256": hashlib.sha256(png.encode()).hexdigest(),
+            }
+            for png, icon_id in WINTER_THEME_ICONS.items()
+        )
+        path.write_text(json.dumps(data))
+
+
+def _stale_icons_with_winter(root: Path) -> list[str]:
+    return stale_icon_overlay(
+        root, halloween_enabled=False, race_items_enabled=False, winter_enabled=True
+    )
+
+
+def test_stale_icon_overlay_accepts_an_overlay_holding_the_winter_theme_icons(
+    tmp_path: Path,
+) -> None:
+    _make_icon_tree(tmp_path)
+    _add_winter_theme_icons(tmp_path)
+    assert _stale_icons_with_winter(tmp_path) == []
+
+
+def test_stale_icon_overlay_flags_missing_winter_theme_icons(tmp_path: Path) -> None:
+    # An overlay built before the winter theme had icons.
+    _make_icon_tree(tmp_path)
+    _add_winter_theme_icons(tmp_path, record=False)
+
+    problems = _stale_icons_with_winter(tmp_path)
+
+    assert len(problems) == len(WINTER_THEME_ICONS)
+    for problem, (png, icon_id) in zip(
+        problems, sorted(WINTER_THEME_ICONS.items()), strict=True
+    ):
+        assert png in problem
+        assert str(icon_id) in problem
+        assert "lacks" in problem
+        assert "the winter theme" in problem
+
+
+def test_stale_icon_overlay_flags_a_winter_theme_icon_under_another_id(
+    tmp_path: Path,
+) -> None:
+    _make_icon_tree(tmp_path)
+    _add_winter_theme_icons(tmp_path)
+    record = tmp_path / _ICON_RECORD
+    data = json.loads(record.read_text())
+    png, icon_id = next(iter(WINTER_THEME_ICONS.items()))
+    for entry in data["icons"]:
+        if entry["png"] == png:
+            entry["icon_id"] = icon_id + 100
+    record.write_text(json.dumps(data))
+
+    problems = _stale_icons_with_winter(tmp_path)
+
+    assert len(problems) == 1
+    assert png in problems[0]
+    assert f"the winter theme says {icon_id}" in problems[0]
+
+
+def test_stale_icon_overlay_ignores_the_winter_theme_icons_when_winter_is_off(
+    tmp_path: Path,
+) -> None:
+    # Held but not wanted is no "no longer uses" problem for a seed without winter.
+    _make_icon_tree(tmp_path)
+    _add_winter_theme_icons(tmp_path)
+    assert _stale_icons(tmp_path) == []
+
+
+def test_winter_theme_icons_match_the_csharp_ones() -> None:
+    # ItemIconPatcher ships these PNGs under these ids, WinterPlugin repoints
+    # the goods to the ids: the Python copy must name the same pairs.
+    root = Path(__file__).resolve().parent.parent
+    ids = (root / "writer/FogModWrapper.Core/SpeedFogIds.cs").read_text(
+        encoding="utf-8"
+    )
+    patcher = (root / "writer/StaticModBuilder/ItemIconPatcher.cs").read_text(
+        encoding="utf-8"
+    )
+    pairs = dict(
+        re.findall(
+            r"\(SpeedFogIds\.(Winter\w+Icon), \"(winter_icon_\w+\.png)\"\)", patcher
+        )
+    )
+    assert sorted(pairs.values()) == sorted(WINTER_THEME_ICONS)
+    for constant, png in pairs.items():
+        match = re.search(rf"\b{constant}\s*=\s*(\d+)", ids)
+        assert match and int(match.group(1)) == WINTER_THEME_ICONS[png]
+        assert (root / "data" / "plugins" / png).is_file()

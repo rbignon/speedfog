@@ -5,10 +5,11 @@ Standalone from the project venv: requires Pillow only
 (uv run --with pillow python tools/generate_winter_icon.py). Draws a wrapped
 box with a ribbon and a bow in flat colours on a transparent 768x768 canvas,
 the square size of the other item icons: ItemIconPatcher derives the in-game
-textures (160x160) from it. The output is committed; real art simply
-overwrites it. After changing the PNG, re-run tools/bootstrap.py (or
-StaticModBuilder directly) to rebuild data/mods/speedfog-icons/. See
-docs/plugins/winter.md.
+textures (160x160) from it. The committed PNG has been the artist's drawing
+since 2026-11-29: running this script now OVERWRITES it with the placeholder
+(recover with git checkout -- data/plugins/winter_icon_gift.png). After
+changing the PNG, re-run tools/bootstrap.py (or StaticModBuilder directly) to
+rebuild data/mods/speedfog-icons/. See docs/plugins/winter.md.
 """
 
 from pathlib import Path

@@ -1,8 +1,11 @@
 using System.Text.Json;
 using FogModWrapper.Models;
+using FogModWrapper.Common;
 using FogModWrapper.Pipeline;
 using FogModWrapper.Plugins.Winter;
+using SoulsFormats;
 using Xunit;
+using static FogModWrapper.Tests.ParamTestHelper;
 
 namespace FogModWrapper.Tests.Plugins.Winter;
 
@@ -40,5 +43,23 @@ public class WinterPluginTests
     public void OnModDirLate_without_gifts_does_nothing()
     {
         Plugin("{}").OnModDirLate(new Context(new Config()));
+    }
+
+    [Fact]
+    public void OnRegulation_without_gifts_still_repoints_the_theme_icons()
+    {
+        // The text theme renames Golden Seed and Sacred Tear whatever gifts says:
+        // their icons follow it.
+        var goods = BuildParamFromDef("EquipParamGoods", templateId: 10010);
+        AddRowFromTemplate(goods, 10020);
+        var bnd = new BND4();
+        bnd.Files.Add(ParamFile("EquipParamGoods", goods));
+        var reg = new RegulationEditor(bnd, DefsDir());
+
+        Plugin("{}").OnRegulation(new Context(new Config()), reg);
+
+        var edited = reg.GetParam("EquipParamGoods")!;
+        Assert.Equal((ushort)SpeedFogIds.WinterGoldenSeedIcon, (ushort)edited[10010]!["iconId"].Value);
+        Assert.Equal((ushort)SpeedFogIds.WinterSacredTearIcon, (ushort)edited[10020]!["iconId"].Value);
     }
 }

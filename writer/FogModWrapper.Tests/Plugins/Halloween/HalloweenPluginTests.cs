@@ -18,9 +18,6 @@ public class HalloweenPluginTests
             """{"greeters": true, "ambushes": true}""")!,
     });
 
-    private static BinderFile ParamFile(string name, PARAM param) =>
-        new(Binder.FileFlags.Flag1, 0, $"N:/GR/data/Param/GameParam/{name}.param", param.Write());
-
     [Fact]
     public void PlaceableSettings_WithoutRegulationRows_DisablesGreetersAndAmbushes()
     {

@@ -82,8 +82,9 @@ base (levers, pitfalls, coverage numbers): [winter-rendering.md](../winter-rende
   reindeer): the reindeer meshes are added to the vanilla `c8002` FLVER, and
   the `c8000` animation set is re-exported with frost particle events
   (InvokeFFX) on 51 animations and a replaced double-jump burst.
-- Renames boss healthbars and the felled, death and grace banners in the
-  Christmas, New Year and winter register (see "Text theme").
+- Renames boss healthbars, the felled, death and grace banners, the Golden
+  Seed and the Sacred Tear in the Christmas, New Year and winter register,
+  and gives those two goods winter icons (see "Text theme").
 - Does not make it snow. Snowfall comes from the weather plugin (below).
 
 Not covered: trees (SpeedTree trunks and canopies outside the shrub atlases),
@@ -99,7 +100,7 @@ alone draw them, the other `_Skin` variants have no rule.
 through to `graph.json` like any plugin (see [README.md](README.md)); the
 consumers are `packaging.py`, which copies the winter folder into the seed
 and registers it in the ModEngine 2 config, and `WinterPlugin` in
-FogModWrapper (text theme, gifts). Mod order, first wins:
+FogModWrapper (text theme and its two icons, gifts). Mod order, first wins:
 `speedfog`, `speedfog-icons`, `speedfog-winter`, `fogmod`, `itemrando`.
 No other mod ships `material/` or `asset/aet/`, so the position does not
 change what renders; it is fixed for determinism.
@@ -147,16 +148,40 @@ the Aging Untouchable is the Ghost of Christmas Yet to Come.
 Banners: the felled family reads WRAPPED / EMBALLÉ (FROZEN would read like
 the Frostbite status), YOU DIED reads YOU FROZE / MORT DE FROID, and LOST
 GRACE DISCOVERED reads WARM FIRESIDE DISCOVERED / COIN DU FEU DÉCOUVERT.
-No item renames: Halloween's came with their own icons. Theme entries avoid
-the names of the gift kinds (`[[gift]]` in `winter_gifts.toml`), except
-Mohg's French "vin chaud" (the Mulled Wine gift), kept on purpose.
+Theme entries avoid the names of the gift kinds (`[[gift]]` in
+`winter_gifts.toml`), except Mohg's French "vin chaud" (the Mulled Wine
+gift), kept on purpose.
+
+Items: the same two goods as Halloween's, each renamed with its own icon,
+drawn by the artist (2026-11-29):
+
+| Goods (row) | Name (en / fr) | Icon id | Art |
+|-------------|----------------|---------|-----|
+| Golden Seed (10010) | Snowman Seed / Graine de bonhomme de neige | 60416 | `winter_icon_snowman_seed.png`, a snowball with a snowman's face |
+| Sacred Tear (10020) | Sparkling Tear / Larme de champagne | 60417 | `winter_icon_sparkling_tear.png`, a flute of champagne |
+
+The captions parody the vanilla ones and keep their function lines word for
+word, in both languages. `WinterPlugin.OnRegulation` repoints the two
+`EquipParamGoods.iconId` through `ThemeIconRedirect`, the mechanism the
+Halloween icons use ([halloween-icons.md](halloween-icons.md)), whatever
+`gifts` says; the PNGs join the shared icons overlay, which therefore ships
+whenever `[plugin.winter]` is enabled, and `stale_icon_overlay` refuses a
+winter seed whose overlay lacks them (`WINTER_THEME_ICONS` in
+`speedfog/packaging.py`, the Python copy of the two ids and PNG names).
+
+Owed in game (2026-11-29): the two names and captions, and the icons in the
+inventory list, the quick slots, the detail panel and the pickup popup, as
+well as the gift's new drawing. Repointing the iconId of a vanilla goods is
+only checked so far through the race item goods
+([halloween-icons.md](halloween-icons.md), "EXPERIMENT STATUS").
 
 With `[plugin.halloween]` on as well, winter runs after halloween
 (`PluginRegistry` order), so its text wins on every collision: all the boss
-names and the seven banners. Only Halloween's item renames (Pumpkin Seed,
-Profane Tear) and Demonia survive, and `ModDirPhase` logs its "multiple text
-themes" warning. The racing `_base.toml` carries `[plugin.winter]` during
-the season, so a Halloween pool generated then gets that mix.
+names, the seven banners and the two item renames, and its icons win too
+(`OnRegulation` in the same order). Only Demonia survives, and `ModDirPhase`
+logs its "multiple text themes" warning. The racing `_base.toml` carries
+`[plugin.winter]` during the season, so a Halloween pool generated then gets
+that mix.
 
 ## Gifts
 
@@ -330,11 +355,15 @@ FMG of the heavy door text 4200), id `1450900 + k`, in engus and frafr. Other
 game languages get no gift text (a nameless gift and an empty reveal), a
 limit shared with the race items. The icon 60415 is a third source of the
 shared icons overlay
-(`data/mods/speedfog-icons/`, next to the Halloween pair and
-`race_items.toml [icons]`); the overlay ships when Halloween, race items or
-winter gifts is on, and `stale_icon_overlay` checks the gift icon only when
-gifts are on. The PNG is a 768x768 placeholder drawn by
-`tools/generate_winter_icon.py` (run with `uv run --with pillow`).
+(`data/mods/speedfog-icons/`, next to the Halloween pair,
+`race_items.toml [icons]` and the winter theme pair); the overlay ships when
+Halloween, race items or winter is on, and `stale_icon_overlay` checks the
+gift icon only when gifts are on. The PNG is the artist's drawing
+(2026-11-29), reframed like the race item art (`reframe` of
+`tools/import_race_item_icons.py`: centred, 88% of a 768x768 canvas), as were
+the two theme icons. `tools/generate_winter_icon.py` draws the original flat
+placeholder: running it now OVERWRITES the drawing (recover with
+`git checkout -- data/plugins/winter_icon_gift.png`).
 
 ### Deployment
 
@@ -345,6 +374,21 @@ unknown plugin table; graph.json 4.17 only gets a version warning) and
 nothing catches it. The bootstrap rebuilds the icons overlay with the gift
 icon; an overlay built before the icon moved to 60415 records 60407, and
 `stale_icon_overlay` refuses a gifts seed until it is rebuilt.
+
+The drawings of 2026-11-29 need the same steps, for every winter seed, gifts
+or not:
+
+- **FogModWrapper.** A `FogModWrapper.exe` published before them still
+  reads the new `winter.toml` from the data dir, so it renames the two goods
+  (Snowman Seed, Sparkling Tear) but leaves their vanilla icons, and nothing
+  catches it.
+- **The icons overlay.** An overlay built before them holds the placeholder
+  gift (another hash) and lacks the theme icons 60416-60417.
+  `stale_icon_overlay` hash-checks every recorded PNG whatever the plugins,
+  so it refuses every seed that ships the overlay (Halloween and race items
+  seeds too) until the bootstrap reruns with a StaticModBuilder republished
+  from that commit on. Racing hosts should do it before the December 1
+  activation.
 
 ### Failure modes
 

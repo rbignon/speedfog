@@ -36,7 +36,7 @@ MSB only if present") lives in the plugin object, not in the pipeline's
 | `AfterFogModWrite` | `WriteFogModPhase` | Right after `BuildRegionToFlags`: last point where flags can join `RegionToFlags` before `PatchEmevdPhase` injects them | halloween (jumpscare plan + mirror flags), winter (gift arrival plan + arrival flags) |
 | `OnPatchEmevd` | `PatchEmevdPhase` | Once per EMEVD file (every map file, then common.emevd in memory), after the core warp patches (zone tracking, boss trap flag, Erdtree and Sealing Tree fixes) so a plugin sees the final warp instructions | relay (lock wait and check in events with a graph warp) |
 | `OnCommonEmevd` | `CommonEmevdPhase` | After the core injectors, before `AlternateFlagPatcher` and the single common.emevd write | weather (event), halloween (darkness event), race_items (use and removal events), relay (warp events to the connections, the Chapel and the Roundtable Hold; fast travel gate event; page flag event), winter (gift arrival, use and loop events) |
-| `OnRegulation` | `RegulationPhase` | Inside the single regulation.bin batch; not called when regulation.bin is unavailable | halloween (greeter, ambusher, jumpscare rows; icons), race_items (goods and SpEffect rows), relay (Chapel and Roundtable Hold fast travel gate; boss loot export: rune SpEffect rows and relay_loot.json), winter (gift goods, its item lot, marker and effect rows) |
+| `OnRegulation` | `RegulationPhase` | Inside the single regulation.bin batch; not called when regulation.bin is unavailable | halloween (greeter, ambusher, jumpscare rows; icons), race_items (goods and SpEffect rows), relay (Chapel and Roundtable Hold fast travel gate; boss loot export: rune SpEffect rows and relay_loot.json), winter (theme icons; gift goods, its item lot, marker and effect rows) |
 | `TextThemeName` (data, not a method) | `ModDirPhase` | After `BossNameInjector` (themes reskin the ids it allocates by `boss_name`), before `DeathMarkerInjector`; the phase applies the themes in plugin order and warns when several are enabled | summer, halloween, winter |
 | `OnModDirMsb` | `ModDirPhase` | `Context.GateSides` (fog.txt gate sides) is available. After `DeathMarkerInjector`, before the Untouchable boss MSB repoint and `VanillaWarpRemover` (the decor ground estimate reads vanilla assets the remover deletes) | halloween (ambient pass: decorations, greeters, ambushes, jumpscare actors) |
 | `OnModDirLate` | `ModDirPhase` | After `EventDisabler`, before `VanillaWarpRemover`: historical position, kept so per-map EMEVD rewrites stay in the same order | halloween (darkness fast-loop repoint), race_items (item texts), winter (gift goods and reveal texts) |
@@ -66,6 +66,7 @@ their records, unit-testable without FogMod) goes in
 `writer/FogModWrapper.Core/Plugins/<Name>/` under the same namespace, which
 deliberately spans the two assemblies. Code shared by several plugins gets
 its own folder, like `Plugins/Themes/` (the text theme used by summer,
+halloween and winter, and `ThemeIconRedirect`, the goods icon redirect of
 halloween and winter). Plugin IDs (events, flags, rows, entities) stay in the central
 `SpeedFogIds` registry, whose tests catch collisions across features and
 plugins.
@@ -75,8 +76,9 @@ side. The static mod (white ground, frosted foliage, Torrent skin) is built by
 StaticModBuilder at bootstrap (`--winter-dir`) and copied into the seed by
 `packaging.py` when `[plugin.winter]` is enabled. `WinterPlugin` (FogModWrapper,
 `PluginRegistry` line between `halloween` and `race_items`) carries the text
-theme and, with `gifts = true`, the winter gifts (arrival plan, regulation rows,
-common.emevd events, texts). It parses its one setting, `gifts`, on creation.
+theme with its two item icons and, with `gifts = true`, the winter gifts
+(arrival plan, regulation rows, common.emevd events, texts). It parses its
+one setting, `gifts`, on creation.
 
 **Across processes.** A theme can span processes (e.g. text in
 FogModWrapper, an icon overlay built by StaticModBuilder at bootstrap), so
@@ -85,7 +87,7 @@ piece runs. Halloween spans six features under one namespace: `TextTheme`
 (boss/UI text reskin), `AmbientSpawnInjector` (dungeon exit gate
 greeters/ambushes), `GateDecorInjector` (catalogue decorations),
 `HalloweenIconInjector` (item icon redirect; the bootstrap-time overlay builder and
-packaging conditional are shared with race items), `HalloweenJumpscareInjector` (an
+packaging conditional are shared with race items and winter), `HalloweenJumpscareInjector` (an
 Aging Untouchable appearing on the player in a few dungeon layers), and
 `HalloweenDarknessInjector` (evergaol lighting everywhere); their
 FogModWrapper side is driven by `HalloweenPlugin` (the text theme through its

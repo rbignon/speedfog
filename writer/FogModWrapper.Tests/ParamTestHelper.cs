@@ -57,4 +57,9 @@ internal static class ParamTestHelper
         param.Rows.Add(row);
         return row;
     }
+
+    /// <summary>The param as a regulation.bin binder entry, for a RegulationEditor
+    /// built over a BND4 of a few params.</summary>
+    public static BinderFile ParamFile(string name, PARAM param) =>
+        new(Binder.FileFlags.Flag1, 0, $"N:/GR/data/Param/GameParam/{name}.param", param.Write());
 }

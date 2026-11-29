@@ -1,4 +1,5 @@
 using FogModWrapper.Common;
+using FogModWrapper.Plugins.Themes;
 using SoulsFormats;
 
 namespace FogModWrapper.Plugins.Halloween;
@@ -11,8 +12,8 @@ namespace FogModWrapper.Plugins.Halloween;
 /// loaded-TPF fallback lookup;
 /// see docs/plugins/halloween-icons.md, including the in-game check this
 /// experiment still owes and its revert path. Opt-in via
-/// [plugin.halloween]; without the plugin, iconId stays vanilla and the
-/// overlay is not even shipped.
+/// [plugin.halloween]; without the plugin, iconId stays vanilla. The
+/// mechanism is <see cref="ThemeIconRedirect"/>, shared with the winter theme.
 /// </summary>
 public static class HalloweenIconInjector
 {
@@ -23,32 +24,7 @@ public static class HalloweenIconInjector
         (10020, SpeedFogIds.HalloweenSacredTearIcon),
     };
 
-    public static void ApplyTo(RegulationEditor reg)
-    {
-        var goods = reg.GetParam("EquipParamGoods");
-        if (goods == null)
-        {
-            Console.WriteLine("Halloween icons: EquipParamGoods unavailable, icons stay vanilla");
-            return;
-        }
-        int changed = Apply(goods);
-        Console.WriteLine($"Halloween icons: repointed {changed} item icon id(s)");
-    }
+    public static void ApplyTo(RegulationEditor reg) => ThemeIconRedirect.ApplyTo(reg, "Halloween", Redirects);
 
-    public static int Apply(PARAM goods)
-    {
-        int changed = 0;
-        foreach (var (rowId, iconId) in Redirects)
-        {
-            var row = goods[rowId];
-            if (row == null)
-            {
-                Console.WriteLine($"Halloween icons: EquipParamGoods row {rowId} missing, skipping");
-                continue;
-            }
-            row["iconId"].Value = (ushort)iconId; // u16 per Defs
-            changed++;
-        }
-        return changed;
-    }
+    public static int Apply(PARAM goods) => ThemeIconRedirect.Apply(goods, "Halloween", Redirects);
 }

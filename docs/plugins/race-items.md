@@ -417,8 +417,8 @@ files in, nothing else changes. For the graphic artist and for Roger:
   and release the mod. A detailed PNG (768x768 already) can pass the 500 KB
   limit of the `check-added-large-files` pre-commit hook: commit the drop with
   `SKIP=check-added-large-files`.
-- **The stale overlay check**: `speedfog` refuses to generate a Halloween or
-  race items seed while the overlay is missing or built from other inputs
+- **The stale overlay check**: `speedfog` refuses to generate a Halloween,
+  race items or winter seed while the overlay is missing or built from other inputs
   (`stale_icon_overlay` in `speedfog/packaging.py`). `ItemIconPatcher` records
   what it built from in `data/mods/speedfog-icons.inputs.json`, next to the
   overlay and not shipped: the id, PNG name and SHA-256 of every icon, written
@@ -460,7 +460,7 @@ large icons.
 The icons ship in the shared `data/mods/speedfog-icons/` overlay, together with
 the Halloween icons (see [halloween-icons.md](halloween-icons.md)): one
 `05_dummy.tpf.dcx` per variant (`menu/hi`, `menu/low`), shipped when Halloween,
-race items or winter gifts is enabled (the gift icon 60415, right after the race items' range, is a third source, see [winter.md](winter.md)). With the flat placeholders it weighed about 0.17 MB
+race items or winter is enabled (the gift icon 60415, right after the race items' range, and the winter theme icons 60416-60417 are the other sources, see [winter.md](winter.md)). With the flat placeholders it weighed about 0.17 MB
 per seed (83 KB per variant), measured with 11 icons, before the item box.
 
 ## Calibration values

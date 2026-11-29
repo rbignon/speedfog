@@ -516,6 +516,14 @@ public static class SpeedFogIds
     public const int RaceItemIconIdMin = 60385;
     public const int RaceItemIconIdMax = 60414;
 
+    /// <summary>Icon ids of the winter theme's Golden Seed (a snowball with a
+    /// snowman's face) and Sacred Tear (a flute of champagne), which
+    /// data/plugins/winter.toml renames: MENU_ItemIcon_60416 and 60417, same
+    /// overlay, right after the winter gift's <see cref="WinterGiftIconId"/>.
+    /// Vanilla iconIds: 383 and 384.</summary>
+    public const int WinterGoldenSeedIcon = 60416;
+    public const int WinterSacredTearIcon = 60417;
+
     // --- FMG text ids (NpcName.fmg entry ids: a separate namespace from
     //     entity ids, event ids and param rows) ---
 

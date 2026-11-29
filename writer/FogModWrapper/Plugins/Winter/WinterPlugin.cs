@@ -2,19 +2,29 @@ using System.Text.Json;
 using FogModWrapper.Common;
 using FogModWrapper.Models;
 using FogModWrapper.Pipeline;
+using FogModWrapper.Plugins.Themes;
 
 namespace FogModWrapper.Plugins.Winter;
 
 /// <summary>
 /// [plugin.winter]: the FogModWrapper side of the winter theme. The static
 /// mod itself is built by StaticModBuilder at bootstrap; here live the text
-/// theme (data/plugins/winter.toml) and, when <c>gifts = true</c>, the winter
-/// gifts (a wrapped gift after every forward fog gate). The only setting is
+/// theme (data/plugins/winter.toml), the icons of the two goods it renames
+/// (the speedfog-icons overlay ships them) and, when <c>gifts = true</c>, the
+/// winter gifts (a wrapped gift after every forward fog gate). The only setting is
 /// <c>gifts</c> (absent or false: off). The catalogue is loaded once, on first
 /// use, because the data dir comes from the Context.
 /// </summary>
 internal sealed class WinterPlugin : SpeedFogPlugin
 {
+    // (goods row, winter icon id): Golden Seed and Sacred Tear, which the
+    // text theme renames to match.
+    private static readonly (int Row, int IconId)[] IconRedirects =
+    {
+        (10010, SpeedFogIds.WinterGoldenSeedIcon),
+        (10020, SpeedFogIds.WinterSacredTearIcon),
+    };
+
     private WinterGiftsCatalog? _catalog;
     private IReadOnlyList<GiftArrival>? _plan;
     private bool _rowsWritten;
@@ -53,6 +63,7 @@ internal sealed class WinterPlugin : SpeedFogPlugin
 
     public override void OnRegulation(Context ctx, RegulationEditor reg)
     {
+        ThemeIconRedirect.ApplyTo(reg, "Winter", IconRedirects);
         if (!Gifts)
             return;
         WinterGiftsRegulationInjector.Inject(reg, Catalog(ctx));
