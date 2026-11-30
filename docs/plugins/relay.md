@@ -494,7 +494,8 @@ the Roundtable Hold: checks 16 and 17 cover it.
     grace, and while a menu is open: note what happens (warp at once, on
     leaving, or never).
 
-Not done yet:
+Done on 2026-11-25, on the zip of a relay seed (graph.json 4.16), without the racing
+mod:
 
 16. **Travel lock on both maps.** Travel lock (1050290503) ON, lock OFF, at
     the Chapel: fast travel is refused from the map screen and from the
@@ -516,3 +517,14 @@ Not done yet:
     (1050297900) ON, quit to the title screen and load: both still ON. Close
     the game, relaunch it and load: both still ON. Start another new
     character: both read OFF.
+
+Results of 16 to 19: the travel lock refuses fast travel on both maps (the
+map screen, the Table of Lost Grace and the Chapel grace) and 1050290502
+follows it; the lock alone leaves the fog gate without a prompt while fast
+travel works; the Roundtable warp lands by the Table of Lost Grace and the
+flag reads OFF afterwards, a death at the Roundtable Hold respawned at the
+Chapel grace, and a warp raised while sitting at a grace or with a menu open
+was reported working (when it fires, at once or on leaving, was not
+recorded); the second flag category behaves as described (1050297923, a
+token flag, kept as well). A connection warp (1050290510) raised at the
+Roundtable Hold also landed in the arena of layer 1.
