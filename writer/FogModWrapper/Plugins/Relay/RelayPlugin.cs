@@ -61,11 +61,12 @@ internal sealed class RelayPlugin : SpeedFogPlugin
         var customWeapons = reg.GetParam("EquipParamCustomWeapon");
         var table = RelayBossLootTable.Load(
             Path.Combine(ctx.Config.DataDir, "plugins", "relay_boss_loot.json"));
-        // The flags the starting items event (CommonEmevdPhase) raises with
-        // the same goods: a lot row carrying one is left out of the loot.
+        // The flags the starting goods put up from the start (the starting
+        // items event of CommonEmevdPhase, and the game's own flag of each
+        // Great Rune held): a lot row carrying one is left out of the loot.
         var entries = RelayLootExporter.Build(
             RelayLootExporter.BossFlags(ctx.GraphData), table, lots, gameArea, customWeapons,
-            StartingItemInjector.AuxiliaryFlags(ctx.GraphData.StartingGoods),
+            StartingItemInjector.FlagsUpFromStart(ctx.GraphData.StartingGoods),
             line => Console.WriteLine($"relay: {line}"));
         RelayLootExporter.AddRuneRows(spEffect, entries);
         var path = Path.Combine(ctx.Config.SeedDir, "relay_loot.json");

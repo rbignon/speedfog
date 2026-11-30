@@ -305,15 +305,22 @@ them.
 
 **Flags raised at game start.** A row whose `getItemFlagId`, or whose given
 slot's `getItemFlagId0N`, is a flag the seed raises at game start is left out
-of the entry: neither its item nor its flag is exported. The starting items
-event raises such flags along with the goods it grants
-(`StartingItemInjector.AuxiliaryFlags`, see `docs/starting-items.md`): each
+of the entry: neither its item nor its flag is exported
+(`StartingItemInjector.FlagsUpFromStart`, see `docs/starting-items.md`). The
+starting items event raises such flags along with the goods it grants: each
 granted whetblade's infusion flag (65610, 65640, 65660, 65680, 65720), the
 Spirit Calling Bell's flag 60110, and the Great Runes flag 182 when two
 restored Great Runes or more are granted. The item randomizer places a
 whetblade or the bell with that same flag as its row's `getItemFlagId`, and
 `UniqueItemNeutralizer` swaps the granted item for a Rune Arc but keeps the
-flag. Such a row is never awarded, since its flag is up from the start, and
+flag. The game raises the others itself: common event 19003130 sets a Great
+Rune's held flag (171 to 176, in the order of the restored runes 191 to 196)
+as soon as the player holds the rune, restored or not, so a granted restored
+rune has its flag up within the first frames, and the item randomizer places
+the unrestored rune (8148 to 8153) on a boss's row with that same flag. That
+the flags read ON on a fresh character was read from the seed's shipped
+event, not seen in game. Such a row is never awarded, since its flag is up
+from the start, and
 the flag being up is no evidence that the game paid the boss: exported, it
 would make a driver take every save for one that already received the boss,
 and give its loot to no teammate. Each row left out prints an information

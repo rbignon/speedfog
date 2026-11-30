@@ -194,6 +194,20 @@ public class StartingItemInjectorTests
         Assert.Equal(raised, StartingItemInjector.AuxiliaryFlags(goods).Order());
     }
 
+    [Theory]
+    // Two restored Great Runes among whetblades and a plain good: their held
+    // flags (171 for Godrick's, 174 for Rykard's) on top of the event's own.
+    [InlineData(new[] { 8970, 191, 194, 100 }, new[] { 171, 174 })]
+    // One alone raises no Great Runes flag (182), but its held flag is up.
+    [InlineData(new[] { 196 }, new[] { 176 })]
+    [InlineData(new[] { 8970, 8158, 100 }, new int[0])]
+    public void FlagsUpFromStart_AddTheHeldFlagOfEachRestoredGreatRune(int[] goods, int[] held)
+    {
+        var expected = StartingItemInjector.AuxiliaryFlags(goods).Concat(held).Order();
+
+        Assert.Equal(expected, StartingItemInjector.FlagsUpFromStart(goods).Order());
+    }
+
     [Fact]
     public void Inject_NullTorrentSkins_EventUnchangedFromBaseline()
     {

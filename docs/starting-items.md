@@ -82,7 +82,9 @@ The vanilla game sets flag 182 only when the player activates 2+ Great Runes at 
 
 ## Auxiliary Flags and Item Lots
 
-`StartingItemInjector.AuxiliaryFlags` returns the auxiliary flags the event raises for a goods list (the three sections above), from the same per-good mapping and Great Runes count the event uses. These flags are up from the start of a run, so an item lot row carrying one as its acquisition flag is never awarded: the item randomizer places a whetblade or the bell with that flag as its row's `getItemFlagId`, and `UniqueItemNeutralizer` keeps the flag when it swaps a granted one for a Rune Arc. The relay plugin's boss loot export leaves such rows out (`docs/plugins/relay.md`, "Boss loot").
+`StartingItemInjector.AuxiliaryFlags` returns the auxiliary flags the event raises for a goods list (the three sections above), from the same per-good mapping and Great Runes count the event uses. These flags are up from the start of a run, so an item lot row carrying one as its acquisition flag is never awarded: the item randomizer places a whetblade or the bell with that flag as its row's `getItemFlagId`, and `UniqueItemNeutralizer` keeps the flag when it swaps a granted one for a Rune Arc.
+
+`StartingItemInjector.FlagsUpFromStart` adds the flags the game raises on its own for those goods: the held flag of each restored Great Rune granted (171 for good 191, up to 176 for good 196), which common event 19003130 sets as soon as the rune is held, and which the item randomizer gives the lot row of the matching unrestored rune (8148 to 8153). The relay plugin's boss loot export leaves the rows carrying any of these flags out (`docs/plugins/relay.md`, "Boss loot").
 
 ## Starting Runes (StartingRuneInjector)
 

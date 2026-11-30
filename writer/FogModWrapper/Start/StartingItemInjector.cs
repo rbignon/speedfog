@@ -106,6 +106,29 @@ public static class StartingItemInjector
         return flags;
     }
 
+    // The game's own flag of a Great Rune held (171 to 176, in the order of
+    // the restored runes' good ids 191 to 196). Common event 19003130 raises
+    // a rune's flag as soon as the player holds it, restored or not, and the
+    // item randomizer gives the unrestored rune's lot row that same flag.
+    private const int GREAT_RUNE_HELD_FLAG_BASE = 171;
+    private const int FIRST_GREAT_RUNE_GOOD_ID = 191;
+
+    /// <summary>
+    /// Every flag <paramref name="goodIds"/> put up from the start of a run:
+    /// the ones the delivery event raises (<see cref="AuxiliaryFlags"/>) and,
+    /// for each restored Great Rune among them, the flag the game raises on
+    /// its own once the rune is held. An item lot row the item randomizer
+    /// gave one of them as its acquisition flag is never awarded.
+    /// </summary>
+    public static IReadOnlySet<int> FlagsUpFromStart(IEnumerable<int> goodIds)
+    {
+        var goods = goodIds.ToList();
+        var flags = AuxiliaryFlags(goods).ToHashSet();
+        foreach (int id in goods.Where(GreatRuneGoodIds.Contains))
+            flags.Add(GREAT_RUNE_HELD_FLAG_BASE + (id - FIRST_GREAT_RUNE_GOOD_ID));
+        return flags;
+    }
+
     /// <summary>The flag the delivery event raises along with one good, null
     /// for a good without one.</summary>
     private static int? AuxiliaryFlag(int goodId) =>
