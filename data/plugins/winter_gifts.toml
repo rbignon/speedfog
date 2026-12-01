@@ -65,8 +65,8 @@ fr_name = "Bottes de sept lieues"
 kind = "bonus"
 weight = 15
 duration = "zone"
-reveal = "Seven-League Boots: equip load x2 until the next fog gate"
-fr_reveal = "Bottes de sept lieues : charge d'équipement x2 jusqu'au prochain brouillard"
+reveal = "Seven-League Boots: max equip load x2 until the next fog gate"
+fr_reveal = "Bottes de sept lieues : charge d'équipement max x2 jusqu'au prochain brouillard"
 effect = { id = 1451005, template = 10600, fields = { equipWeightChangeRate = 2.0 } }
 
 [[gift]]

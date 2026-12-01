@@ -229,7 +229,7 @@ when blank):
 | `warm_wool` | bonus | zone | | all damage cut rates 0.6 (-40% damage taken) |
 | `mulled_wine` | bonus | zone | | health regeneration, `changeHpPoint = -3` per second (negative heals) |
 | `gold_coins` | bonus | zone | `boss_arena`, `major_boss` | runes gained x2 |
-| `seven_league_boots` | bonus | zone | | equip load x2 |
+| `seven_league_boots` | bonus | zone | | max equip load x2 |
 | `shepherds_star` | bonus | zone | | attack power x1.4 (all five types) |
 | `candy_cane` | bonus | instant | all but `final_boss` | 10000 runes |
 | `christmas_night` | malus | zone | | darkness (gparam override, no effect row) |
@@ -240,7 +240,7 @@ when blank):
 
 The resulting odds of a random draw: 68% bonus, 26% malus, 6% neutral at a
 boss cluster; 64%, 29%, 7% at a dungeon (no Gold Coins). The final boss
-draws among the five combat bonuses. Big Sweater (equip load x0.35, effect
+draws among the five combat bonuses. Big Sweater (max equip load x0.35, effect
 1451008) was removed on 2026-11-29 as too punishing.
 
 ### Mechanism
