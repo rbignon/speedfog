@@ -317,11 +317,11 @@ flag. The game raises the others itself: common event 19003130 sets a Great
 Rune's held flag (171 to 176, in the order of the restored runes 191 to 196)
 as soon as the player holds the rune, restored or not, so a granted restored
 rune has its flag up within the first frames, and the item randomizer places
-the unrestored rune (8148 to 8153) on a boss's row with that same flag. That
-the flags read ON on a fresh character was read from the seed's shipped
-event, not seen in game. Such a row is never awarded, since its flag is up
-from the start, and
-the flag being up is no evidence that the game paid the boss: exported, it
+the unrestored rune (8148 to 8153) on a boss's row with that same flag. Flag
+174 was read ON on a new character (in-game check 20); the five others rest
+on the same event, as the seed ships it, and were not read in game. Such a
+row is never awarded, since its flag is up from the start, and the flag
+being up is no evidence that the game paid the boss: exported, it
 would make a driver take every save for one that already received the boss,
 and give its loot to no teammate. Each row left out prints an information
 line (below).
@@ -535,3 +535,15 @@ was reported working (when it fires, at once or on leaving, was not
 recorded); the second flag category behaves as described (1050297923, a
 token flag, kept as well). A connection warp (1050290510) raised at the
 Roundtable Hold also landed in the arena of layer 1.
+
+Done on 2026-12-01:
+
+20. **Great Rune held flag.** On a new character of a seed that grants the
+    restored Great Runes (`great_runes = true`), read a held flag (171 to
+    176) before picking anything up: it reads ON. The boss loot export
+    leaves out the rows carrying these flags on that ground ("Flags raised
+    at game start").
+
+Result of 20: flag 174 read ON on a new character. Flags 171 to 173, 175 and
+176 were not read; the seed, and whether the racing mod ran, were not
+recorded.
