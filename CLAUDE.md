@@ -64,6 +64,7 @@ speedfog/
 │   ├── tarnished.py         # Tarnished Pack showcase: class loadout + Torrent skin draws
 │   ├── race_items.py        # Race items catalog loader (data/plugins/race_items.toml -> graph.json race_items)
 │   ├── relay_loot.py        # Merge FogModWrapper's relay_loot.json (each boss's loot) into graph.json relay.loot after the build, then delete it
+│   ├── relay_music.py       # Merge FogModWrapper's relay_music.json (each boss's music flag and heat-up flags) into graph.json relay.music after the build, then delete it
 │   ├── winter_gifts.py      # Winter gifts catalogue loader (data/plugins/winter_gifts.toml) + per-entrance gift draw (per entered cluster type, bonuses only behind the start and into the final boss; graph.json winter_gifts)
 │   ├── boss_arena_constraints.py  # Boss/arena tag model, compat check, matcher
 │   ├── fog_mod.py           # FogMod wrapper (runs FogModWrapper.exe)
@@ -190,7 +191,7 @@ speedfog/
 │   │   │   ├── Weather/     # WeatherPlugin + WeatherInjector (force weather / pin clock hour)
 │   │   │   ├── RaceItems/   # RaceItemsPlugin + injectors (regulation rows and talisman gift lots, EMEVD use, removal and talisman gift events, texts) for [plugin.race_items]
 │   │   │   ├── Winter/      # WinterPlugin (text theme and its two item icons, winter gifts) + WinterGiftsPlan (arrival plan, arrival flags in RegionToFlags) + WinterGiftsRegulationInjector + WinterGiftsEmevdInjector + WinterGiftsTextInjector for [plugin.winter] (catalogue loader: FogModWrapper.Core/Plugins/Winter/WinterGiftsCatalog.cs)
-│   │   │   ├── Relay/       # RelayPlugin + RelayInjector (lock wait and check in events with a graph warp, flag-driven warp events to connections, the Chapel and the Roundtable Hold, Chapel and Roundtable fast travel gate following the travel lock, page flag event) + RelayLootExporter (each boss's runes and lot items read from the final regulation, rune SpEffect rows, relay_loot.json) for [plugin.relay]
+│   │   │   ├── Relay/       # RelayPlugin + RelayInjector (lock wait and check in events with a graph warp, flag-driven warp events to connections, the Chapel and the Roundtable Hold, Chapel and Roundtable fast travel gate following the travel lock, page flag event, boss music events playing each theme and its movements on flags) + RelayLootExporter (each boss's runes and lot items read from the final regulation, rune SpEffect rows, relay_loot.json) + RelayMusicScanner (each boss's music id and heat-up flags read from the compiled events, table of themes) + RelayMusicExporter (relay_music.json) for [plugin.relay]
 │   │   │   └── Halloween/   # HalloweenPlugin and its injectors
 │   │   │       ├── HalloweenPlugin.cs  # Hooks, parsed settings, jumpscare plan, regulation-to-MSB row guards
 │   │   │       ├── HalloweenPluginSettings.cs  # Parse [plugin.halloween] parameters
@@ -281,7 +282,7 @@ speedfog/
 │       ├── halloween-darkness.md  # Halloween evergaol lighting over the whole run
 │       ├── halloween-jumpscares.md  # Halloween jumpscares: Aging Untouchable warping onto the player in drawn dungeon layers
 │       ├── race-items.md    # Race items: Mario Kart style goods, SpEffects, flags, texts, icons, in-game checks
-│       ├── relay.md         # Relay: flag-driven lock on graph warps, travel lock on fast travel from the Chapel and the Roundtable Hold, warps to connection entrances, the Chapel and the Roundtable Hold, second flag category, boss loot export, in-game checks
+│       ├── relay.md         # Relay: flag-driven lock on graph warps, travel lock on fast travel from the Chapel and the Roundtable Hold, warps to connection entrances, the Chapel and the Roundtable Hold, second flag category, boss loot export, boss music events and export, in-game checks
 │       └── weather.md       # Weather plugin: force weather + pin clock hour
 ├── SoulsFormats/            # SoulsFormatsNEXT git submodule (used by StaticModBuilder)
 └── output/                  # Generated mod (gitignored, self-contained)
@@ -334,7 +335,7 @@ speedfog/
 | `docs/plugins/halloween-jumpscares.md` | Halloween jumpscares: layer draw (JumpscarePlanner), hidden c5280 actors, warp-onto-player event, ids, owed in-game checks |
 | `docs/plugins/halloween-darkness.md` | Halloween darkness: vanilla evergaol gparam override re-applied from common.emevd, area interactions, rejected custom-gparam approach, owed in-game checks |
 | `docs/plugins/winter.md` | Winter plugin: static mod built at bootstrap (scan of the vertex layouts, two matbin binders, 282 frosted half-resolution TPFs), `[plugin.winter]` + weather companion, text theme (Christmas, New Year and winter boss names and banners, Golden Seed and Sacred Tear renames with their icons), winter gifts (`gifts = true`: a wrapped gift after every fog gate, delivered once per entrance, catalogue, mechanism, ids and flags, deployment, owed in-game pass), racing activation lines, `WINTER FAILED` and `--no-winter`, measured sizes and times, validation status (offline diff against the spike, in-game pass done November 2026, Roundtable Hold floor and stairs, Castle Morne, `_Skin_PaintDecal` and Rennala floor passes owed), deferred families and trees |
-| `docs/plugins/relay.md` | Relay plugin: lock flag on graph warps, travel lock and the Chapel and Roundtable fast travel gate, per-connection, Chapel and Roundtable warp events, flag derivation, second flag category (loot, token and page flags), boss loot export (lot table and its regeneration, warnings, graph.json merge), in-game checks |
+| `docs/plugins/relay.md` | Relay plugin: lock flag on graph warps, travel lock and the Chapel and Roundtable fast travel gate, per-connection, Chapel and Roundtable warp events, flag derivation, second flag category (loot, token and page flags), boss loot export (lot table and its regeneration, warnings, graph.json merge), boss music (reading from the compiled events, the plugin's table, themes, flags, events, graph.json merge), in-game checks |
 | `docs/plugins/race-items.md` | Race items plugin: goods and item tables, reserved ids and flags, goods/SpEffect rows, use and removal events, texts, icon replacement, calibration values, in-game checks |
 | `docs/plugins/weather.md` | Weather plugin: force weather + pin clock hour, accepted names, event mechanism |
 | `reference/fogrando-src/GameDataWriterE.cs` | Main FogRando writer (5639 lines) |
