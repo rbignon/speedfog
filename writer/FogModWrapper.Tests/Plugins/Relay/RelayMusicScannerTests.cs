@@ -40,9 +40,11 @@ public class RelayMusicScannerTests
     private static EMEVD.Instruction IfFlag(int flag) =>
         new(3, 0, new byte[] { 0, 1, 0, 0 }.Concat(BitConverter.GetBytes(flag)).ToArray());
 
-    private static EMEVD MidraFile(int[] states, int waitFlag = 28002823, int musicId = 505000)
+    private static EMEVD MidraFile(
+        int[] states, int waitFlag = 28002823, int musicId = 505000, int heat1 = 28002802)
     {
-        var emevd = File0(EmevdHelper.InitializeEvent(28002830, 28000800, musicId, 1, 2));
+        var emevd = File0(EmevdHelper.InitializeEvent(
+            28002830, 28000800, musicId, 28002805, 28002806, 28002801, heat1, 1, 0));
         var evt = new EMEVD.Event(28002830);
         foreach (var s in states)
             evt.Instructions.Add(Bgm(s));
@@ -80,12 +82,23 @@ public class RelayMusicScannerTests
     {
         var scanner = new RelayMusicScanner();
         scanner.Scan(File0(
-            Init(9005822, 34130800, 930000, 34132805, 34132806, 34132802, 0, 0),
-            Init(9005822, 34130800, 356000, 34132805, 34132806, 0, 0, 0)));
+            Init(9005822, 34130800, 930000, 34132805, 34132806, 0, 34132802, 0, 0),
+            Init(9005822, 34130800, 356000, 34132805, 34132806, 0, 0, 0, 0)));
 
         Assert.Equal(356000, scanner.Instances[34130800].MusicId);
         Assert.Empty(scanner.Instances[34130800].HeatUpFlags);
         Assert.Empty(scanner.Disagreements);
+    }
+
+    [Fact]
+    public void Scan_ASecondHeatUpFlagWithoutAFirstIsDropped()
+    {
+        var scanner = new RelayMusicScanner();
+        scanner.Scan(File0(
+            Init(9005824, 2050480800, 523000, 2050482805, 2050482806, 0, 0, 2050482803, 0, 0)));
+
+        Assert.Equal(523000, scanner.Instances[2050480800].MusicId);
+        Assert.Empty(scanner.Instances[2050480800].HeatUpFlags);
     }
 
     [Fact]
@@ -182,10 +195,12 @@ public class RelayMusicScannerTests
     [InlineData(new[] { 1 }, 28002823, 505000)]          // no state 2
     [InlineData(new[] { 1, 2 }, 28002824, 505000)]       // not waiting on the third movement
     [InlineData(new[] { 1, 2 }, 28002823, 505001)]       // started with another music id
-    public void Scan_MidraIsNotProvenWhenTheEventChanged(int[] states, int waitFlag, int musicId)
+    [InlineData(new[] { 1, 2 }, 28002823, 505000, 28002803)] // another first heat-up flag
+    public void Scan_MidraIsNotProvenWhenTheEventChanged(
+        int[] states, int waitFlag, int musicId, int heat1 = 28002802)
     {
         var scanner = new RelayMusicScanner();
-        scanner.Scan(MidraFile(states, waitFlag, musicId));
+        scanner.Scan(MidraFile(states, waitFlag, musicId, heat1));
         Assert.False(scanner.MidraProven);
     }
 

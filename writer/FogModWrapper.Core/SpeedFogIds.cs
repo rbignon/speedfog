@@ -7,7 +7,8 @@ namespace FogModWrapper;
 /// SpeedFogIdsTests asserts they never overlap.
 ///
 /// Bands:
-/// - Event IDs live in the 7558600xx-7558672xx band, safely below FogMod's
+/// - Event IDs live in the 755860000-755868699 band (the last range being
+///   the relay music events, 755868000 to 755868699), safely below FogMod's
 ///   entity/region base (see FogModEntityMin).
 /// - Auxiliary flags live at the top of FogMod's 104029xxxx flag band
 ///   (9000+), which FogMod's own allocator does not reach.

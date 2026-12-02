@@ -502,7 +502,7 @@ generator that moves their music is noticed:
 | Boss | Entry | Checked in the compiled events |
 |------|-------|--------------------------------|
 | Malenia (15000800) | Her standard instance, keyed on 15002800 instead of her defeat flag | That instance exists |
-| Midra (28000800) | Music id 505000, heat-up flags 28002802 and 28002823, heat-only | In a single file (the game's is `m28_00_00_00`): map event 28002830 is started (`InitializeEvent`, 2000[0]) with 28000800 and 505000 as its first two arguments, and it sets the boss music (2010[10]) with states 1 and 2, never with state 0, and has a condition (3[0]) on flag 28002823 |
+| Midra (28000800) | Music id 505000, heat-up flags 28002802 and 28002823, heat-only | In a single file (the game's is `m28_00_00_00`): map event 28002830 is started (`InitializeEvent`, 2000[0]) with 28000800 and 505000 as its first two arguments and 28002802 (the first heat-up flag) as its sixth, and it sets the boss music (2010[10]) with states 1 and 2, never with state 0, and has a condition (3[0]) on flag 28002823 |
 
 ```
 relay: Malenia's music instance (15002800) is not in the built events

@@ -52,10 +52,11 @@ public sealed class RelayMusicScanner
                     if (eventId is 9005822 or 9005823 or 9005824)
                         ReadInstance(found, eventId, data);
                 }
-                else if (instr.Bank == 2000 && instr.ID == 0 && data.Length >= 16
+                else if (instr.Bank == 2000 && instr.ID == 0 && data.Length >= 32
                     && BitConverter.ToInt32(data, 4) == MidraEvent
                     && BitConverter.ToInt32(data, 8) == MidraFlag
-                    && BitConverter.ToInt32(data, 12) == MidraMusicId)
+                    && BitConverter.ToInt32(data, 12) == MidraMusicId
+                    && BitConverter.ToInt32(data, 28) == MidraSecondFlag)
                 {
                     startsMidra = true;
                 }
