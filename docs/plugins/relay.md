@@ -470,7 +470,11 @@ boss included, each flag once (`RelayMusicScanner.BossFlags`). Unlike the
 loot, a flag two nodes carry keeps its entry.
 
 **Reading.** `RelayMusicScanner.Scan` runs from the `OnPatchEmevd` hook on
-every EMEVD file, every map file then common.emevd, before the lock patch.
+the EMEVD files of the mod's event directory, every map file then
+common.emevd, before the lock patch. Those are the maps FogMod wrote (480 of
+the game's 486 map files on a recent seed): a boss whose map is not among
+them gets the "no boss music found" warning. None of today's bosses is in
+that case.
 It reads every event of a file, not only event 0 (a map starts its boss
 music in event 0 or in event 50). A boss's music is an instance of one of
 the three standard boss music events, common events 9005822, 9005823 and
@@ -749,3 +753,44 @@ Done on 2026-12-01:
 Result of 20: flag 174 read ON on a new character. Flags 171 to 173, 175 and
 176 were not read; the seed, and whether the racing mod ran, were not
 recorded.
+
+Done on 2026-12-02, on hand-built test packs (a seed plus throwaway events in
+common.emevd, flags raised by hand), without the racing mod:
+
+21. **Boss theme at the Roundtable Hold.** `SetBossBgm(id, 0)` run at the
+    Roundtable Hold stops the Roundtable loop and plays the boss theme; a
+    second start without a stop replaces the first theme. State -1 stops the
+    theme and gives the loop back; state -2 leaves no music at all, so the
+    plugin never writes it.
+22. **Movements.** State 1 after a start plays the phase 2 variation; a start
+    of a theme in its heat up plays phase 1 again. With the music flag up, a
+    first heat flag gives phase 2 and lowering it gives phase 1 again; a
+    second heat flag on top (a theme that has a third movement) gives the
+    third movement; lowering the second alone changes nothing, then lowering
+    the first gives phase 1. The heat flags raised before the music flag
+    give the movement of the highest one. The music flag lowered with heat
+    flags still up stops the theme, brings the loop back and starts nothing
+    again.
+23. **Any theme plays there.** The themes of other maps and of the DLC
+    (Margit, a catacombs boss, Radahn, Elden Beast, Rellana, Radahn Consort)
+    all play at the Roundtable Hold: the music does not depend on the loaded
+    map. A level music row given to `SetBossBgm` does nothing.
+24. **Midra.** His theme (505000), state 0, plays the mini Midra music. In
+    the heat-only shape the music flag alone changes nothing; heat flag 1
+    gives the boss's first part, then heat flag 2 its second; lowering heat
+    flag 2 then heat flag 1 changes nothing, then the loop comes back.
+25. **Temporary flags.** A theme does not survive a loading screen. Flags
+    raised then a quit-out: the loop plays after the load and the flags read
+    OFF. The music flag up, then a rest at the Table of Lost Grace: the loop
+    replaces the theme and the flag reads OFF, so a rest clears temporary
+    flags with no loading screen.
+
+Open, on a generated seed (the one of a relay_test build with graph.json
+4.20):
+
+26. **Boss music on the seed.** At the Roundtable Hold, raise the `flag` of
+    one boss of `relay.music.bosses` in graph.json (1050292000 and up): its
+    theme plays and replaces the loop. Raise the two flags of
+    `relay.music.heat_flags` (1050292900, then 1050292901) one after the
+    other: the movements follow, as in check 22. Lower the boss's flag: the
+    loop comes back.

@@ -17,7 +17,7 @@ offset   = flag_id % 1000 = 400
 
 Each category page stores 1000 flags as a bitfield (125 bytes). **Only pre-allocated categories exist at runtime.** Writing to a flag whose category doesn't exist is a **silent no-op** -- no crash, no error, just nothing happens.
 
-Categories are allocated when EMEVD instructions reference them. SpeedFog's use of category 1040299 confirmed this: flags 1040299000-002 work in practice because FogRando's EMEVD references that category. Similarly, SpeedFog's dedicated categories (1050290 and 1050294) become live as soon as our injected EMEVD events reference them. Category 1050297 holds only flags the racing mod writes, so the relay plugin adds an event that sets its page flag 1050297999 for that purpose alone.
+Categories are allocated when EMEVD instructions reference them. SpeedFog's use of category 1040299 confirmed this: flags 1040299000-002 work in practice because FogRando's EMEVD references that category. Similarly, SpeedFog's dedicated categories (1050290, 1050292 and 1050294) become live as soon as our injected EMEVD events reference them (category 1050292 through the relay music page event, which sets 1050292999 and exists only when the seed has at least one boss theme). Category 1050297 holds only flags the racing mod writes, so the relay plugin adds an event that sets its page flag 1050297999 for that purpose alone.
 
 ### Flag behavior by last four digits
 
@@ -206,7 +206,7 @@ ids, per FMG file).
 ## Risks & Constraints
 
 - **1000 flag budget**: Offsets 0-999 in category 1050294 give 1000 zone tracking flags. Sufficient for large DAGs (60+ layers).
-- **Category allocation**: Categories 1050290 and 1050294 are activated by our injected EMEVD events, category 1050299 by the talisman page event, category 1050297 by the relay's page flag event, category 1050298 by the winter gift arrival events. No prior FogRando allocation needed, but if EMEVD injection fails these flags become silent no-ops.
+- **Category allocation**: Categories 1050290 and 1050294 are activated by our injected EMEVD events, category 1050292 by the relay music page event (flag 1050292999, present only when the seed has at least one boss theme), category 1050299 by the talisman page event, category 1050297 by the relay's page flag event, category 1050298 by the winter gift arrival events. No prior FogRando allocation needed, but if EMEVD injection fails these flags become silent no-ops.
 - **FogRando legacy flags**: Flags 1040292051 and 1040299000-002 depend on FogRando's category allocation. Check on FogRando updates if these stop working.
 
 ## References
