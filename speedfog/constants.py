@@ -33,7 +33,9 @@ from __future__ import annotations
 #       applies once when the item lands, after its effect)
 # 4.19: race_items talismans gain give_flag (raised by the racing mod to award
 #       the stolen talisman to the thief through an item lot, with its popup)
-GRAPH_JSON_VERSION = "4.19"
+# 4.20: relay gains music (the flags that play each boss's theme and its
+#       movements, merged from FogModWrapper's relay_music.json after the build)
+GRAPH_JSON_VERSION = "4.20"
 
 # SpeedFog's dedicated flag base: 1050290000 (m60_50_29_00, unclaimed).
 # Saved flags (4xxx): zone tracking, finish event, death markers.

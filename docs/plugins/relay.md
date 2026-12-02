@@ -6,8 +6,11 @@ lock on fast travel from the Chapel and the Roundtable Hold, a warp to the
 entrance of any connection, a warp back to the Chapel grace and a warp to the
 Roundtable Hold. The build also exports what each boss of the graph but the
 final one gives (runes and items), so the driver can hand a boss's loot to
-the teammates of the runner who killed it. This is the seed side of relay
-races, where a team's runners take turns on one run. Opt-in via config:
+the teammates of the runner who killed it, and adds events that play any
+boss's theme, and its later movements, while the driver raises flags, so the
+driver can let a player hear the fight another player is in. This is the
+seed side of relay races, where a team's runners take turns on one run.
+Opt-in via config:
 
 ```toml
 [plugin.relay]
@@ -20,10 +23,11 @@ and with the travel lock OFF fast travel is as it is without it.
 
 ## Flags
 
-All saved (`SpeedFogIds`): the locks and the warp flags in category 1050290,
-the loot, token and page flags in category 1050297 ("Second flag category"
-below). Nothing in the seed raises the driver's flags: they are driven from
-outside EMEVD.
+From `SpeedFogIds`. Saved: the locks and the warp flags in category
+1050290, the loot, token and page flags in category 1050297 ("Second flag
+category" below). Temporary: the boss music flags in category 1050292 ("Boss
+music" below). Nothing in the seed raises the driver's flags: they are
+driven from outside EMEVD.
 
 | Flag | Effect |
 |------|--------|
@@ -34,16 +38,21 @@ outside EMEVD.
 | 1050290510 + n (connection warp) | Raised: warps the player to the entrance of connection n, then clears itself |
 | 1050297000 + i (loot received) | Never read by the seed: the driver's record that it gave loot entry i ("Boss loot") |
 | 1050297900 + b (token) | Never read by the seed: bit b of a 24-bit value the driver writes into a save to recognize it |
+| 1050292000 + k (music) | While ON, the theme k plays; lowered, it stops ("Boss music") |
+| 1050292900 (heat 1) | ON with a music flag: the theme's second movement |
+| 1050292901 (heat 2) | ON with a music flag: the theme's third movement |
 
 The ids are published in `graph.json` under `relay` (`lock_flag`,
 `chapel_warp_flag`, `travel_lock_flag`, `roundtable_warp_flag`,
 `warp_flag_base`, `zone_flag_base`, `warp_flag_count`, `token_flag_base`,
 `token_bits`), each loot flag in its entry of `relay.loot`
-(`received_flag`), and a driver reads them there instead of mirroring them.
+(`received_flag`), the music flag of each boss in `relay.music` (`flag`)
+with the two heat flags (`heat_flags`), and a driver reads them there
+instead of mirroring them.
 
-Flags 1050290502 (the fast travel gate below) and 1050297999 (the page
-flag, "Second flag category") are the plugin's own: a driver never writes
-them.
+Flags 1050290502 (the fast travel gate below), 1050297999 (the page flag,
+"Second flag category") and 1050292999 (the music page flag, "Boss music")
+are the plugin's own: a driver never writes them.
 
 The lock and the travel lock are separate so that a driver can make the
 fog gates inert without closing fast travel:
@@ -447,6 +456,199 @@ boss flags of `graph.json` by the rule of "Which bosses" above (the error
 names the flags missing and those in excess), or when a file cannot be
 written or deleted. With `--no-build` nothing is built or merged, and the
 block has no `loot`.
+
+## Boss music
+
+The seed plays the theme of any boss of the graph, and its later movements,
+while a driver keeps flags raised, wherever the player stands: a driver can
+let a player hear the fight another player is in. The build reads each
+boss's music from the seed's compiled events, adds the events that play it
+to common.emevd and publishes its flags in `graph.json` (`relay.music`).
+
+**Which bosses.** Every node of the graph with a `defeat_flag`, the final
+boss included, each flag once (`RelayMusicScanner.BossFlags`). Unlike the
+loot, a flag two nodes carry keeps its entry.
+
+**Reading.** `RelayMusicScanner.Scan` runs from the `OnPatchEmevd` hook on
+every EMEVD file, every map file then common.emevd, before the lock patch.
+It reads every event of a file, not only event 0 (a map starts its boss
+music in event 0 or in event 50). A boss's music is an instance of one of
+the three standard boss music events, common events 9005822, 9005823 and
+9005824, started by an `InitializeCommonEvent` (2000[6]) whose arguments
+give:
+
+| Argument | Read as |
+|----------|---------|
+| 0 | The key flag: the instance belongs to the boss whose `defeat_flag` it is |
+| 1 | The music id; an instance whose id is 0 is not read |
+| 5 | The first heat-up flag, the game's flag of the fight's second movement (0: none) |
+| 6 | 9005823 and 9005824 only: the second heat-up flag, of the third movement (0: none; read only with a first) |
+
+Any other event is not read. When a file starts several instances for one
+key, the last one in the file's event order gives the id and the heat-up
+flags. When two files give one key different instances, the file scanned
+last gives them and the build warns, naming the boss.
+
+**The plugin's table.** Two bosses are not found that way, and
+`RelayMusicScanner` describes them by their defeat flag. The build checks
+each against the compiled events when the boss is in the graph, and fails
+when the check does not hold, so that a change of the game or of the
+generator that moves their music is noticed:
+
+| Boss | Entry | Checked in the compiled events |
+|------|-------|--------------------------------|
+| Malenia (15000800) | Her standard instance, keyed on 15002800 instead of her defeat flag | That instance exists |
+| Midra (28000800) | Music id 505000, heat-up flags 28002802 and 28002823, heat-only | In a single file (the game's is `m28_00_00_00`): map event 28002830 is started (`InitializeEvent`, 2000[0]) with 28000800 and 505000 as its first two arguments, and it sets the boss music (2010[10]) with states 1 and 2, never with state 0, and has a condition (3[0]) on flag 28002823 |
+
+```
+relay: Malenia's music instance (15002800) is not in the built events
+relay: Midra's music event (28000800) no longer reads as the plugin's table says
+```
+
+**Warnings.** A boss with no music found gets no entry. Neither this nor a
+disagreement between two files fails the build:
+
+```
+Warning: relay: no boss music found for <flag>
+Warning: relay: boss music of <flag> differs between two maps
+```
+
+**Themes.** A theme is one distinct music id. The themes are numbered k = 0,
+1, ... in ascending music id, and theme k is driven by its music flag
+1050292000 + k: bosses of one music id share their theme and its flag. The
+music flags hold 200 themes; more fail the build (`relay: <n> boss themes,
+the music flags hold 200`). A theme gets its heat 1 event when one of its
+bosses has a first heat-up flag, its heat 2 event when one has a second.
+
+A theme is heat-only when one of its bosses is (Midra): its events never
+issue state 0, so it plays from state 1, at the first heat up, and the music
+flag alone plays nothing. Midra's own event never issues state 0 of his
+theme either, only states 1 and 2.
+
+**Flags.** Category 1050292 is temporary (last four digits 2xxx, see
+`docs/event-flags.md`): its flags fall at every area reload and at a rest,
+so a raised flag never outlives a load or a quit-out.
+
+| Flags | Use |
+|-------|-----|
+| 1050292000 to 1050292199 | Music flag of theme k, 1050292000 + k |
+| 1050292900 | Heat flag 1: raised with a music flag, the theme's second movement |
+| 1050292901 | Heat flag 2: raised with a music flag, the theme's third movement |
+| 1050292999 | Page flag |
+
+**Events.** `RelayInjector.InjectMusicEvents` adds to common.emevd, in the
+event range `RelayMusicEvents` (755868000+), the page event at slot 0 and,
+for theme k, its music event at slot 1 + 3k, its heat 1 event at slot 2 + 3k
+and its heat 2 event at slot 3 + 3k. A seed with no theme gets none of them,
+page event included. Below, `M` is the theme's music flag and `ID` its music
+id.
+
+The page event touches the category so that the game allocates it, as in
+"Second flag category" above:
+
+```
+SetEventFlag(EventFlag, 1050292999, ON)
+EndUnconditionally(EventEndType.End)
+```
+
+The music event starts the theme while `M` is up and stops it when `M`
+falls; a heat-only theme leaves out the start, `SetBossBgm(ID, 0)`:
+
+```
+IfEventFlag(MAIN, ON, EventFlag, M)
+SetBossBgm(ID, 0)
+IfEventFlag(MAIN, OFF, EventFlag, M)
+SetBossBgm(ID, -1)
+WaitFixedTimeFrames(1)
+EndUnconditionally(EventEndType.Restart)
+```
+
+The heat 1 event plays the second movement while `M` and heat flag 1 are both
+up; when either falls, it goes back to the first movement if `M` is still
+up. For a heat-only theme the skip and the start that follow the second
+condition group are one stop instead, `SetBossBgm(ID, -1)`:
+
+```
+IfEventFlag(AND_01, ON, EventFlag, M)
+IfEventFlag(AND_01, ON, EventFlag, 1050292900)
+IfConditionGroup(MAIN, PASS, AND_01)
+WaitFixedTimeFrames(1)
+SetBossBgm(ID, 1)
+IfEventFlag(OR_01, OFF, EventFlag, M)
+IfEventFlag(OR_01, OFF, EventFlag, 1050292900)
+IfConditionGroup(MAIN, PASS, OR_01)
+SkipIfEventFlag(1, OFF, EventFlag, M)
+SetBossBgm(ID, 0)
+WaitFixedTimeFrames(1)
+EndUnconditionally(EventEndType.Restart)
+```
+
+The heat 2 event plays the third movement while `M` and heat flag 2 are both
+up, and does nothing when either falls: heat flag 2 lowered alone leaves the
+third movement playing until heat flag 1 or the music flag falls.
+
+```
+IfEventFlag(AND_01, ON, EventFlag, M)
+IfEventFlag(AND_01, ON, EventFlag, 1050292901)
+IfConditionGroup(MAIN, PASS, AND_01)
+WaitFixedTimeFrames(2)
+SetBossBgm(ID, 2)
+IfEventFlag(OR_01, OFF, EventFlag, M)
+IfEventFlag(OR_01, OFF, EventFlag, 1050292901)
+IfConditionGroup(MAIN, PASS, OR_01)
+WaitFixedTimeFrames(1)
+EndUnconditionally(EventEndType.Restart)
+```
+
+The heat events wait one and two frames before they act, so flags raised on
+one frame, in any order, play the movement of the highest heat flag raised.
+`SetBossBgm` is instruction 2010[10] (`Set Boss BGM`); its stop, state -1,
+brings back the music that was playing (the Roundtable Hold's, in game). The
+plugin never writes state -2, which leaves no music at all.
+
+These shapes were checked in game on 2026-12-02, in hand-built events on
+flags of this category: the music flag plays the theme and, lowered with the
+heat flags still up, stops it; heat flag 1 plays the second movement and,
+lowered alone, the first again; heat flag 2 plays the third; heat flags
+raised before the music flag give the movement of the highest; a quit-out,
+or a rest at the Table of Lost Grace, stops the theme and clears the flags.
+On Midra's heat-only theme, the music flag alone changes nothing, heat flag
+1 plays the boss's first part and heat flag 2 its second, and with heat flag
+2 lowered, lowering heat flag 1 stops the theme.
+
+**Side file and merge.** In its `OnCommonEmevd` hook, after its other events,
+the plugin builds the table (`RelayMusicScanner.Build`), adds the events,
+writes the table to `<seed dir>/relay_music.json` (`RelayMusicExporter.Write`)
+and prints `relay: music for <n> bosses, <m> themes`. As for the loot, the
+generator deletes a `relay_music.json` already in the seed directory before
+running FogModWrapper (`remove_relay_music`), so that the merge only reads
+the file of this build. Once it returns, after the loot,
+`speedfog/relay_music.py` (`patch_graph_relay_music`) merges the file into
+`graph.json`'s `relay` block as `music` and deletes it:
+
+```json
+"music": {
+  "heat_flags": [1050292900, 1050292901],
+  "bosses": {
+    "10000800":   { "flag": 1050292000, "heat_up_flags": [10002802] },
+    "34130800":   { "flag": 1050292001, "heat_up_flags": [] },
+    "2050480800": { "flag": 1050292002, "heat_up_flags": [2050482802, 2050482803] }
+  }
+}
+```
+
+`bosses` is keyed by defeat flag, as a decimal string, in ascending flag
+order. `flag` is the music flag of the boss's theme; `heat_up_flags` are the
+game's flags of its second and third movements, none, one or two and never
+0, which a driver reads to follow the fight; `heat_flags` are the two heat
+flags, in order. The merge fails the generation when the file is missing,
+unreadable or no JSON object, when `heat_flags` is not those two flags, when
+`bosses` is no object, one of its keys is not the `defeat_flag` of a node of
+`graph.json`, a `flag` is outside 1050292000 to 1050292199 or a
+`heat_up_flags` is not a list of at most two flags above 0, when
+`graph.json` cannot be read or has no `relay` block, or when a file cannot
+be written or deleted. A boss of the graph without an entry is accepted.
+With `--no-build` nothing is built or merged, and the block has no `music`.
 
 ## In-game checks
 

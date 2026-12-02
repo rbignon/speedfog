@@ -15,13 +15,16 @@ namespace FogModWrapper.Plugins.Relay;
 /// <c>enabled</c>. The warp destinations are collected while
 /// PatchEmevdPhase scans the EMEVD files and turned into common.emevd
 /// events afterwards, with the warps to the Chapel and the Roundtable Hold,
-/// the fast travel gate event and the page flag event. The regulation hook
-/// gates the two maps' fast travel and exports the loot of each boss of the
-/// graph to relay_loot.json, see RelayLootExporter.
+/// the fast travel gate event and the page flag event. The same scan reads
+/// each file's boss music instances (RelayMusicScanner), turned afterwards
+/// into the common.emevd theme events and relay_music.json. The regulation
+/// hook gates the two maps' fast travel and exports the loot of each boss of
+/// the graph to relay_loot.json, see RelayLootExporter.
 /// </summary>
 internal sealed class RelayPlugin : SpeedFogPlugin
 {
     private readonly Dictionary<int, RelayInjector.WarpTarget> _targets = new();
+    private readonly RelayMusicScanner _music = new();
     private int _locks;
 
     public RelayPlugin(PluginConfig config)
@@ -32,6 +35,7 @@ internal sealed class RelayPlugin : SpeedFogPlugin
 
     public override bool OnPatchEmevd(Context ctx, EMEVD emevd)
     {
+        _music.Scan(emevd);
         int n = RelayInjector.PatchEmevdFile(
             emevd, ctx.Events, ctx.InjectionResult.RegionToFlags, _targets);
         _locks += n;
@@ -90,5 +94,12 @@ internal sealed class RelayPlugin : SpeedFogPlugin
                 ? new RelayInjector.ChapelTarget(
                     ChapelGraceInjector.DefaultPlayerEntity, ChapelGraceInjector.GRACE_SPAWN_REGION)
                 : null);
+
+        var music = _music.Build(
+            RelayMusicScanner.BossFlags(ctx.GraphData),
+            line => Console.WriteLine($"Warning: relay: {line}"));
+        RelayInjector.InjectMusicEvents(ctx.CommonEmevd, ctx.Events, music);
+        RelayMusicExporter.Write(Path.Combine(ctx.Config.SeedDir, "relay_music.json"), music);
+        Console.WriteLine($"relay: music for {music.Bosses.Count} bosses, {music.Themes.Count} themes");
     }
 }

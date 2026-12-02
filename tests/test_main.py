@@ -546,18 +546,19 @@ def test_main_build_refuses_a_stale_icon_overlay(
     assert calls["fogmod"] == [] and calls["package"] == []
 
 
-# --- main(): the relay loot merge ---
+# --- main(): the relay loot and music merges ---
 
 
 @pytest.fixture
 def relay_merge_calls(monkeypatch):
     calls: list = []
 
-    def fake_patch(graph_path, loot_path):
-        calls.append((graph_path, loot_path))
+    def fake_patch(graph_path, side_path):
+        calls.append((graph_path, side_path))
         return 0
 
     monkeypatch.setattr(main_module, "patch_graph_relay_loot", fake_patch)
+    monkeypatch.setattr(main_module, "patch_graph_relay_music", fake_patch)
     return calls
 
 
@@ -579,7 +580,7 @@ def _run_relay_main(tmp_path, monkeypatch, plugin: str, *extra: str) -> int:
     )
 
 
-def test_main_build_merges_relay_loot_before_packaging(
+def test_main_build_merges_relay_loot_and_music_before_packaging(
     tmp_path, monkeypatch, fake_build, relay_merge_calls
 ):
     _real_clusters_or_skip()
@@ -590,7 +591,8 @@ def test_main_build_merges_relay_loot_before_packaging(
     assert rc == 0
     seed_dir = calls["fogmod"][0]["seed_dir"]
     assert relay_merge_calls == [
-        (seed_dir / "graph.json", seed_dir / "relay_loot.json")
+        (seed_dir / "graph.json", seed_dir / "relay_loot.json"),
+        (seed_dir / "graph.json", seed_dir / "relay_music.json"),
     ]
     assert len(calls["package"]) == 1
 
@@ -655,7 +657,56 @@ def test_main_build_never_merges_a_relay_loot_left_by_an_earlier_build(
     assert calls["package"] == []
 
 
-def test_main_no_build_does_not_merge_relay_loot(
+def test_main_build_never_merges_a_relay_music_left_by_an_earlier_build(
+    tmp_path, monkeypatch, fake_build, capsys
+):
+    _real_clusters_or_skip()
+    _, calls = fake_build
+    monkeypatch.setattr(main_module, "patch_graph_relay_loot", lambda g, s: 0)
+
+    # A first build of the seed writes its side file, then fails.
+    def failing_wrapper(seed_dir, game_dir, platform, verbose, merge_dir=None):
+        calls["fogmod"].append({"seed_dir": seed_dir})
+        (seed_dir / "relay_music.json").write_text(
+            '{"heat_flags": [1050292900, 1050292901], "bosses": {}}'
+        )
+        return False
+
+    monkeypatch.setattr(main_module, "run_fogmodwrapper", failing_wrapper)
+    assert (
+        _run_relay_main(tmp_path, monkeypatch, "[plugin.relay]\nenabled = true\n") == 1
+    )
+    seed_dir = calls["fogmod"][0]["seed_dir"]
+    assert (seed_dir / "relay_music.json").exists()
+
+    # The same seed again: this build's writer writes no side file.
+    seen: list[bool] = []
+
+    def silent_wrapper(seed_dir, game_dir, platform, verbose, merge_dir=None):
+        seen.append((seed_dir / "relay_music.json").exists())
+        return True
+
+    monkeypatch.setattr(main_module, "run_fogmodwrapper", silent_wrapper)
+    capsys.readouterr()
+    rc = _run_main(
+        monkeypatch,
+        str(tmp_path / "config.toml"),
+        "--seed",
+        seed_dir.name,
+        "-o",
+        str(tmp_path / "out"),
+        "--game-dir",
+        str(tmp_path / "Game"),
+    )
+
+    assert seen == [False]
+    assert rc == 1
+    assert "relay_music.json not found" in capsys.readouterr().err
+    assert "music" not in json.loads((seed_dir / "graph.json").read_text())["relay"]
+    assert calls["package"] == []
+
+
+def test_main_no_build_merges_neither_relay_loot_nor_music(
     tmp_path, monkeypatch, relay_merge_calls
 ):
     _real_clusters_or_skip()
@@ -669,6 +720,7 @@ def test_main_no_build_does_not_merge_relay_loot(
     seed_dir = next(d for d in (tmp_path / "out").iterdir() if d.is_dir())
     relay = json.loads((seed_dir / "graph.json").read_text())["relay"]
     assert "loot" not in relay
+    assert "music" not in relay
 
 
 def test_main_build_without_relay_does_not_merge(

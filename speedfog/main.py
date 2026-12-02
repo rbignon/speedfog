@@ -65,6 +65,11 @@ from speedfog.relay_loot import (
     patch_graph_relay_loot,
     remove_relay_loot,
 )
+from speedfog.relay_music import (
+    RelayMusicError,
+    patch_graph_relay_music,
+    remove_relay_music,
+)
 from speedfog.spoiler import (
     append_boss_placements_to_spoiler,
     append_winter_gifts_to_spoiler,
@@ -807,10 +812,11 @@ def run_pipeline(config: Config, args: argparse.Namespace) -> int:
 
         if config.plugins.get("relay", {}).get("enabled"):
             # A side file left in the seed directory by an earlier failed
-            # build must never be merged as this build's loot.
+            # build must never be merged as this build's loot or music.
             try:
                 remove_relay_loot(seed_dir / "relay_loot.json")
-            except RelayLootError as e:
+                remove_relay_music(seed_dir / "relay_music.json")
+            except (RelayLootError, RelayMusicError) as e:
                 print(f"Error: {e}", file=sys.stderr)
                 return 1
 
@@ -830,7 +836,10 @@ def run_pipeline(config: Config, args: argparse.Namespace) -> int:
                 patch_graph_relay_loot(
                     seed_dir / "graph.json", seed_dir / "relay_loot.json"
                 )
-            except RelayLootError as e:
+                patch_graph_relay_music(
+                    seed_dir / "graph.json", seed_dir / "relay_music.json"
+                )
+            except (RelayLootError, RelayMusicError) as e:
                 print(f"Error: {e}", file=sys.stderr)
                 return 1
 

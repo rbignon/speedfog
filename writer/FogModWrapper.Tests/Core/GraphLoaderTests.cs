@@ -319,6 +319,36 @@ public class GraphLoaderTests
     }
 
     [Fact]
+    public void Load_Version420_LoadsWithoutWarning()
+    {
+        // 4.20 adds the relay block's music, merged after the build and read
+        // by the racing server only: the writer loads the version as it is.
+        var json = """
+            {
+                "version": "4.20",
+                "seed": 42,
+                "event_map": {},
+                "finish_event": 9000001,
+                "connections": []
+            }
+            """;
+
+        var original = Console.Out;
+        var captured = new StringWriter();
+        Console.SetOut(captured);
+        try
+        {
+            Assert.Equal("4.20", GraphLoader.Parse(json).Version);
+        }
+        finally
+        {
+            Console.SetOut(original);
+        }
+
+        Assert.DoesNotContain("Warning: Expected graph.json version", captured.ToString());
+    }
+
+    [Fact]
     public void Load_Version417WithWinterGifts_LoadsWithoutWarning()
     {
         var json = """
