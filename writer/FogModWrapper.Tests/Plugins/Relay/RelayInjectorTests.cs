@@ -492,4 +492,117 @@ public class RelayInjectorTests
             new Dictionary<string, string> { [flag.ToString()] = "node_a" },
             Chapel));
     }
+
+    private static EMEVD MusicCommon(Events events, params MusicTheme[] themes)
+    {
+        var common = new EMEVD();
+        common.Events.Add(new EMEVD.Event(0));
+        RelayInjector.InjectMusicEvents(
+            common, events, new RelayMusic(themes, new Dictionary<int, MusicBoss>()));
+        return common;
+    }
+
+    private static string Dump(EMEVD.Event evt) => string.Join(" | ",
+        evt.Instructions.Select(i => $"{i.Bank}[{i.ID}] {Convert.ToHexString(i.ArgData)}"));
+
+    private static MusicTheme Theme(int k, int musicId, bool heatOnly, bool heat1, bool heat2) =>
+        new(musicId, SpeedFogIds.RelayMusicFlagBase + k, heatOnly, heat1, heat2);
+
+    [Fact]
+    public void InjectMusicEvents_AStandardThemeCompilesToTheBytesProvenInGame()
+    {
+        var events = BuildEvents();
+        if (events == null)
+            return;
+
+        var common = MusicCommon(events, Theme(0, 475000, false, true, true));
+        int b = SpeedFogIds.RelayMusicEvents.Base;
+        string Of(int slot) => Dump(Assert.Single(common.Events, e => e.ID == b + slot));
+
+        Assert.Equal(
+            "3[0] 00010000202F9A3E | 2010[10] 783F070000000000 | 3[0] 00000000202F9A3E"
+            + " | 2010[10] 783F0700FFFFFFFF | 1001[1] 01000000 | 1000[4] 01000000", Of(1));
+        Assert.Equal(
+            "3[0] 01010000202F9A3E | 3[0] 01010000A4329A3E | 0[0] 00010100 | 1001[1] 01000000"
+            + " | 2010[10] 783F070001000000 | 3[0] FF000000202F9A3E | 3[0] FF000000A4329A3E"
+            + " | 0[0] 0001FF00 | 1003[1] 01000000202F9A3E | 2010[10] 783F070000000000"
+            + " | 1001[1] 01000000 | 1000[4] 01000000", Of(2));
+        Assert.Equal(
+            "3[0] 01010000202F9A3E | 3[0] 01010000A5329A3E | 0[0] 00010100 | 1001[1] 02000000"
+            + " | 2010[10] 783F070002000000 | 3[0] FF000000202F9A3E | 3[0] FF000000A5329A3E"
+            + " | 0[0] 0001FF00 | 1001[1] 01000000 | 1000[4] 01000000", Of(3));
+        Assert.Equal("2003[66] 0000000007339A3E01000000 | 1000[4] 00000000", Of(0));
+    }
+
+    [Fact]
+    public void InjectMusicEvents_AHeatOnlyThemeNeverIssuesAStart()
+    {
+        var events = BuildEvents();
+        if (events == null)
+            return;
+
+        var common = MusicCommon(events, Theme(0, 505000, true, true, true));
+        int b = SpeedFogIds.RelayMusicEvents.Base;
+        var themeEvents = new[] { 1, 2, 3 }
+            .Select(s => Assert.Single(common.Events, e => e.ID == b + s)).ToList();
+
+        var bgm = themeEvents.Select(e => e.Instructions.Where(i => i.Bank == 2010 && i.ID == 10).ToList()).ToList();
+        Assert.All(bgm.SelectMany(l => l), i => Assert.NotEqual(0, BitConverter.ToInt32(i.ArgData, 4)));
+        Assert.Equal(5, themeEvents[0].Instructions.Count);
+        Assert.Equal(11, themeEvents[1].Instructions.Count);
+        Assert.Equal(-1, BitConverter.ToInt32(bgm[1][^1].ArgData, 4));
+    }
+
+    [Fact]
+    public void InjectMusicEvents_AddsOnlyTheEventsAThemeNeeds()
+    {
+        var events = BuildEvents();
+        if (events == null)
+            return;
+
+        var common = MusicCommon(
+            events,
+            Theme(0, 100, false, false, false),
+            Theme(1, 200, false, true, false),
+            Theme(2, 300, false, true, true));
+        int b = SpeedFogIds.RelayMusicEvents.Base;
+        var expected = new[] { 0, 1, 4, 5, 7, 8, 9 }.Select(s => b + s).Order().ToList();
+
+        Assert.Equal(expected, common.Events.Where(e => e.ID != 0).Select(e => (int)e.ID).Order().ToList());
+        var inits = common.Events[0].Instructions.Select(i => BitConverter.ToInt32(i.ArgData, 4)).Order().ToList();
+        Assert.Equal(expected, inits);
+    }
+
+    [Fact]
+    public void InjectMusicEvents_WithNoThemeAddsNothing()
+    {
+        var events = BuildEvents();
+        if (events == null)
+            return;
+
+        var common = MusicCommon(events);
+
+        Assert.Single(common.Events);
+        Assert.Empty(common.Events[0].Instructions);
+    }
+
+    [Fact]
+    public void InjectMusicEvents_NeverWritesAStopOfTheWholeMusic()
+    {
+        var events = BuildEvents();
+        if (events == null)
+            return;
+
+        var common = MusicCommon(
+            events,
+            Theme(0, 100, false, false, false),
+            Theme(1, 200, true, true, true),
+            Theme(2, 300, false, true, true));
+
+        var states = common.Events.SelectMany(e => e.Instructions)
+            .Where(i => i.Bank == 2010 && i.ID == 10)
+            .Select(i => BitConverter.ToInt32(i.ArgData, 4)).ToList();
+        Assert.NotEmpty(states);
+        Assert.DoesNotContain(-2, states);
+    }
 }

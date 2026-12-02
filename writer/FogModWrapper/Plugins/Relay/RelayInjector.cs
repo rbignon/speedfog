@@ -17,7 +17,10 @@ namespace FogModWrapper.Plugins.Relay;
 ///    the travel lock is ON (two MapDefaultInfoParam rows and the event
 ///    driving their flag);
 /// D) a common.emevd event raising the page flag, so the game allocates
-///    the saved flag category of the loot and token flags.
+///    the saved flag category of the loot and token flags;
+/// E) common.emevd events playing a boss theme while its music flag is
+///    raised, and its second and third movements while a heat flag is
+///    raised with it (one page event, up to three events per theme).
 ///
 /// Same warp-patching pattern as ZoneTrackingInjector and
 /// BossTriggerInjector: scan the compiled events for warp instructions and
@@ -374,6 +377,98 @@ public static class RelayInjector
         evt.Instructions.Add(events.ParseAdd("EndUnconditionally(EventEndType.End)"));
         commonEmevd.Events.Add(evt);
         initEvent.Instructions.Add(EmevdHelper.InitializeEvent(id));
+    }
+
+    /// <summary>
+    /// Add the common.emevd events playing the boss themes. Slot 0 is a page
+    /// event raising the music page flag once (as <see cref="InjectPageEvent"/>
+    /// does for its category); theme k, its index in
+    /// <see cref="RelayMusic.Themes"/>, owns the slots 1 + 3k (music), 2 + 3k
+    /// (heat 1, when some boss has a first heat-up flag) and 3 + 3k (heat 2).
+    /// The events only read flags, so the game's own boss music events and
+    /// the racing mod stay in charge of raising them. The whole-music stop
+    /// (state -2) is never written. With no theme nothing is added.
+    /// </summary>
+    public static void InjectMusicEvents(EMEVD commonEmevd, Events events, RelayMusic music)
+    {
+        if (music.Themes.Count == 0)
+            return;
+        var initEvent = commonEmevd.Events.Find(e => e.ID == 0)
+            ?? throw new InvalidOperationException("relay: Event 0 not found in common.emevd");
+
+        void Add(int slot, params string[] lines)
+        {
+            int id = SpeedFogIds.RelayMusicEvents.Base + slot;
+            var evt = new EMEVD.Event(id);
+            foreach (var line in lines)
+                evt.Instructions.Add(events.ParseAdd(line));
+            commonEmevd.Events.Add(evt);
+            initEvent.Instructions.Add(EmevdHelper.InitializeEvent(id));
+        }
+
+        const string Restart = "EndUnconditionally(EventEndType.Restart)";
+        string Flag(string group, string state, int flag) =>
+            $"IfEventFlag({group}, {state}, TargetEventFlagType.EventFlag, {flag})";
+
+        Add(0,
+            $"SetEventFlag(TargetEventFlagType.EventFlag, {SpeedFogIds.RelayMusicPageFlag}, ON)",
+            "EndUnconditionally(EventEndType.End)");
+
+        for (int k = 0; k < music.Themes.Count; k++)
+        {
+            var t = music.Themes[k];
+            int m = t.Flag;
+            int id = t.MusicId;
+
+            var lines = new List<string> { Flag("MAIN", "ON", m) };
+            if (!t.HeatOnly)
+                lines.Add($"SetBossBgm({id}, 0)");
+            lines.Add(Flag("MAIN", "OFF", m));
+            lines.Add($"SetBossBgm({id}, -1)");
+            lines.Add("WaitFixedTimeFrames(1)");
+            lines.Add(Restart);
+            Add(1 + 3 * k, lines.ToArray());
+
+            if (t.Heat1)
+            {
+                int h = SpeedFogIds.RelayMusicHeatFlag1;
+                var heat = new List<string>
+                {
+                    Flag("AND_01", "ON", m), Flag("AND_01", "ON", h),
+                    "IfConditionGroup(MAIN, PASS, AND_01)",
+                    "WaitFixedTimeFrames(1)",
+                    $"SetBossBgm({id}, 1)",
+                    Flag("OR_01", "OFF", m), Flag("OR_01", "OFF", h),
+                    "IfConditionGroup(MAIN, PASS, OR_01)",
+                };
+                if (t.HeatOnly)
+                {
+                    heat.Add($"SetBossBgm({id}, -1)");
+                }
+                else
+                {
+                    heat.Add($"SkipIfEventFlag(1, OFF, TargetEventFlagType.EventFlag, {m})");
+                    heat.Add($"SetBossBgm({id}, 0)");
+                }
+                heat.Add("WaitFixedTimeFrames(1)");
+                heat.Add(Restart);
+                Add(2 + 3 * k, heat.ToArray());
+            }
+
+            if (t.Heat2)
+            {
+                int h = SpeedFogIds.RelayMusicHeatFlag2;
+                Add(3 + 3 * k,
+                    Flag("AND_01", "ON", m), Flag("AND_01", "ON", h),
+                    "IfConditionGroup(MAIN, PASS, AND_01)",
+                    "WaitFixedTimeFrames(2)",
+                    $"SetBossBgm({id}, 2)",
+                    Flag("OR_01", "OFF", m), Flag("OR_01", "OFF", h),
+                    "IfConditionGroup(MAIN, PASS, OR_01)",
+                    "WaitFixedTimeFrames(1)",
+                    Restart);
+            }
+        }
     }
 
     /// <summary>Start an event that waits for <paramref name="flag"/> and
