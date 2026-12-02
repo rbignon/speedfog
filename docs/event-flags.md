@@ -65,8 +65,9 @@ SpeedFog uses a **dedicated base `1050290000`**, in map coordinates m60_50_29_00
 | 1050298600-1050298999 | 8xxx offsets 600-999 | Saved (persistent) | Winter gift delivered flags (one per arrival flag, `1050298600 + i`, same index): raised by the arrival event once it gave the region's gift; a re-entry with it on gives nothing | WinterPlugin |
 | 1050299000-1050299199, 1050299999 | 9xxx offsets 0-199 and 999 | Saved (persistent) | Race item talisman give flags: set by the racing mod to give that talisman to the thief (Talisman Thief), cleared by the gift event once it awarded the talisman's item lot; page flag (999, set by the plugin's own event so the game allocates the category) | RaceItemsPlugin |
 
-All ranges use saved flags (persist across area reloads):
+All ranges use saved flags (persist across area reloads), except category 1050292, which is temporary:
 - Category 1050290 (offset 0-999): persistent mod state (items given, etc.), the race item goods' use/removal flags, the talisman removal flags and the relay flags
+- Category 1050292 (offset 0-999): the relay boss music flags, the one temporary range: its flags fall at every area reload and at a rest, which is what the boss music wants (a theme plays only while the racing mod keeps its flag up), see `docs/plugins/relay.md` ("Boss music")
 - Category 1050294 (offset 0-999): zone tracking, cleared by racing mod after capture
   (so generator EMEVD must never wait on these: features needing "player entered
   cluster X" set their own 1050290xxx mirror flags, see the Halloween jumpscares)
