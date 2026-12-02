@@ -125,7 +125,7 @@ speedfog/
 │   │   ├── ShopIdAllocator.cs  # Shop ID allocation utilities
 │   │   ├── MapSplitsLoader.cs  # Load data/map_splits.toml (synthetic zones/fogs)
 │   │   ├── PhaseTimer.cs    # Per-phase timing (standard timer, no ad-hoc Stopwatches)
-│   │   └── Plugins/         # Plugin catalogue loaders and records: Themes/ (TextThemeCatalogLoader, TextThemeCatalog), Halloween/ (HalloweenDecorLoader), RaceItems/ (RaceItemsCatalog), Relay/ (RelayBossLoot.cs: the boss loot table loader RelayBossLootTable, the loot records, the item id encoding), Winter/ (WinterGiftsCatalog)
+│   │   └── Plugins/         # Plugin catalogue loaders and records: Themes/ (TextThemeCatalogLoader, TextThemeCatalog), Halloween/ (HalloweenDecorLoader), RaceItems/ (RaceItemsCatalog), Relay/ (RelayBossLoot.cs: the boss loot table loader RelayBossLootTable, the loot records, the item id encoding; RelayMusic.cs: the boss music records, MusicInstance, MusicBoss, MusicTheme and RelayMusic), Winter/ (WinterGiftsCatalog)
 │   ├── FogModWrapper/       # Fog gate writer - thin wrapper calling FogMod.dll
 │   │   ├── Program.cs       # CLI entry point + ordered list of pipeline phases
 │   │   ├── Pipeline/        # Context (shared phase state) + one class per phase (LoadInputs ... ModDir)
