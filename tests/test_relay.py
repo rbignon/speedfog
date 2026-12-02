@@ -23,6 +23,11 @@ SPEEDFOG_IDS = (
         ("RelayLootFlagCount", constants.RELAY_LOOT_FLAG_COUNT),
         ("RelayTokenFlagBase", constants.RELAY_TOKEN_FLAG_BASE),
         ("RelayTokenBits", constants.RELAY_TOKEN_BITS),
+        ("RelayMusicFlagBase", constants.RELAY_MUSIC_FLAG_BASE),
+        ("RelayMusicFlagCount", constants.RELAY_MUSIC_FLAG_COUNT),
+        ("RelayMusicHeatFlag1", constants.RELAY_MUSIC_HEAT_FLAG_1),
+        ("RelayMusicHeatFlag2", constants.RELAY_MUSIC_HEAT_FLAG_2),
+        ("RelayMusicPageFlag", constants.RELAY_MUSIC_PAGE_FLAG),
         ("ZoneFlagBase", constants.EVENT_FLAG_BASE),
     ],
 )

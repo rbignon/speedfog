@@ -56,6 +56,13 @@ RELAY_LOOT_FLAG_BASE = PERSISTENT_FLAG_BASE + 7000
 RELAY_LOOT_FLAG_COUNT = 200
 RELAY_TOKEN_FLAG_BASE = PERSISTENT_FLAG_BASE + 7900
 RELAY_TOKEN_BITS = 24
+# Relay boss music flags (temporary 2xxx category 1050292, raised by the racing mod;
+# the page flag by the plugin's own event)
+RELAY_MUSIC_FLAG_BASE = 1050292000
+RELAY_MUSIC_FLAG_COUNT = 200
+RELAY_MUSIC_HEAT_FLAG_1 = 1050292900
+RELAY_MUSIC_HEAT_FLAG_2 = 1050292901
+RELAY_MUSIC_PAGE_FLAG = 1050292999
 # Offset 1: banner_shown_flag (C#-side only, see RunCompleteInjector.cs)
 
 # Cluster types the generator can place in intermediate layers (and that

@@ -38,6 +38,7 @@ The **fourth-from-last digit** of a flag ID determines its persistence behavior:
 
 **Saved flags** persist across area reloads (save+quit, death, fast travel).
 **Temporary flags** reset on area reload.
+Temporary flags also reset at a rest at a grace (seen in game on 2026-12-02).
 
 SpeedFog uses offset 0xxx (saved) for persistent mod state and offset 4xxx (saved) for zone tracking. Zone tracking flags were originally in the 2xxx (temporary) range but moved to 4xxx to survive area reloads, preventing a race condition during fog gate warps.
 
@@ -55,6 +56,7 @@ SpeedFog uses a **dedicated base `1050290000`**, in map coordinates m60_50_29_00
 | 1050290100-1050290299 | 0xxx offsets 100-299 | Saved (persistent) | Race item use and removal flags | RaceItemsPlugin |
 | 1050290300-1050290499 | 0xxx offsets 300-499 | Saved (persistent) | Race item talisman removal flags | RaceItemsPlugin |
 | 1050290500-1050290999 | 0xxx offsets 500-999 | Saved (persistent) | Relay flags raised by the racing mod: lock (500), Chapel warp (501), travel lock (503), Roundtable warp (504), connection warps (510-999); fast travel flag (502, set by the plugin's own event, the opposite of the travel lock); 505-509 free | RelayPlugin |
+| 1050292000-1050292999 | 2xxx offsets 0-999 | Temporary | Relay boss music flags raised by the racing mod: music flag of theme k (0-199, `1050292000 + k`, raised to play the theme, lowered to stop it), heat flags (900 and 901, raised with a music flag for the theme's second and third movements); page flag (999, set by the plugin's own event so the game allocates the category) | RelayPlugin |
 | 1050294000-1050294999 | 4xxx offsets 0-999 | Saved (persistent) | Zone tracking, finish event, death markers | ZoneTrackingInjector, RunCompleteInjector, DeathMarkerInjector |
 | 1050297000-1050297999 | 7xxx offsets 0-999 | Saved (persistent) | Relay flags written by the racing mod: boss loot received (0-199, one per `relay.loot` entry), token (900-923, bit b at 900 + b); page flag (999, set by the plugin's own event so the game allocates the category) | RelayPlugin |
 | 1050298000-1050298399 | 8xxx offsets 0-399 | Saved (persistent) | Winter gift arrival flags (one per entrance region, `1050298000 + i`): set before the warp, polled and cleared by the arrival event | ZoneTrackingInjector (via RegionToFlags), WinterPlugin |
@@ -146,6 +148,7 @@ Event ID ranges and auxiliary flags are declared centrally in
 | 755866950 | WinterPlugin | common.emevd | Winter gifts (opt-in): the effect loop of a zone gift with an effect (applies the permanent effect when the player lacks it, clears it once the flag drops), or the darkness loop, at `base + k` (capacity 50) |
 | 755867000 | RaceItemsPlugin | common.emevd | Race items (opt-in): talisman gift events at `base + n` (every 10 frames, award the talisman's item lot when its give flag is ON; capacity 200) |
 | 755867200 | RaceItemsPlugin | common.emevd | Race items (opt-in, with a talisman table): page event raising 1050299999 once, so the game allocates the give flags' category 1050299 |
+| 755868000 | RelayPlugin | common.emevd | Relay boss music (opt-in): page event at `base`, and for theme k (one distinct music id, in ascending id) the music event at `base + 1 + 3k`, the heat 1 event at `base + 2 + 3k` and the heat 2 event at `base + 3 + 3k` (capacity 700) |
 
 All events are registered in Event 0 via `InitializeEvent` (bank 2000, id 0),
 built by `EmevdHelper.InitializeEvent`.

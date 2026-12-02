@@ -286,6 +286,26 @@ public class SpeedFogIdsTests
     }
 
     [Fact]
+    public void RelayMusicFlags_SitOnATemporaryCategoryAndStayApart()
+    {
+        var named = new[] { SpeedFogIds.RelayMusicHeatFlag1, SpeedFogIds.RelayMusicHeatFlag2, SpeedFogIds.RelayMusicPageFlag };
+        var last = SpeedFogIds.RelayMusicFlagBase + SpeedFogIds.RelayMusicFlagCount - 1;
+        foreach (var flag in named.Append(SpeedFogIds.RelayMusicFlagBase).Append(last))
+        {
+            Assert.Equal(1050292, flag / 1000);          // one category
+            Assert.Equal(2, flag / 1000 % 10);           // 2xxx: temporary, reset at a reload and at a rest
+        }
+        Assert.Equal(named.Length, named.Distinct().Count());
+        Assert.All(named, flag => Assert.True(flag > last));
+    }
+
+    [Fact]
+    public void RelayMusicEvents_HoldThePageEventAndThreeEventsPerTheme()
+    {
+        Assert.True(1 + 3 * SpeedFogIds.RelayMusicFlagCount <= SpeedFogIds.RelayMusicEvents.Capacity);
+    }
+
+    [Fact]
     public void WinterGiftParamIds_StayClearOfTheRaceItems()
     {
         Assert.True(SpeedFogIds.WinterGiftGoodsId > SpeedFogIds.RaceItemParamIdMax);

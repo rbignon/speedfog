@@ -124,6 +124,13 @@ public static class SpeedFogIds
     public static readonly IdRange RelayEvents =
         new("RelayPlugin", 755866000, 500);
 
+    /// <summary>[plugin.relay] boss music: slot 0 is the page event, and for
+    /// theme k (one distinct music id, numbered in ascending id) slot 1 + 3k
+    /// is the music event, 2 + 3k the heat 1 event, 3 + 3k the heat 2
+    /// event.</summary>
+    public static readonly IdRange RelayMusicEvents =
+        new("RelayPlugin music", 755868000, 700);
+
     /// <summary>[plugin.winter] gifts: slot i is the arrival event of the
     /// i-th distinct entrance of the seed.</summary>
     public static readonly IdRange WinterGiftArrivalEvents =
@@ -156,6 +163,7 @@ public static class SpeedFogIds
         RaceItemTalismanGiftEvents,
         RaceItemTalismanPageEvents,
         RelayEvents,
+        RelayMusicEvents,
         WinterGiftArrivalEvents,
         WinterGiftUseEvents,
         WinterGiftLoopEvents,
@@ -275,6 +283,21 @@ public static class SpeedFogIds
     public const int RelayTokenFlagBase = 1050297900;
     public const int RelayTokenBits = 24;
     public const int RelayPageFlag = 1050297999;
+
+    /// <summary>Temporary flags of the relay's boss music (category 1050292,
+    /// 2xxx: reset at every area reload and at a rest). The racing mod raises
+    /// the music flag of theme k, <see cref="RelayMusicFlagBase"/> + k, to
+    /// make the seed play the theme and lowers it to stop it; it raises
+    /// <see cref="RelayMusicHeatFlag1"/> and <see cref="RelayMusicHeatFlag2"/>
+    /// alongside a music flag for the theme's second and third movements. Only
+    /// the racing mod writes them, so the seed's page event raises
+    /// <see cref="RelayMusicPageFlag"/> once at game start, for the game to
+    /// allocate the category.</summary>
+    public const int RelayMusicFlagBase = 1050292000;
+    public const int RelayMusicFlagCount = 200;
+    public const int RelayMusicHeatFlag1 = 1050292900;
+    public const int RelayMusicHeatFlag2 = 1050292901;
+    public const int RelayMusicPageFlag = 1050292999;
 
     /// <summary>SpEffectParam ids of the relay's rune effects: a block of
     /// <see cref="RelayRuneSpEffectCount"/> rows from this base.</summary>
