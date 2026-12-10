@@ -1591,7 +1591,9 @@ def _validate_map_splits(splits: dict[str, Any]) -> None:
       optional role-grant boolean each (see apply_map_splits_side_roles and
       _SIDE_ROLE_KEY): 'aside.entry' / 'bside.exit'. If present, it must be
       bool; the *other* side's key (e.g. 'aside.exit') is rejected outright
-      rather than silently ignored.
+      rather than silently ignored. 'sfx' (the gate's mist) is C#-only, not
+      checked here: MapSplitsLoader refuses a bad one at seed build and in
+      dotnet test.
     """
     for zone in splits.get("zones", []):
         raw_name = zone.get("name")

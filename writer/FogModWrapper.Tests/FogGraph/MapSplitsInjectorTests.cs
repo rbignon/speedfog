@@ -373,6 +373,26 @@ public class MapSplitsInjectorTests
     }
 
     [Fact]
+    public void InjectShowSfx_UsesFogSfxOverride()
+    {
+        // A golden gate in a narrow doorway names a smaller mist than the
+        // 12 m wide default (docs/map-splits.md, "Mist size").
+        var splits = new MapSplits(
+            new List<SplitZone>(),
+            new List<SplitFog>
+            {
+                new("AEG099_002_9900", "m99_00_00_00", 990001, "Narrow gate",
+                    "AEG099_002 AEG099_002_9000 1.0 2.0 3.0 90.0",
+                    "lower", "going up", "upper", "arriving up", Sfx: 3),
+            });
+        var emevd = MakeEmevdWithEvent0();
+        MapSplitsInjector.InjectShowSfx(emevd, "m99_00_00_00", splits, 9005775);
+
+        var ins = Assert.Single(emevd.Events[0].Instructions);
+        Assert.Equal(3, BitConverter.ToInt32(ins.ArgData, 12));
+    }
+
+    [Fact]
     public void InjectShowSfx_SkipsGreyFogModels()
     {
         // Grey boundary-wall models (FogMod's mfogModels) render their own

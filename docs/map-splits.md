@@ -104,7 +104,12 @@ bside = { area = "enirilim_upper", text = "arriving at the Spiral Rise", exit = 
   below; the C# `MapSplitsLoader` does not read it). `[[fogs]]` requires
   non-empty strings `name`, `map`, `text`, `make_from`, plus an integer `id`;
   `aside`/`bside` are required tables each requiring non-empty strings
-  `area`/`text`. Both
+  `area`/`text`. An optional integer `sfx` picks a non-grey gate's mist among
+  the measured ones (3, 4, 5, 16, see "Mist size" under "Gate Visibility").
+  Only C# reads and checks it: its loader refuses another id and refuses
+  `sfx` on a grey model, whose mist comes from the model, so a bad `sfx`
+  fails `dotnet test` (`RealDataFile_ParsesAndInjects` loads the real file)
+  and the seed build, not cluster generation. For everything else, both
   pipelines validate this before use, independently: C#'s `MapSplitsLoader`
   (`RequireString`/`ReadStringList`) throws `InvalidDataException`, Python's
   `_validate_map_splits` (called at the top of `inject_map_splits`) throws
@@ -233,20 +238,58 @@ event, so FogMod leaves it interactable but invisible.
 
 `MapSplitsInjector.InjectShowSfx` (called from `PatchEmevdPhase`'s
 per-map loop) closes the gap: for each map-splits fog it appends
-`InitializeCommonEvent(0, showsfx, <gate entity>, 5)` to the owning map's
-Event 0, mirroring FogRando's own hardcoded pattern. Sfx 5 is the standard
-white-fog mist FogRando uses for `AEG099_001`/`AEG099_002` gates without a
-vanilla-captured sfx id. The showsfx event ID is resolved by name from
-`fogevents.txt` (`EventConfig.NewEvents`), not hardcoded.
+`InitializeCommonEvent(0, showsfx, <gate entity>, sfx)` to the owning map's
+Event 0, mirroring FogRando's own hardcoded pattern. `sfx` is the fog's own
+`sfx` key, else 5, the white-fog mist FogRando uses for
+`AEG099_001`/`AEG099_002` gates without a vanilla-captured sfx id. The
+showsfx event ID is resolved by name from `fogevents.txt`
+(`EventConfig.NewEvents`), not hardcoded.
 
 Grey-model gates (`AEG099_230`/`231`/`232`) are the exception: FogMod's
 MakeFrom path sets `AssetSfxParamRelativeID = 0` on them (the `mfogModels`
-branch), so the grey mist is rendered by the asset's own
-`AssetEnvironmentGeometryParam` row (992xx; FogMod also clears
-`isCreateMultiPlayOnly` on those rows so the mist shows in single-player).
+branch), so the grey mist is the model's own `AssetModelSfxParam` row
+(model id x 1000 + 0: 99230000 to 99232000, SFX 806760 to 806762 on dummy
+101; FogMod also clears `isCreateMultiPlayOnly` on the
+`AssetEnvironmentGeometryParam` rows 99230 to 99232 so the mist shows in
+single-player).
 FogRando never emits showsfx for its own grey barriers, and
 `InjectShowSfx` skips them for the same reason: an init would overlay the
 white mist on the grey wall.
+
+### Mist size
+
+The gate asset has no mesh (every `AEG099` fog model is an empty FLVER with
+only its dummy 101): what the player sees is the mist SFX, a flat plane
+centred on the gate's X, rising from its origin, whose size is fixed by the
+SFX and not by the doorway. A mist wider than the opening spills into
+whatever open space lies beside it (a niche, a neighbouring arch); behind
+solid wall it stays hidden. Measured sizes (width x height, metres):
+
+| Gate | Mist | Size | Source |
+|------|------|------|--------|
+| golden, showsfx | sfx 3 | 5 x 7 | `f000000003.fxr` (78 vanilla gates, the door size) |
+| golden, showsfx | sfx 4 | 7.5 x 17 | `f000000004.fxr` (19 vanilla gates) |
+| golden, showsfx | sfx 16 | 8 x 13 | `f000000016.fxr` |
+| golden, showsfx | sfx 5 (default) | 12 x 12 | `f000000005.fxr` (40 vanilla gates) |
+| `AEG099_230` | SFX 806760 | 5 x 8 | mesh `s80061.flver` |
+| `AEG099_232` | SFX 806762 | 6 x 6 | mesh `s80062.flver` |
+| `AEG099_231` | SFX 806761 | 15 x 15 | mesh `s80063.flver` |
+
+All live in `sfx/sfxbnd_commoneffects.ffxbnd.dcx`. The grey sizes are the
+vertex extents of the meshes the three grey SFX reference (their FXRs
+differ only by that mesh id). The golden sizes are the plane dimension
+pair the four FXRs share at the same place in their layout (sfx 7, 8 and
+1540 have another layout and were not read). The vanilla gate counts come
+from the showsfx inits of a built seed (`dump_emevd_warps init --event
+9005775`). To size a doorway, measure what fills it in vanilla: an
+illusory wall's FLVER is the arch (`AEG027_157`: 4.56 m wide, centred).
+Pick the smallest mist at least as wide as the opening. The loader accepts
+only the measured golden ids (`MapSplitsLoader.MeasuredMistSfx`): an
+unmeasured id might draw nothing.
+
+The Enir-Ilim and Fort of Reprimand gates were placed before this table
+and use `AEG099_231` and the default sfx 5; they were not re-checked
+against it.
 
 ## Collision Guards
 
@@ -734,18 +777,22 @@ no fogwarp for them (`Graph.cs` ~L973, `GameDataWriterE.cs` ~L269), and
 `classify_fogs` skips them, so the real gate cannot be redirected. Instead,
 startup flag 35000504 (`data/game_tweaks.toml`) puts it in its vanilla
 opened state: map event 35002504 disables asset 35001504 and ends, without
-the Morgott seal SFX, when the flag is ON. Gate 9102 takes its X, Z and
-yaw, at floor height: the barrier's origin (y -304.30) sits 0.8 m below the
-floor and FogMod spawns arrivals at the gate's height, so the gate is raised
-to -303.55 (FogRando's own `CustomSegments` gate nearby, the invasion point
-at -303.5). It keeps the barrier's own golden model (it fills the doorway; its ASide sits in
-a boss area, FogRando's golden-for-boss-sides convention), so it gets its
-mist from `InjectShowSfx`. Two alternatives were set aside: stripping the
-`door` tag (a new override in both pipelines, no showsfx for the real gate,
-whose ASide carries trap and trigger semantics written for a fixed door),
-and deleting the asset from the MSB (vanilla events would keep targeting a
-missing entity). FogMod's fixed `door` edge between `sewer_mohg` and
-`sewer_preflame` stays in its graph next to gate 9102; it is harmless
+the Morgott seal SFX, when the flag is ON. Gate 9102 takes its X, Z and yaw,
+at floor height: the barrier's origin (y -304.30) sits 0.8 m below the floor
+and FogMod spawns arrivals at the gate's height, so the gate is raised to
+-303.55 (FogRando's own `CustomSegments` gate nearby, the invasion point at
+-303.5). It keeps the barrier's golden model (its ASide sits in a boss area,
+FogRando's golden-for-boss-sides convention), so it gets its mist from
+`InjectShowSfx`, with `sfx = 3` (5 m wide, see "Mist size"): the default sfx
+5, 12 m wide, spilled into the neighbouring arches in game. The doorway's
+width was not measured (the vanilla seal SFX 1540 has another layout, and no
+asset fills the opening); 5 m assumes the sewer arch the wall gate measures,
+4.56 m, and is owed an in-game look. Two alternatives were set aside:
+stripping the `door` tag (a new override in both pipelines, no showsfx for
+the real gate, whose ASide carries trap and trigger semantics written for a
+fixed door), and deleting the asset from the MSB (vanilla events would keep
+targeting a missing entity). FogMod's fixed `door` edge between `sewer_mohg`
+and `sewer_preflame` stays in its graph next to gate 9102; it is harmless
 (connections are injected per entrance, tiers come from `area_tiers`, and
 seed builds run without "Already matched" errors).
 
@@ -755,9 +802,11 @@ Proscription grace and the drop into Deeproot Depths, `AEG027_157_0503`
 (entity 35001574, 20 m further), both yaw -30. Event 0 runs common event
 90005525 (flag, asset) for each: when the flag is ON, the asset is disabled
 (the wall is already broken). Startup flag 35000573 removes the first wall,
-and gate 9103 takes its place: grey `AEG099_231` as in FogRando's own cut
-of this corridor (`CustomSegments` `sewer_flame` in fog.txt, for its
-segmented mode, sits just past the second wall), yaw 150. The wall and
+and gate 9103 takes its place: grey `AEG099_230`, whose 5 m mist covers the
+4.56 m arch the wall filled (see "Mist size"). FogRando's own cut of this
+corridor (`CustomSegments` `sewer_flame` in fog.txt, for its segmented
+mode, sits just past the second wall) uses `AEG099_231`, whose 15 m mist
+spilled into the niche left of the arch in game. Yaw 150. The wall and
 FogRando's gate use -30, the same plane, but with -30 the gate's ASide
 ("front", see the yaw convention under File Format) faced the sealed
 corridor while the grace room lies in the -30 direction: the cluster's only
@@ -794,21 +843,24 @@ MSB; the startup flag disables the original only.
   prints an orphaned `[clusters.<id>]` warning; re-derive it from the cluster
   whose `zones` set is `{sewer_preflame, sewer_flame}`.
 
-**Validation status** (2026-12-10): offline only. Seeds built from the
-data: m35 Event 0 sets flags 35000504 and 35000573 at its head, before the
+**Validation status** (2026-12-10): a first in-game look showed both mists
+spilling past their openings (sfx 5 and `AEG099_231` then), fixed by the
+sizes above and owed a second look. Offline, seeds built from the data: m35
+Event 0 sets flags 35000504 and 35000573 at its head, before the
 initializations of event 35002504 and of the wall events; showsfx is
-initialized for 35001960 and not for 35001961; both gates sit at their
-poses in the MSB, next to the original barrier and wall (FogMod adds its
-usual twin asset to each gate, as for the other instances); the faces are
-right (gate 9103's `front` SpawnPoint and its exit bloodstains on the grace
-side, gate 9102's `back` SpawnPoint on the descent side, both gates'
-SpawnPoints at y -303.5 and -408.5); gate 9102's ASide fogwarp waits on
-35000800. Owed in game: the barrier and the first wall are gone; arriving
+initialized for 35001960 with sfx 3 and not for 35001961 (`AEG099_230`,
+`AssetSfxParamRelativeID` 0, its model declared in the MSB); both gates sit
+at their poses in the MSB, next to the original barrier and wall (FogMod
+adds its usual twin asset to each gate, as for the other instances); the
+faces are right (gate 9103's `front` SpawnPoint and its exit bloodstains on
+the grace side, gate 9102's `back` SpawnPoint on the descent side, both
+gates' SpawnPoints at y -303.5 and -408.5); gate 9102's ASide fogwarp waits
+on 35000800. Owed in game: the barrier and the first wall are gone; arriving
 through gate 9102 puts the runner on the floor of the descent (if not,
-adjust the `make_from` height); gate 9102 fills the doorway and gate 9103
-the corridor, and each answers from the expected side; Mohg's back exit
-opens only after his defeat; the merchants scale to the cluster's tier; the
-Proscription grace works.
+adjust the `make_from` height); each mist covers its opening without
+spilling beside it, and each gate answers from the expected side; Mohg's
+back exit opens only after his defeat; the merchants scale to the cluster's
+tier; the Proscription grace works.
 
 ## Reference points
 

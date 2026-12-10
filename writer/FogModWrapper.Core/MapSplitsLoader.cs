@@ -7,9 +7,13 @@ public sealed record SplitZone(
     string Name, string Map, string DisplayName, List<string> Tags,
     string SplitFrom, List<string> Cols, List<string> Enemies);
 
+/// <param name="Sfx">Mist SFX of a non-grey gate's showsfx init; null for
+/// MapSplitsInjector.WhiteFogSfx. Its size must fit the doorway
+/// (docs/map-splits.md, "Mist size").</param>
 public sealed record SplitFog(
     string Name, string Map, int Id, string Text, string MakeFrom,
-    string ASideArea, string ASideText, string BSideArea, string BSideText);
+    string ASideArea, string ASideText, string BSideArea, string BSideText,
+    int? Sfx = null);
 
 public sealed record MapSplits(List<SplitZone> Zones, List<SplitFog> Fogs)
 {
@@ -24,6 +28,23 @@ public sealed record MapSplits(List<SplitZone> Zones, List<SplitFog> Fogs)
 /// </summary>
 public static class MapSplitsLoader
 {
+    /// <summary>
+    /// FogRando's grey boundary-wall models (GameDataWriterE mfogModels).
+    /// FogMod's MakeFrom path sets AssetSfxParamRelativeID = 0 on them, so
+    /// their mist is the model's own AssetModelSfxParam row (99230000 to
+    /// 99232000), never a showsfx init.
+    /// </summary>
+    public static readonly IReadOnlySet<string> GreyFogModels =
+        new HashSet<string> { "AEG099_230", "AEG099_231", "AEG099_232" };
+
+    /// <summary>
+    /// The golden mist SFX whose size was measured (docs/map-splits.md,
+    /// "Mist size"): 3 (5 x 7 m), 4 (7.5 x 17 m), 5 (12 x 12 m, the default),
+    /// 16 (8 x 13 m). A [[fogs]] 'sfx' must be one of them: any other id may
+    /// draw nothing, which only shows in game.
+    /// </summary>
+    public static readonly IReadOnlySet<int> MeasuredMistSfx = new HashSet<int> { 3, 4, 5, 16 };
+
     public static MapSplits Load(string path)
     {
         if (!File.Exists(path))
@@ -65,13 +86,16 @@ public static class MapSplitsLoader
                 var (bsideArea, bsideText) = ReadSide(entry, "bside");
                 if (!entry.TryGetValue("id", out var idObj) || idObj is not long id)
                     throw new InvalidDataException("map_splits.toml: [[fogs]] entry missing integer 'id'");
+                var name = RequireString(entry, "name");
+                var makeFrom = RequireString(entry, "make_from");
                 fogs.Add(new SplitFog(
-                    RequireString(entry, "name"),
+                    name,
                     RequireString(entry, "map"),
                     checked((int)id),
                     RequireString(entry, "text"),
-                    RequireString(entry, "make_from"),
-                    asideArea, asideText, bsideArea, bsideText));
+                    makeFrom,
+                    asideArea, asideText, bsideArea, bsideText,
+                    ReadSfx(entry, name, makeFrom)));
             }
         }
         return new MapSplits(zones, fogs);
@@ -98,6 +122,21 @@ public static class MapSplitsLoader
             result.Add(s);
         }
         return result;
+    }
+
+    private static int? ReadSfx(TomlTable entry, string name, string makeFrom)
+    {
+        if (!entry.TryGetValue("sfx", out var obj))
+            return null;
+        if (obj is not long sfx || !MeasuredMistSfx.Contains((int)Math.Clamp(sfx, 0, int.MaxValue)))
+            throw new InvalidDataException(
+                $"map_splits.toml: [[fogs]] '{name}' 'sfx' must be one of "
+                + $"{string.Join(", ", MeasuredMistSfx.Order())} (docs/map-splits.md, \"Mist size\")");
+        var model = makeFrom.Split(' ')[0];
+        if (GreyFogModels.Contains(model))
+            throw new InvalidDataException(
+                $"map_splits.toml: [[fogs]] '{name}' 'sfx' set on grey model {model}, whose mist comes from the model");
+        return (int)sfx;
     }
 
     private static (string Area, string Text) ReadSide(TomlTable entry, string key)

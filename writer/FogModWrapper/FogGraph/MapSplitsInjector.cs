@@ -96,26 +96,19 @@ public static class MapSplitsInjector
     /// SFX id of the standard white fog-wall mist. FogRando uses this value
     /// for the AEG099_001/AEG099_002 gates in its own hardcoded showsfx list
     /// (GameDataWriterE.cs ~L3211-3234) when no vanilla sfx id was captured.
+    /// Its plane is 12 m wide and 12 m tall: a narrower doorway sets the
+    /// fog's own sfx (docs/map-splits.md, "Mist size").
     /// </summary>
     public const int WhiteFogSfx = 5;
 
     /// <summary>
-    /// FogRando's grey boundary-wall models (GameDataWriterE mfogModels).
-    /// A MakeFrom gate using one of these gets AssetSfxParamRelativeID = 0
-    /// from FogMod, so the grey mist is rendered by the asset's own
-    /// AssetEnvironmentGeometryParam row (992xx); it needs no showsfx event,
-    /// and adding one would overlay the white mist on the grey wall.
-    /// </summary>
-    private static readonly HashSet<string> GreyFogModels =
-        new() { "AEG099_230", "AEG099_231", "AEG099_232" };
-
-    /// <summary>
     /// A gate needs a showsfx init unless it uses a grey model (self-visible,
-    /// see <see cref="GreyFogModels"/>). The model is the first MakeFrom token,
+    /// see <see cref="MapSplitsLoader.GreyFogModels"/>; an init would overlay
+    /// the white mist on the grey wall). The model is the first MakeFrom token,
     /// exactly what FogMod's addFakeGate assigns to the created asset.
     /// </summary>
     private static bool NeedsShowSfx(SplitFog fog) =>
-        !GreyFogModels.Contains(fog.MakeFrom.Split(' ')[0]);
+        !MapSplitsLoader.GreyFogModels.Contains(fog.MakeFrom.Split(' ')[0]);
 
     /// <summary>
     /// Number of map-splits gates that need a showsfx init. PatchEmevdPhase checks
@@ -134,8 +127,10 @@ public static class MapSplitsInjector
     /// Synthetic gates have no vanilla event, so without this step they are
     /// interactable but invisible. Mirrors FogRando's hardcoded pattern:
     /// InitializeCommonEvent(0, showsfx, gate entity, sfx).
-    /// Gates using a grey model (<see cref="GreyFogModels"/>) are skipped:
-    /// they display their own mist. Returns the number of inits added.
+    /// The mist is the fog's own <see cref="SplitFog.Sfx"/>, else
+    /// <see cref="WhiteFogSfx"/>. Gates using a grey model
+    /// (<see cref="MapSplitsLoader.GreyFogModels"/>) are skipped: they display
+    /// their own mist. Returns the number of inits added.
     /// </summary>
     public static int InjectShowSfx(EMEVD emevd, string mapName, MapSplits splits, int showSfxEventId)
     {
@@ -158,11 +153,12 @@ public static class MapSplitsInjector
         }
         foreach (var fog in fogs)
         {
+            int sfx = fog.Sfx ?? WhiteFogSfx;
             // Appended at the end of Event 0: no Parameter index shifting needed.
             evt0.Instructions.Add(
-                EmevdHelper.InitializeCommonEvent(showSfxEventId, fog.Id, WhiteFogSfx));
+                EmevdHelper.InitializeCommonEvent(showSfxEventId, fog.Id, sfx));
             Console.WriteLine(
-                $"MapSplits: showsfx({fog.Id}, sfx={WhiteFogSfx}) injected in {mapName} for '{fog.Name}'");
+                $"MapSplits: showsfx({fog.Id}, sfx={sfx}) injected in {mapName} for '{fog.Name}'");
         }
         return fogs.Count;
     }

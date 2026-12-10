@@ -94,4 +94,41 @@ public class MapSplitsLoaderTests
             enemies = [12]
             """));
     }
+
+    private static string FogWithSfx(string model, string sfx) => $$"""
+        [[fogs]]
+        name = "AEG099_002_9900"
+        map = "m99_00_00_00"
+        id = 990001
+        text = "Split gate"
+        make_from = "{{model}} AEG099_002_9000 1.0 2.0 3.0 90.0"
+        sfx = {{sfx}}
+        aside = { area = "lower", text = "going up" }
+        bside = { area = "upper", text = "arriving up" }
+        """;
+
+    [Fact]
+    public void Parse_ReadsOptionalSfx()
+    {
+        Assert.Equal(3, MapSplitsLoader.Parse(FogWithSfx("AEG099_002", "3")).Fogs[0].Sfx);
+        Assert.Null(MapSplitsLoader.Parse(Sample).Fogs[0].Sfx);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-3")]
+    [InlineData("\"3\"")]
+    [InlineData("33")] // not a measured mist: a typo would leave the gate invisible
+    public void Parse_SfxNotMeasuredMist_Throws(string sfx)
+    {
+        Assert.Throws<InvalidDataException>(() => MapSplitsLoader.Parse(FogWithSfx("AEG099_002", sfx)));
+    }
+
+    [Fact]
+    public void Parse_SfxOnGreyModel_Throws()
+    {
+        // A grey gate's mist comes from its model (AssetModelSfxParam), not
+        // from a showsfx init: an sfx there would be silently ignored.
+        Assert.Throws<InvalidDataException>(() => MapSplitsLoader.Parse(FogWithSfx("AEG099_230", "3")));
+    }
 }
