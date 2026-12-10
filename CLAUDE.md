@@ -323,7 +323,7 @@ speedfog/
 | `docs/item-giving-limitations.md` | EMEVD item type constraints and workarounds |
 | `docs/clusters.md` | Cluster generation from fog.txt |
 | `docs/opensplit-overrides.md` | Per-warp opensplit overrides (zone_metadata.toml -> Python cluster gen + C# tag injection) |
-| `docs/map-splits.md` | Splitting oversized maps with synthetic zones/fogs (map_splits.toml, Enir-Ilim instance) |
+| `docs/map-splits.md` | Splitting oversized maps with synthetic zones/fogs (map_splits.toml; Enir-Ilim, Fort of Reprimand and Frenzied Flame Proscription instances) |
 | `docs/phantom-skins.md` | Phantom skins catalog (cosmetic player auras for racing rewards) |
 | `docs/title-screen.md` | Title screen artwork replacement (BC7 splice at setup) |
 | `docs/winter-rendering.md` | Winter rendering research: material data model, vegetation render paths, validated levers (snow shader twin conversions, grass atlas retargets, terrain albedo retargets, frosted textures, MSB vegetation model swaps), inert levers (GrassTypeParam), pitfalls (skinned meshes vanish, SPX_DLC02 paths, isolation testing), coverage and size numbers |

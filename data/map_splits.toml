@@ -145,3 +145,54 @@ text = "Before Edredd"
 make_from = "AEG099_001 AEG099_090_9000 55.148 396.481 -86.894 -57.9"
 aside = { area = "scadualtus_edredd_boss", text = "at the front of Black Knight Edredd's arena" }
 bside = { area = "reprimand", text = "before Knight Edredd's arena", exit = true }
+
+# --- Frenzied Flame Proscription (m35_00_00_00, Subterranean Shunning-Grounds) ---
+# Third instance, and the first with no [[zones]] entry: both gates join
+# existing fog.txt areas. sewer_preflame (the descent on the beams, one-way
+# into sewer_flame) and sewer_flame (the Proscription grace room) are reused
+# as is, with fog.txt's sewer_flame EnemyArea (the Frenzied Merchants), so no
+# `enemies` list is needed. They formed no cluster before: their only entry
+# was the vanilla Morgott barrier, which cluster generation skips.
+# Design spec: 2026-12-10-frenzied-flame-proscription-design.md (local working
+# file under docs/superpowers/specs/, not tracked in git).
+
+# Entry gate: the vanilla Morgott barrier AEG099_002_9000 (entity 35001504,
+# fog.txt "Morgott barrier in sewers") is a `door` that FogMod keeps as a fixed
+# world edge and never randomizes. Startup flag 35000504 (data/game_tweaks.toml)
+# puts it in its vanilla opened state (event 35002504 disables the asset), and
+# this gate takes its X, Z and yaw. Y is raised from the barrier's -304.30
+# (sunk 0.8 m into the floor) to the floor, -303.55 (FogRando's own gate here
+# in CustomSegments, the invasion point at -303.5): FogMod spawns arrivals at
+# the gate's height. Golden model: the barrier's own model, so it fills the
+# doorway, and its ASide sits in Mohg's boss area (FogRando's
+# golden-for-boss-sides convention). MapSplitsInjector gates the ASide on
+# Mohg's DefeatFlag 35000800 (BossDefeatName mirroring): a second exit of the
+# Mohg cluster, usable only after the fight.
+[[fogs]]
+name = "AEG099_002_9102"
+map = "m35_00_00_00"
+id = 35001960
+text = "Morgott barrier before Frenzied Flame Proscription"
+make_from = "AEG099_002 AEG099_002_9000 114.670 -303.550 -64.490 151.88"
+aside = { area = "sewer_mohg", text = "after Mohg's arena" }
+bside = { area = "sewer_preflame", text = "above the Frenzied Flame Proscription" }
+
+# Exit gate: replaces the first illusory wall past the Proscription grace,
+# AEG027_157_0503 (entity 35001573), broken at load by startup flag 35000573
+# (common event 90005525 disables the wall when its flag is ON). Grey model,
+# as in FogRando's own cut of this corridor (CustomSegments `sewer_flame`,
+# which sits past the second wall). Yaw 150, the wall's plane (the wall and
+# FogRando's gate use -30) with the front flipped: FogMod puts a gate's ASide
+# ("front" SpawnPoint) on the side opposite the yaw direction, and the grace
+# room lies in the -30 direction. With -30, the ASide faced the sealed
+# corridor (checked in a built seed's MSB, see docs/map-splits.md). The BSide, deeproot_start (the drop down into
+# Deeproot Depths), is a sealed tail: excluded in zone_metadata.toml. The
+# second illusory wall (AEG027_157_0504, flag 35000574) stays, behind the gate.
+[[fogs]]
+name = "AEG099_002_9103"
+map = "m35_00_00_00"
+id = 35001961
+text = "Frenzied Flame Proscription illusory wall"
+make_from = "AEG099_231 AEG099_002_9000 132.130 -408.550 -86.640 150.0"
+aside = { area = "sewer_flame", text = "at the illusory wall past the Frenzied Flame Proscription grace" }
+bside = { area = "deeproot_start", text = "behind the illusory wall toward Deeproot Depths" }

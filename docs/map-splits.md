@@ -25,8 +25,9 @@ everything downstream (cluster generation, DAG placement, connection
 injection, zone tracking, spoiler).
 
 The Enir-Ilim climb was the first instance of the mechanism; the Fort of
-Reprimand followed. See "The Enir-Ilim Instance" and "The Fort of Reprimand
-Instance" below.
+Reprimand and the Frenzied Flame Proscription followed. See "The Enir-Ilim
+Instance", "The Fort of Reprimand Instance" and "The Frenzied Flame
+Proscription Instance" below.
 
 ## File Format
 
@@ -74,7 +75,20 @@ bside = { area = "enirilim_upper", text = "arriving at the Spiral Rise", exit = 
   edge-to-edge doorway segment `+ 90°`. The `AEG099` gate models' width axis
   runs perpendicular to the direction their yaw points, so plain
   `atan2(dx, dz)` leaves the gate lying along the corridor instead of
-  spanning the doorway.
+  spanning the doorway. Yaw `θ` and `θ + 180` span the same plane with the
+  faces swapped: FogMod puts the ASide ("front") 1 m on the side opposite
+  the yaw direction and the BSide on the yaw side (`GameDataWriterE.cs`
+  ~L380-432, the BSide action listening on a twin asset rotated 180°). The
+  faces can be read offline in a built seed: `game_inspect near` on the
+  output MSB lists the gate's `SpawnPoint front <gate>` (ASide) and `back
+  <gate>` (BSide) regions, and the exit bloodstains sit on the exit side.
+  Vanilla gates follow the same rule (Mohg's front gate: the arena lies in
+  its yaw direction, on its `sewer_mohg` BSide).
+- **Fogs between existing areas**: a `[[fogs]]` entry's sides may name any
+  fog.txt area, not only a `[[zones]]` entry of the same file. The Fort of
+  Reprimand's gates already had one existing side each; the Frenzied Flame
+  Proscription's two gates join existing areas on both sides, with no
+  `[[zones]]` entry at all (see that instance below).
 - **Model choice (golden vs grey)**: FogRando's convention is golden fog
   (`AEG099_001`/`002`/`003`) in front of boss arenas and grey boundary mist
   (`AEG099_230`/`231`/`232`, FogMod's `mfogModels`) for plain transitions.
@@ -667,6 +681,135 @@ after the first playtest), and the two fort graces (76909/76910); see the
 design spec's "Reste à valider in-game"
 for the full list.
 
+## The Frenzied Flame Proscription Instance
+
+The Frenzied Flame Proscription (Subterranean Shunning-Grounds,
+`m35_00_00_00`) is the third instance, and the first without a `[[zones]]`
+entry: fog.txt already splits the area into `sewer_preflame` ("Above
+Frenzied Flame Proscription", the descent on the beams, with a one-way
+`To: sewer_flame`) and `sewer_flame` (the Proscription grace room, with a
+`drop` to `deeproot_start`, then `deeproot`). Both are tagged `trivial`.
+They formed no cluster before this instance: their only entry was the
+vanilla Morgott barrier, a `door` fog that cluster generation skips. Two
+synthetic gates give them an entry and an exit:
+
+```
+sewer_mohg (major_boss): Mohg, the Omen
+   |  GATE 9102 (synthetic, AEG099_002_9102, id 35001960), at the Morgott barrier
+   |  ASide=sewer_mohg: exit only, gated on Mohg's DefeatFlag 35000800
+   |  BSide=sewer_preflame: entry only
+   v
+sewer_preflame -> sewer_flame (one-way descent): cluster sewer_flame_8d28
+   |  GATE 9103 (synthetic, AEG099_002_9103, id 35001961), at the first illusory wall
+   |  ASide=sewer_flame: exit only
+   |  BSide=deeproot_start: entry (default), never used
+   v
+deeproot_start (excluded): SEALED TAIL, the drop down into Deeproot Depths
+```
+
+- **Cluster `sewer_flame_8d28`** (mini_dungeon, `{sewer_preflame,
+  sewer_flame}`): one entry (gate 9102's BSide, "above the Frenzied Flame
+  Proscription"), one exit (gate 9103's ASide, "at the illusory wall past
+  the Frenzied Flame Proscription grace"). It displays "Frenzied Flame
+  Proscription", the generator's pick from `sewer_flame`'s fog.txt text.
+- **Mohg's second exit**: gate 9102's ASide joins `sewer_mohg_6f05`'s exits
+  next to its front gate (still usable as an exit through
+  `allow_entry_as_exit`). `MapSplitsInjector` gives it `BossDefeatName =
+  "area"`, so FogMod's fogwarp event waits on flag 35000800 before the
+  action button (checked in a built seed: event 1040290312 of m35 starts
+  with `IfEventFlag(MAIN, ON, 35000800)`). During the fight, Mohg's vanilla
+  back fog (`AEG099_001_9001`, entity 35001801, fog.txt `unused`) keeps the
+  player in the arena: map event 35002849 still initializes common event
+  9005812 on it (defeat flag 35000800, trap flag 35000801) in the output.
+- **Scaling**: the zone's enemies (the 10 Frenzied Merchants `c3201_9000` to
+  `c3201_9009`) belong to fog.txt's `sewer_flame` EnemyArea, which gets the
+  cluster's tier from graph.json's `area_tiers`; no `enemies` list is needed.
+  `sewer_preflame` has no EnemyArea of its own.
+
+**The Morgott barrier (gate 9102)**: the sealed wall is the vanilla gate
+`AEG099_002_9000` (entity 35001504, pose `(114.67, -304.30, -64.49)`, yaw
+151.88), fog.txt "Morgott barrier in sewers", tagged `door` with `DoorCond:
+leyndell_throne`. FogMod makes `door` entrances fixed world edges and writes
+no fogwarp for them (`Graph.cs` ~L973, `GameDataWriterE.cs` ~L269), and
+`classify_fogs` skips them, so the real gate cannot be redirected. Instead,
+startup flag 35000504 (`data/game_tweaks.toml`) puts it in its vanilla
+opened state: map event 35002504 disables asset 35001504 and ends, without
+the Morgott seal SFX, when the flag is ON. Gate 9102 takes its X, Z and
+yaw, at floor height: the barrier's origin (y -304.30) sits 0.8 m below the
+floor and FogMod spawns arrivals at the gate's height, so the gate is raised
+to -303.55 (FogRando's own `CustomSegments` gate nearby, the invasion point
+at -303.5). It keeps the barrier's own golden model (it fills the doorway; its ASide sits in
+a boss area, FogRando's golden-for-boss-sides convention), so it gets its
+mist from `InjectShowSfx`. Two alternatives were set aside: stripping the
+`door` tag (a new override in both pipelines, no showsfx for the real gate,
+whose ASide carries trap and trigger semantics written for a fixed door),
+and deleting the asset from the MSB (vanilla events would keep targeting a
+missing entity). FogMod's fixed `door` edge between `sewer_mohg` and
+`sewer_preflame` stays in its graph next to gate 9102; it is harmless
+(connections are injected per entrance, tiers come from `area_tiers`, and
+seed builds run without "Already matched" errors).
+
+**The illusory wall (gate 9103)**: two illusory walls stand between the
+Proscription grace and the drop into Deeproot Depths, `AEG027_157_0503`
+(entity 35001573, at `(132.13, -408.55, -86.64)`) and `AEG027_157_0504`
+(entity 35001574, 20 m further), both yaw -30. Event 0 runs common event
+90005525 (flag, asset) for each: when the flag is ON, the asset is disabled
+(the wall is already broken). Startup flag 35000573 removes the first wall,
+and gate 9103 takes its place: grey `AEG099_231` as in FogRando's own cut
+of this corridor (`CustomSegments` `sewer_flame` in fog.txt, for its
+segmented mode, sits just past the second wall), yaw 150. The wall and
+FogRando's gate use -30, the same plane, but with -30 the gate's ASide
+("front", see the yaw convention under File Format) faced the sealed
+corridor while the grace room lies in the -30 direction: the cluster's only
+exit would have listened on the wrong face. Yaw 150 puts the `sewer_flame`
+ASide on the grace side (checked in a built seed). Keeping the wall in front
+of the gate was rejected: an exit hidden behind an illusory wall would be
+unreadable in a race. The second wall (flag 35000574) stays, behind the
+gate.
+
+**Sealed tail**: `deeproot_start` is excluded, so gate 9103's BSide never
+forms a cluster. A playable "Deeproot from Proscription" entry (cluster
+`{deeproot_start, deeproot}`, the root descent then Deeproot Depths) is
+deferred: enabling it means removing the exclusion, forcing flag 35000574
+(the second wall), calibrating the new cluster's weight, and accepting that
+Deeproot Depths would then appear more often (two clusters hold `deeproot`).
+
+**Entity IDs**: gate 9102 is `AEG099_002_9102` / 35001960 (golden
+`AEG099_002`), gate 9103 is `AEG099_002_9103` / 35001961 (grey `AEG099_231`,
+its name keeps the `AEG099_002` prefix, see "Model choice" under File
+Format). Both copy the barrier asset `AEG099_002_9000`, present in the m35
+MSB; the startup flag disables the original only.
+
+**`zone_metadata.toml` pieces** (see `data/zone_metadata.toml` after
+`[zones.reprimand]`):
+
+- `[zones.sewer_preflame]` and `[zones.sewer_flame]`: `type =
+  "mini_dungeon"`; the `trivial` tag would classify them `other`, which the
+  generator never picks.
+- `[zones.sewer_flame] no_drop_to = ["deeproot_start"]`: the flood-fill stops
+  at gate 9103 instead of merging Deeproot Depths into the cluster.
+- `[zones.deeproot_start] exclude = true`: the sealed tail above.
+- `[clusters.sewer_flame_8d28] weight = 2`: a placeholder pending playtests.
+  If the FogRando extraction ever changes this id, `generate_clusters.py`
+  prints an orphaned `[clusters.<id>]` warning; re-derive it from the cluster
+  whose `zones` set is `{sewer_preflame, sewer_flame}`.
+
+**Validation status** (2026-12-10): offline only. Seeds built from the
+data: m35 Event 0 sets flags 35000504 and 35000573 at its head, before the
+initializations of event 35002504 and of the wall events; showsfx is
+initialized for 35001960 and not for 35001961; both gates sit at their
+poses in the MSB, next to the original barrier and wall (FogMod adds its
+usual twin asset to each gate, as for the other instances); the faces are
+right (gate 9103's `front` SpawnPoint and its exit bloodstains on the grace
+side, gate 9102's `back` SpawnPoint on the descent side, both gates'
+SpawnPoints at y -303.5 and -408.5); gate 9102's ASide fogwarp waits on
+35000800. Owed in game: the barrier and the first wall are gone; arriving
+through gate 9102 puts the runner on the floor of the descent (if not,
+adjust the `make_from` height); gate 9102 fills the doorway and gate 9103
+the corridor, and each answers from the expected side; Mohg's back exit
+opens only after his defeat; the merchants scale to the cluster's tier; the
+Proscription grace works.
+
 ## Reference points
 
 - `data/map_splits.toml`: source of truth for the supplement, both zones and
@@ -691,12 +834,15 @@ for the full list.
   driven by game_tweaks `[[spiritspring_removals]]`, gated on the required
   zone's presence in `area_tiers`.
 - `writer/FogModWrapper/World/VanillaWarpRemover.cs`: `MatchGroup` removal path.
-- `data/game_tweaks.toml`: `[[remove_entities]]` (Enir-Ilim thorns) and
+- `data/game_tweaks.toml`: `[[remove_entities]]` (Enir-Ilim thorns),
   `[[spiritspring_removals]]` (Fort of Reprimand, entry commented out since
-  2026-10-13) sections used by the map-splits instances above.
+  2026-10-13) and `[[startup_flags]]` (Enir-Ilim door 20018540, Frenzied
+  Flame Proscription barrier 35000504 and illusory wall 35000573) sections
+  used by the map-splits instances above.
 - `data/zone_metadata.toml`: `[zones.enirilim]`, `[zones.enirilim_upper]`,
   `[zones.enirilim_stairs]`, `[clusters.enirilim_9820]`; `[zones.reprimand]`,
-  `[clusters.reprimand_77e7]`.
+  `[clusters.reprimand_77e7]`; `[zones.sewer_preflame]`, `[zones.sewer_flame]`,
+  `[zones.deeproot_start]`, `[clusters.sewer_flame_8d28]`.
 - `reference/fogrando-src/GameDataWriterE.cs`: `MakeFrom` gate creation
   (~L256-262), enemy scaling / `AreaTiers.TryGetValue` (~L2126-2140).
 - `reference/fogrando-src/AnnotationData.cs`: `EnemyLocArea`, `EnemyLoc`
@@ -710,6 +856,10 @@ for the full list.
   design rationale, topology, the overworld capture-frame investigation
   (French). Local working file, not tracked in git (absent from a fresh
   clone).
+- `docs/superpowers/specs/2026-12-10-frenzied-flame-proscription-design.md`:
+  design rationale and the game-data findings. Local working file, not
+  tracked in git (absent from a fresh clone).
 - `docs/startup-flag-injection.md`: methodology used to find the fog-2 door
-  flag (`20018540`).
+  flag (`20018540`); table of every startup flag, the Proscription's two
+  included.
 - `docs/vanilla-warp-removal.md`: `match_group` removal mechanism.

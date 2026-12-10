@@ -531,6 +531,28 @@ type = "boss_arena"  # fog.txt Entrance has "major" tag, but Jori is a catacomb 
 type = "mini_dungeon"
 weight = 1
 
+# Frenzied Flame Proscription (map-splits gates in data/map_splits.toml).
+# Both fog.txt zones are tagged "trivial", which classifies them "other".
+[zones.sewer_preflame]
+type = "mini_dungeon"
+
+[zones.sewer_flame]
+type = "mini_dungeon"
+# Stop at the exit gate (AEG099_002_9103): the drop past the illusory walls
+# would merge Deeproot Depths into the cluster.
+no_drop_to = ["deeproot_start"]
+
+[zones.deeproot_start]
+# Sealed tail behind AEG099_002_9103 (its bside); a playable
+# "Deeproot from Proscription" entry is deferred.
+exclude = true
+
+[clusters.sewer_flame_8d28]
+# {sewer_preflame, sewer_flame}; displays "Frenzied Flame Proscription" from
+# sewer_flame's fog.txt text. Placeholder weight pending playtests (descent on
+# the beams + grace room).
+weight = 2
+
 [zones.scaduview_gaius]
 weight = { early = 0.97, mid = 1.39, late = 1.64 }
 

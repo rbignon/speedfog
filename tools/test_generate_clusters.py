@@ -5019,6 +5019,8 @@ class TestMapSplits:
             "AEG099_002_9101",  # Enir-Ilim before Leda
             "AEG099_003_9100",  # Fort of Reprimand gate
             "AEG099_090_9101",  # Fort of Reprimand, before Edredd
+            "AEG099_002_9102",  # Frenzied Flame Proscription, Morgott barrier
+            "AEG099_002_9103",  # Frenzied Flame Proscription, illusory wall
         }
 
     def test_drops_to_creates_overlapping_clusters(self):

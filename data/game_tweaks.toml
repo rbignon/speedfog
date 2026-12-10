@@ -96,6 +96,16 @@ flag = 35008544
 on = true  # Sewer one-way door near barred gate 2 (AEG027_031_0501, ObjAct 27031, no lever)
 
 [[startup_flags]]
+map = "m35_00_00_00"
+flag = 35000504
+on = true  # Morgott barrier before Frenzied Flame Proscription (AEG099_002_9000, entity 35001504): event 35002504 disables the asset when this flag is ON; map-split gate AEG099_002_9102 takes its place
+
+[[startup_flags]]
+map = "m35_00_00_00"
+flag = 35000573
+on = true  # Frenzied Flame Proscription first illusory wall (AEG027_157_0503, entity 35001573): common event 90005525 disables it when this flag is ON; map-split gate AEG099_002_9103 takes its place
+
+[[startup_flags]]
 map = "m10_00_00_00"
 flag = 10000500
 on = true  # Stormveil barred gate (AEG219_050_0500, lever AEG219_030_0500)

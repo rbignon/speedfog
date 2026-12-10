@@ -427,7 +427,7 @@ public class MapSplitsInjectorTests
         Assert.True(File.Exists(path), $"tracked data file missing: {path}");
 
         var splits = MapSplitsLoader.Load(path);
-        Assert.Equal(4, splits.Fogs.Count);
+        Assert.Equal(6, splits.Fogs.Count);
         Assert.All(splits.Fogs, f => Assert.Equal(6, f.MakeFrom.Split(' ').Length));
 
         var ann = new AnnotationData
@@ -443,15 +443,18 @@ public class MapSplitsInjectorTests
         MapSplitsInjector.Apply(ann, splits);
         Assert.Contains(ann.Areas, a => a.Name == "enirilim_upper");
         Assert.Contains(ann.Areas, a => a.Name == "reprimand");
+        // The Frenzied Flame Proscription gates join existing fog.txt areas:
+        // no zone of their own.
         Assert.Equal(4, ann.Areas.Count); // enirilim, enirilim_stairs, enirilim_upper, reprimand
-        Assert.Equal(4, ann.Entrances.Count);
+        Assert.Equal(6, ann.Entrances.Count);
 
         // Synthetic fogs are grouped per map: InjectShowSfx aggregates fogs
         // by target map (m20_01_00_00 has Enir-Ilim pair, m61_49_43_00 has Fort
-        // of Reprimand pair). This guards the per-map aggregation and the fog
-        // 'map' field vs. the EMEVD filename convention. The 9100 gates use a
-        // grey model (own mist, no showsfx); only the golden 9101 gates get
-        // an init.
+        // of Reprimand pair, m35_00_00_00 has the Frenzied Flame Proscription
+        // pair). This guards the per-map aggregation and the fog 'map' field
+        // vs. the EMEVD filename convention. The 9100 gates and the
+        // Proscription's 9103 use a grey model (own mist, no showsfx); only
+        // the golden 9101 gates and the Proscription's 9102 get an init.
         var emevd = MakeEmevdWithEvent0();
         int n = MapSplitsInjector.InjectShowSfx(emevd, "m20_01_00_00", splits, 9005775);
         Assert.Equal(1, n);
@@ -464,5 +467,12 @@ public class MapSplitsInjectorTests
         Assert.Equal(1, n2);
         var ins2 = Assert.Single(emevd2.Events[0].Instructions);
         Assert.Equal(2049431961, BitConverter.ToInt32(ins2.ArgData, 8));
+
+        // Frenzied Flame Proscription fogs in m35_00_00_00
+        var emevd3 = MakeEmevdWithEvent0();
+        int n3 = MapSplitsInjector.InjectShowSfx(emevd3, "m35_00_00_00", splits, 9005775);
+        Assert.Equal(1, n3);
+        var ins3 = Assert.Single(emevd3.Events[0].Instructions);
+        Assert.Equal(35001960, BitConverter.ToInt32(ins3.ArgData, 8));
     }
 }
