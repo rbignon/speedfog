@@ -137,6 +137,10 @@ weight = 6
 [zones.giant_conquering_hero_grave]
 weight = 6
 
+[zones.caelid_tower]
+type = "mini_dungeon"
+weight = 2
+
 [zones.caelid_gaolcave]
 weight = 2
 
@@ -638,6 +642,15 @@ exclude = true  # Too small for legacy_dungeon (~30s to traverse)
 
 [clusters.farumazula_temple_0ef3]
 exclude = true # only fogs around Godskin's Duo, use farumazula_start_f5a0 to include start
+
+[clusters.caelid_tower_109e]
+proximity_groups = [
+    ["AEG099_230_9000", # up the stairs to Caelid Divine Tower's Two Fingers
+     "AEG099_230_9000", # at the left exit to Dragonbarrow, facing north
+     "AEG099_230_9001", # at the middle exit to Dragonbarrow
+     "AEG099_230_9002", # at the right exit to Dragonbarrow, facing north
+    ],
+]
 
 [clusters.graveyard_grave_65d8]
 proximity_groups = [
