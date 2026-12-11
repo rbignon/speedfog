@@ -106,6 +106,8 @@ def test_generate_item_config_basic():
     assert result["options"]["item"] is True
     assert result["options"]["enemy"] is True
     assert result["options"]["fog"] is True
+    # v0.13 refuses fog without stable, and unset booleans are false headless.
+    assert result["options"]["stable"] is True
     assert result["options"]["crawl"] is True
     assert result["options"]["weaponreqs"] is True
     assert result["options"]["dlc"] is True

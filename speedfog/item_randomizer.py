@@ -108,6 +108,15 @@ def generate_item_config(
             "item": True,
             "enemy": True,
             "fog": True,
+            # v0.13 refuses fog without stable (AnnotationData.Load). The
+            # stable location metadata (annotations_stable.txt,
+            # itemslots_stable.txt) are v0.13's copies of v0.12 final's
+            # annotations.txt and itemslots.txt; v0.12.2 loaded them unless a
+            # newer option was set, v0.12 final ignores the key. Stable also
+            # refuses the v0.13 options (stoneswordregion, stoneswordall,
+            # regionlock, springsanity, unstable, endbase, enddlc) and
+            # NewItems in the item preset.
+            "stable": True,
             "crawl": True,
             "mats": True,
             "copydrops": True,
@@ -126,7 +135,8 @@ def generate_item_config(
             "nerfmalenia": config.item_randomizer.nerf_malenia,
             "allcraft": config.item_randomizer.allcraft,
             # v0.12 keys two annotation-default behaviors on named options
-            # (Switch: in diste/Base/annotations.txt); both are checked by
+            # (Switch: in diste/Base/annotations.txt, annotations_stable.txt
+            # under the stable option above); both are checked by
             # default in the GUI but unset booleans are false headless. Pin
             # the GUI defaults. spellshops is live (neither preset overrides
             # the SorceryShop/MiracleShop sections): spell shops keep selling

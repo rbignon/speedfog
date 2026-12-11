@@ -389,9 +389,13 @@ what a lot holds, not which lot a boss gives.
 `tools/generate_relay_boss_loot.py` writes the table: it links each defeat
 flag of the clusters to the `ItemLotParam_map` lots that the item
 randomizer's own slot data
-(`writer/ItemRandomizerWrapper/diste/Base/itemslots.txt`) attributes to the
-boss's entity id, which is the defeat flag for most bosses (this finds the
-lots of 101 of the 113). `data/plugins/relay_boss_loot_overrides.toml`
+(`writer/ItemRandomizerWrapper/diste/Base/itemslots_stable.txt`, the file
+SpeedFog's randomizations load under the `stable` option, see
+`docs/item-randomizer.md`) attributes to the boss's entity id, which is the
+defeat flag for most bosses (this finds the lots of 101 of the 113). The tool
+read `itemslots.txt` until 2026-12-11; with Item Randomizer v0.13 both files
+give the same lots for all 660 enemy entities they name, and the table came
+out unchanged. `data/plugins/relay_boss_loot_overrides.toml`
 completes it by hand, keyed by defeat flag, each entry with the EMEVD chain
 it follows (a defeat event sets a reward flag, and common event 1100 or 1200
 awards the lot paired with it):

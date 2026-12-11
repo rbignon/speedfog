@@ -3,8 +3,9 @@
 Which ItemLotParam_map rows a boss's defeat awards is fixed game data: the item
 randomizer changes what a lot contains, not which lot a boss gives. This tool
 reads that link from the item randomizer's own slot data,
-writer/ItemRandomizerWrapper/diste/Base/itemslots.txt, whose DebugText lines
-name a lot and the entities it belongs to:
+writer/ItemRandomizerWrapper/diste/Base/itemslots_stable.txt (the file
+SpeedFog's randomizations load, under the `stable` option), whose DebugText
+lines name a lot and the entities it belongs to:
 
   - <item> - lot 10060[event enemy c0000_9020 (Sir Gideon Ofnir - id 11050850 - group ...) in m11_05_00_00 (...), event 1100 in common] <item>
 
@@ -42,7 +43,12 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 ITEMSLOTS_PATH = (
-    ROOT / "writer" / "ItemRandomizerWrapper" / "diste" / "Base" / "itemslots.txt"
+    ROOT
+    / "writer"
+    / "ItemRandomizerWrapper"
+    / "diste"
+    / "Base"
+    / "itemslots_stable.txt"
 )
 CLUSTERS_PATH = ROOT / "data" / "clusters.json"
 OVERRIDES_PATH = ROOT / "data" / "plugins" / "relay_boss_loot_overrides.toml"

@@ -2,7 +2,7 @@
 
 **Date:** 2026-02-26
 **Status:** Active
-**Item Randomizer version:** v0.12 final (bumped from v0.12alpha1 on 2026-08-31). The internal randomization logic changed between the two: a seed generated with v0.12 final places items differently from the same seed number generated before the bump.
+**Item Randomizer version:** v0.13 (bumped from v0.12 final on 2026-12-11; v0.12 final was bumped from v0.12alpha1 on 2026-08-31, and a seed generated with v0.12 final places items differently from the same seed number generated before that bump). v0.13 refuses the `fog` option without `stable` (see the flags table), so SpeedFog keeps the v0.12 item location metadata; whether a seed number places items as it did under v0.12 final has not been checked.
 
 Thin wrapper around `RandomizerCommon.dll` (from [Item and Enemy Randomizer](https://www.nexusmods.com/eldenring/mods/428)) for item and enemy randomization within SpeedFog runs.
 
@@ -61,6 +61,7 @@ Set in `options` dictionary, applied via `opt[key] = value`:
 | `item` | `true` | Enable item randomization |
 | `enemy` | `true` | Enable enemy randomization |
 | `fog` | `true` | Fog gate mode (crawl-compatible) |
+| `stable` | `true` | Load the stable item location metadata (`diste/Base/annotations_stable.txt`, `itemslots_stable.txt`): v0.13's copies of v0.12 final's `annotations.txt` (minus the default preset's `KeyItemSilo: DLC` line, a preset SpeedFog never uses since it always passes its own) and `itemslots.txt` (identical), compared on the shipped zips. v0.12 final and v0.12.1 had no stable copies and ignore the key; v0.12.2 loaded them unless a newer option was set (per its sources); since v0.13 (`AnnotationData.Load`) it is an explicit option, false when unset headless, and `fog` without it fails with "To use fog gate randomizer, you must select the option to use stable item location metadata". Stable in turn refuses the v0.13 options `stoneswordregion`, `stoneswordall`, `regionlock`, `springsanity`, `unstable`, `endbase`, `enddlc`, an external item preset, and `NewItems` in the item preset. The logic fixes v0.13 made to `annotations.txt` and `itemslots.txt` therefore do not apply to SpeedFog; its code fixes do |
 | `crawl` | `true` | Dungeon crawler mode |
 | `dlc` | from config | Include Shadow of the Erdtree |
 | `tarnished` | `[tarnished] enabled` | Include Tarnished Pack (ER 1.17 paid DLC) items and invaders; not seed-neutral, pack-owner-only seeds. Off, the pack's 6953-gated shop rows stay vanilla (`norandom`) and FogModWrapper removes them; see `docs/tarnished-showcase.md` |
@@ -70,7 +71,7 @@ Set in `options` dictionary, applied via `opt[key] = value`:
 | `editnames` | unset (off) | The randomizer's own healthbar renaming; enabled then dropped in June 2026 because it composes names ("X, Twin Moon Knight"). Promoted mobs get their healthbar name from SpeedFog instead (`boss_names`, see `docs/boss-healthbar-names.md`) |
 | `nerfgargoyles` | from config | Disable Valiant Gargoyles poison tick |
 | `allcraft` | from config | Unlock all crafting recipes at start |
-| `dlcblessing` | `true` | GUI default ("Place Shadow Realm Blessings in DLC only"), pinned because v0.12 keys it on a `Switch:` in `annotations.txt` and unset booleans are false headless. Inert with the shipped presets: the switch only filters the randomizer's default preset (`ProcessBuiltins`), and each shipped preset defines its own `DlcOnlyItems` section, whose item list replaces the default one in `Resolve()` (`EditItems=true`). `item_preset.yaml` and `item_preset_without_weapons.yaml` leave it empty; `uwyg_item_preset.yaml` lists both blessings, so they are always DLC-only there. Blessing placement is otherwise governed by the presets' `ShadowRealmBlessings` section, `Mode: Anywhere` since 2026-08-31 so the (SpEffect-neutralized, see `ScaduBlessingNeutralizer`) blessings scatter into generic slots instead of boss drops |
+| `dlcblessing` | `true` | GUI default ("Place Shadow Realm Blessings in DLC only"), pinned because v0.12 keys it on a `Switch:` in `annotations.txt` (`annotations_stable.txt` under `stable`, which keeps it) and unset booleans are false headless. Inert with the shipped presets: the switch only filters the randomizer's default preset (`ProcessBuiltins`), and each shipped preset defines its own `DlcOnlyItems` section, whose item list replaces the default one in `Resolve()` (`EditItems=true`). `item_preset.yaml` and `item_preset_without_weapons.yaml` leave it empty; `uwyg_item_preset.yaml` lists both blessings, so they are always DLC-only there. Blessing placement is otherwise governed by the presets' `ShadowRealmBlessings` section, `Mode: Anywhere` since 2026-08-31 so the (SpEffect-neutralized, see `ScaduBlessingNeutralizer`) blessings scatter into generic slots instead of boss drops |
 | `spellshops` | `true` | Sorcery/incantation shops keep selling random spells (GUI default; same v0.12 `Switch:` headless flip, and live for us since neither preset overrides the shop sections) |
 
 ## Item Preset Placement

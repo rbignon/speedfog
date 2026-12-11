@@ -230,7 +230,7 @@ speedfog/
 │   ├── generate_halloween_icons.py  # Generate the placeholder Halloween item icon PNGs (data/plugins/)
 │   ├── generate_race_item_icons.py  # Generate the placeholder race item icon PNGs (data/plugins/; name the icons to draw, with none it overwrites the real art)
 │   ├── generate_winter_icon.py  # Generate the placeholder winter gift icon (run with uv run --with pillow; overwrites the artist's data/plugins/winter_icon_gift.png)
-│   ├── generate_relay_boss_loot.py  # Generate data/plugins/relay_boss_loot.json (each boss's reward lots, from the item randomizer's itemslots.txt + relay_boss_loot_overrides.toml; test: test_generate_relay_boss_loot.py)
+│   ├── generate_relay_boss_loot.py  # Generate data/plugins/relay_boss_loot.json (each boss's reward lots, from the item randomizer's itemslots_stable.txt + relay_boss_loot_overrides.toml; test: test_generate_relay_boss_loot.py)
 │   ├── import_race_item_icons.py  # Reframe delivered race item art (centre, fill 88%, 768x768) into data/plugins/
 │   ├── extract_fog_data.py  # Extract fog gate metadata
 │   ├── diff_vanilla_snapshot.py  # Hash-diff an unpacked game dir against eldendata/Vanilla (game patch triage)
