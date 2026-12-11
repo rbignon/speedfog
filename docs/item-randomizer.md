@@ -326,9 +326,14 @@ Resolution order for `diste/`:
 
 ### `diste/Vanilla/` extraction cache (v0.12+)
 
-As of v0.12, the Item Randomizer ZIP ships `diste/Vanilla/` as a two-file
-stub (`files.txt` manifest, `regulation.bin`) instead of the full vanilla
-game data. ItemRandomizerWrapper self-extracts the rest from `--game-dir`'s
+As of v0.12, the Item Randomizer ZIP ships `diste/Vanilla/` as a stub
+instead of the full vanilla game data: the v0.12 final and v0.12.1 zips ship
+the `files.txt` manifest and `regulation.bin` there; since v0.12.2 (per its
+sources; the v0.13 zip checked) the stub is `regulation.bin` alone and the
+manifest is `diste/Base/files.txt`, one
+`<archive path> <archive> <size> <sha1>` line per file (archive `None`: a
+file copied from the game directory after a size and SHA-1 check, such as
+`regulation.bin`). ItemRandomizerWrapper self-extracts the rest from `--game-dir`'s
 BHD/BDT archives (SoulsIds' `BhdExtractor`, `System.IO.Hashing` for the
 manifest) on its first run, needing the game's archives present, then
 reuses the cache on every later run. Measured on the generation host: first
@@ -362,7 +367,12 @@ The extraction now runs on its own, before any randomization opens the cache:
   output directory. A complete cache is a no-op.
 - `speedfog.item_randomizer.vanilla_cache_guard` wraps every randomization:
   under an exclusive inter-process lock on `diste/.vanilla-cache.lock`
-  (`flock`, `msvcrt` on Windows) it checks the cache against `files.txt` and
+  (`flock`, `msvcrt` on Windows) it checks the cache against
+  `diste/Base/files.txt`, or `diste/Vanilla/files.txt` when there is none
+  (v0.12 final and v0.12.1, whose randomizer reads that one;
+  `vanilla_cache_is_complete`. Until 2026-12-11 it read only the latter, so
+  with v0.13 it found no manifest, ran a no-op `--extract-only` on every
+  generation and printed the warning below) and
   runs the mode above when something is missing. Parallel runs that arrive on
   a cold cache block on the lock, then find it warm.
 - The lock is released before the randomization **when the cache came out

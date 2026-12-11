@@ -729,18 +729,29 @@ def vanilla_cache_is_complete(diste_dir: Path, game_dir: Path) -> bool:
     """Whether diste/Vanilla already holds every game file the randomizer needs.
 
     Mirrors RandomizerCommon's own check (``GameData.UnpackVanillaFiles``) so a
-    warm cache costs no subprocess: ``Vanilla/files.txt`` lists
-    ``<archive path> <archive> <size> <md5>`` per line (the randomizer only
-    reads the first three, and its comments consider moving to the hash), a
-    cached file is named after the archive path's file name (msgbnd entries
-    keep their directories), and DLC entries are only required when the game
-    has the DLC installed. A line the randomizer would reject counts as
-    incomplete, so the extraction gets a chance to fix it.
+    warm cache costs no subprocess: ``Base/files.txt`` lists
+    ``<archive path> <archive> <size> <sha1>`` per line (the randomizer
+    rejects a line with fewer than four fields and checks only the size of a
+    cached file; archive ``None`` marks a file it copies from the game
+    directory, such as regulation.bin), a cached file is named after the
+    archive path's file name (msgbnd and luabnd entries keep their
+    directories, ``GameData.GetVanillaPath``), and DLC entries are only
+    required when the game has the DLC installed. A line the randomizer would
+    reject counts as incomplete, so the extraction gets a chance to fix it.
+
+    v0.12 final and v0.12.1 have no ``Base/files.txt``: their manifest is
+    ``Vanilla/files.txt`` and their randomizer asks for three fields only.
+    It is read when ``Base/files.txt`` is absent, so a host that has not
+    moved to v0.13 keeps a warm cache.
     """
     vanilla_dir = diste_dir / "Vanilla"
-    manifest = vanilla_dir / "files.txt"
+    manifest = diste_dir / "Base" / "files.txt"
+    min_fields = 4
     if not manifest.is_file():
-        return False
+        manifest = vanilla_dir / "files.txt"
+        min_fields = 3
+        if not manifest.is_file():
+            return False
 
     dlc_archive = game_dir / "DLC.bdt"
     has_dlc = dlc_archive.is_file() and dlc_archive.stat().st_size > 1000
@@ -749,10 +760,11 @@ def vanilla_cache_is_complete(diste_dir: Path, game_dir: Path) -> bool:
         if not line.strip():
             continue
         parts = line.split()
-        if len(parts) < 3 or not parts[2].isdigit():
+        if len(parts) < min_fields or not parts[2].isdigit():
             return False
         path, archive, expected_size = parts[0], parts[1], int(parts[2])
-        name = path.lstrip("/") if "msgbnd" in path else path.rsplit("/", 1)[-1]
+        keeps_dirs = "msgbnd" in path or "luabnd" in path
+        name = path.lstrip("/") if keeps_dirs else path.rsplit("/", 1)[-1]
         cached = vanilla_dir / name
         if not cached.is_file():
             if archive == "DLC" and not has_dlc:
@@ -887,7 +899,7 @@ def vanilla_cache_guard(
         elif extraction_ok:
             print(
                 "Warning: the installed game does not match the Item Randomizer's "
-                "Vanilla/files.txt, so the randomizer re-extracts the cache on every "
+                "files.txt manifest, so the randomizer re-extracts the cache on every "
                 "run. Generations stay serialized until the Item Randomizer catches "
                 "up with the game version."
             )

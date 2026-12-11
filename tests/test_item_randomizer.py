@@ -1560,13 +1560,15 @@ def test_generate_item_config_allowlist_ignores_boss_weights():
 def _write_vanilla_manifest(
     diste_dir: Path, entries: list[tuple[str, str, int]]
 ) -> None:
-    """Write a diste/Vanilla/files.txt listing (path, archive, size) entries."""
-    vanilla_dir = diste_dir / "Vanilla"
-    vanilla_dir.mkdir(parents=True, exist_ok=True)
+    """Write a diste/Base/files.txt listing (path, archive, size) entries, and
+    the empty diste/Vanilla cache directory."""
+    (diste_dir / "Vanilla").mkdir(parents=True, exist_ok=True)
+    base_dir = diste_dir / "Base"
+    base_dir.mkdir(parents=True, exist_ok=True)
     lines = [
         f"{path} {archive} {size} 0123456789abcdef" for path, archive, size in entries
     ]
-    (vanilla_dir / "files.txt").write_text("\n".join(lines) + "\n")
+    (base_dir / "files.txt").write_text("\n".join(lines) + "\n")
 
 
 def test_vanilla_cache_incomplete_without_manifest(tmp_path):
@@ -1641,8 +1643,45 @@ def test_vanilla_cache_malformed_manifest_line_is_incomplete(tmp_path):
     diste_dir = tmp_path / "diste"
     _write_vanilla_manifest(diste_dir, [("/regulation.bin", "Data0", 2)])
     (diste_dir / "Vanilla" / "regulation.bin").write_bytes(b"12")
-    manifest = diste_dir / "Vanilla" / "files.txt"
+    manifest = diste_dir / "Base" / "files.txt"
     manifest.write_text(manifest.read_text() + "/event/common.emevd.dcx Data0\n")
+
+    assert vanilla_cache_is_complete(diste_dir, tmp_path / "game") is False
+
+
+def test_vanilla_cache_manifest_line_without_hash_is_incomplete(tmp_path):
+    """The randomizer rejects a line without its hash (fewer than four fields)."""
+    diste_dir = tmp_path / "diste"
+    _write_vanilla_manifest(diste_dir, [("/regulation.bin", "Data0", 2)])
+    (diste_dir / "Vanilla" / "regulation.bin").write_bytes(b"12")
+    manifest = diste_dir / "Base" / "files.txt"
+    manifest.write_text("/regulation.bin Data0 2\n")
+
+    assert vanilla_cache_is_complete(diste_dir, tmp_path / "game") is False
+
+
+def test_vanilla_cache_reads_legacy_manifest_without_base_one(tmp_path):
+    """A v0.12 final or v0.12.1 install (manifest in diste/Vanilla/files.txt,
+    no diste/Base/files.txt) is still checked, three fields being enough."""
+    diste_dir = tmp_path / "diste"
+    vanilla_dir = diste_dir / "Vanilla"
+    vanilla_dir.mkdir(parents=True)
+    (vanilla_dir / "files.txt").write_text("/regulation.bin Data0 2\n")
+    (vanilla_dir / "regulation.bin").write_bytes(b"12")
+
+    assert vanilla_cache_is_complete(diste_dir, tmp_path / "game") is True
+
+
+def test_vanilla_cache_base_manifest_wins_over_legacy_one(tmp_path):
+    """With both manifests (an in-place upgrade), the randomizer reads only
+    diste/Base/files.txt, so the leftover legacy one is ignored."""
+    diste_dir = tmp_path / "diste"
+    _write_vanilla_manifest(
+        diste_dir, [("/map/mapstudio/m61_50_43_00.msb.dcx", "Data0", 4)]
+    )
+    vanilla_dir = diste_dir / "Vanilla"
+    (vanilla_dir / "files.txt").write_text("/regulation.bin Data0 2 0123\n")
+    (vanilla_dir / "regulation.bin").write_bytes(b"12")
 
     assert vanilla_cache_is_complete(diste_dir, tmp_path / "game") is False
 
@@ -1654,6 +1693,19 @@ def test_vanilla_cache_msgbnd_keeps_its_directories(tmp_path):
     msg_dir = diste_dir / "Vanilla" / "msg" / "engus"
     msg_dir.mkdir(parents=True)
     (msg_dir / "item.msgbnd.dcx").write_bytes(b"1234")
+
+    assert vanilla_cache_is_complete(diste_dir, tmp_path / "game") is True
+
+
+def test_vanilla_cache_luabnd_keeps_its_directories(tmp_path):
+    """luabnd entries are cached under their archive path too, like msgbnd."""
+    diste_dir = tmp_path / "diste"
+    _write_vanilla_manifest(
+        diste_dir, [("/script/talk/m10_00_00_00.luabnd.dcx", "Data0", 4)]
+    )
+    script_dir = diste_dir / "Vanilla" / "script" / "talk"
+    script_dir.mkdir(parents=True)
+    (script_dir / "m10_00_00_00.luabnd.dcx").write_bytes(b"1234")
 
     assert vanilla_cache_is_complete(diste_dir, tmp_path / "game") is True
 

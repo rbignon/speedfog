@@ -550,8 +550,10 @@ python tools/bootstrap.py \
   --fogrando /path/to/FogRando.zip \
   --itemrando /path/to/ItemRandomizer.zip
 
-# Item Randomizer v0.12+ ships only a two-file diste/Vanilla/ stub (manifest
-# + regulation.bin); ItemRandomizerWrapper self-extracts the rest from
+# Item Randomizer v0.12+ ships only a diste/Vanilla/ stub (regulation.bin;
+# the manifest is diste/Base/files.txt since v0.12.2, diste/Vanilla/files.txt
+# in v0.12 final and v0.12.1, both read by the cache check);
+# ItemRandomizerWrapper self-extracts the rest from
 # --game-dir's BHD/BDT archives (needs the archives present), then reuses the
 # cache on later runs. The bootstrap fills it as its last step so parallel
 # generations never extract it at the same time. See docs/item-randomizer.md.
