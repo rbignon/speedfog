@@ -518,11 +518,11 @@ still pending, part of the broader in-game validation pass.
 `[zones.enirilim]`/`[zones.enirilim_upper]`/`[zones.enirilim_stairs]`/
 `[zones.belurat_stairs]`/`[clusters.enirilim_9820]`):
 
-- `no_drop_to` cuts on `enirilim`: `belurat_enirilim` (unconditional drop into
-  Belurat), `belurat_stairs` (treekindling-gated passage back), and
-  `enirilim_stairs` (the excluded tail) — keeping both of the climb's
-  clusters (standalone `{enirilim}` and merged `{enirilim_upper, enirilim}`)
-  from spilling into Belurat or the sealed tail via flood-fill.
+- `no_drop_to` cuts on `enirilim`: `belurat_enirilim` (drop into Belurat
+  sealed by the grey fog at the window), `belurat_stairs` (treekindling-gated
+  passage back), and `enirilim_stairs` (the excluded tail). These cuts keep
+  the standalone `{enirilim}` and merged `{enirilim_upper, enirilim}`
+  clusters from spilling into Belurat or the sealed tail via flood-fill.
   `belurat_stairs` also cuts `no_drop_to = ["enirilim"]` in the reverse
   direction.
 - `[zones.enirilim_stairs] exclude = true` — the tail must never surface as a

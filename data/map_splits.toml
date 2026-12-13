@@ -71,6 +71,14 @@ make_from = "AEG099_002 AEG099_002_9000 -307.093 169.778 -307.931 104.0"
 aside = { area = "enirilim_upper", text = "before Leda's arena", entry = true }
 bside = { area = "enirilim_stairs", text = "arriving on the stairs before Leda" }
 
+# Window above the drop to Belurat. Center the grey wall through the depth
+# of the opening so the stonework hides its edges from both sides.
+[[barriers]]
+name = "AEG099_230_9102"
+map = "m20_01_00_00"
+id = 20011962
+make_from = "AEG099_230 AEG099_002_9000 -184.477 -38.950 -213.339 8.5"
+
 # --- Fort of Reprimand (m61_49_43_00, DLC Scadu Altus) ---
 # First overworld-tile instance: the fort is carved out of the excluded
 # `scadualtus` overworld zone. Behind Fog 2, the orphan fog.txt area

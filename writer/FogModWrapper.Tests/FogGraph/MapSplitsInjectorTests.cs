@@ -448,7 +448,7 @@ public class MapSplitsInjectorTests
 
         var splits = MapSplitsLoader.Load(path);
         Assert.Equal(8, splits.Fogs.Count);
-        Assert.Equal(2, splits.Barriers.Count);
+        Assert.Equal(3, splits.Barriers.Count);
         Assert.All(splits.Fogs, f => Assert.Equal(6, f.MakeFrom.Split(' ').Length));
         var arrival = Assert.Single(splits.Arrivals);
 
@@ -488,7 +488,7 @@ public class MapSplitsInjectorTests
         Assert.Null(sendingGate.ASide.Cond);
         Assert.Equal("haligtree", sendingGate.BSide.Area);
         Assert.Equal(8, ann.Areas.Count);
-        Assert.Equal(10, ann.Entrances.Count);
+        Assert.Equal(11, ann.Entrances.Count);
         foreach (var barrier in splits.Barriers)
         {
             var entrance = Assert.Single(ann.Entrances, e => e.ID == barrier.Id);

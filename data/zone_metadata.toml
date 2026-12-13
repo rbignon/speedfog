@@ -489,7 +489,7 @@ weight = 1.5
 # Cut world links so the climb stays warp-entered and detached from Belurat
 # and the Leda tail (it still merges with enirilim_upper via that zone's
 # declared drops_to, forming the overlapping cluster variant):
-# - belurat_enirilim: unconditional drop down into Belurat
+# - belurat_enirilim: drop into Belurat, sealed by the window fog in map_splits.toml
 # - belurat_stairs: treekindling-gated passage, stays closed while flag 330 (Sealing Tree burned) is OFF
 # - enirilim_stairs: "defeating Leda" transition; the tail is never played (spec 2026-07-20)
 no_drop_to = ["belurat_enirilim", "belurat_stairs", "enirilim_stairs"]

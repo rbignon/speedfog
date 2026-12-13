@@ -5063,7 +5063,9 @@ class TestMapSplits:
         )
         assert [f.name for f in fogs["volcano_temple"].exit_fogs] == ["AEG099_003_9105"]
         assert fogs["volcano_posttemple"].entry_fogs == []
-        assert {f.fog_id for f in parsed["entrances"]}.isdisjoint({11001960, 11051960})
+        assert {f.fog_id for f in parsed["entrances"]}.isdisjoint(
+            {11001960, 11051960, 20011962}
+        )
 
     def test_drops_to_creates_overlapping_clusters(self):
         """A drops_to link floods the lower zone into the upper cluster (academy pattern)."""
