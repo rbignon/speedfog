@@ -205,6 +205,19 @@ make_from = "AEG099_230 AEG099_002_9000 132.130 -408.550 -86.640 150.0"
 aside = { area = "sewer_flame", text = "at the illusory wall past the Frenzied Flame Proscription grace" }
 bside = { area = "deeproot_start", text = "behind the illusory wall toward Deeproot Depths" }
 
+# The throne-room door AEG219_001_0500 is opened by startup flag 10008540.
+# Its leaves span 3.55 m and the doorway faces yaw -40, with the arena on
+# the ASide. Use the 5 m golden mist and let FogMod gate the exit on Godrick.
+[[fogs]]
+name = "AEG099_002_9104"
+map = "m10_00_00_00"
+id = 10001960
+text = "Godrick back"
+make_from = "AEG099_002 AEG099_002_9000 -270.021 81.135 390.408 -40"
+sfx = 3
+aside = { area = "stormveil_godrick", text = "at the back of Godrick's arena" }
+bside = { area = "stormveil_throne", text = "after Godrick's arena" }
+
 [[zones]]
 name = "ordina"
 map = "m60_48_57_00"

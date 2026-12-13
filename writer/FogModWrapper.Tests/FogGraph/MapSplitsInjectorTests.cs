@@ -447,7 +447,7 @@ public class MapSplitsInjectorTests
         Assert.True(File.Exists(path), $"tracked data file missing: {path}");
 
         var splits = MapSplitsLoader.Load(path);
-        Assert.Equal(6, splits.Fogs.Count);
+        Assert.Equal(7, splits.Fogs.Count);
         Assert.All(splits.Fogs, f => Assert.Equal(6, f.MakeFrom.Split(' ').Length));
         var arrival = Assert.Single(splits.Arrivals);
 
@@ -457,6 +457,8 @@ public class MapSplitsInjectorTests
             {
                 new() { Name = "enirilim" },
                 new() { Name = "enirilim_stairs" },
+                new() { Name = "stormveil_godrick", DefeatFlag = 10000800 },
+                new() { Name = "stormveil_throne" },
             },
             Entrances = new List<AnnotationData.Entrance>(),
             Warps = new List<AnnotationData.Entrance>
@@ -483,10 +485,12 @@ public class MapSplitsInjectorTests
         Assert.False(sendingGate.ASide.HasTag("open"));
         Assert.Null(sendingGate.ASide.Cond);
         Assert.Equal("haligtree", sendingGate.BSide.Area);
-        // The Frenzied Flame Proscription gates join existing fog.txt areas:
-        // no zone of their own.
-        Assert.Equal(5, ann.Areas.Count);
-        Assert.Equal(6, ann.Entrances.Count);
+        Assert.Equal(7, ann.Areas.Count);
+        Assert.Equal(7, ann.Entrances.Count);
+        var godrickBack = Assert.Single(ann.Entrances, e => e.Name == "AEG099_002_9104");
+        Assert.Equal("stormveil_godrick", godrickBack.ASide.Area);
+        Assert.Equal("area", godrickBack.ASide.BossDefeatName);
+        Assert.Equal("stormveil_throne", godrickBack.BSide.Area);
 
         // Synthetic fogs are grouped per map: InjectShowSfx aggregates fogs
         // by target map (m20_01_00_00 has Enir-Ilim pair, m61_49_43_00 has Fort
@@ -514,5 +518,11 @@ public class MapSplitsInjectorTests
         Assert.Equal(1, n3);
         var ins3 = Assert.Single(emevd3.Events[0].Instructions);
         Assert.Equal(35001960, BitConverter.ToInt32(ins3.ArgData, 8));
+
+        var stormveil = MakeEmevdWithEvent0();
+        Assert.Equal(1, MapSplitsInjector.InjectShowSfx(stormveil, "m10_00_00_00", splits, 9005775));
+        var fogInit = Assert.Single(stormveil.Events[0].Instructions);
+        Assert.Equal(10001960, BitConverter.ToInt32(fogInit.ArgData, 8));
+        Assert.Equal(3, BitConverter.ToInt32(fogInit.ArgData, 12));
     }
 }

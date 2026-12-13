@@ -25,7 +25,8 @@ everything downstream (cluster generation, DAG placement, connection
 injection, zone tracking, spoiler).
 
 The Enir-Ilim climb was the first instance of the mechanism. Other examples
-below cover the Fort of Reprimand, the Frenzied Flame Proscription and Ordina.
+below cover the Fort of Reprimand, the Frenzied Flame Proscription, Godrick's
+rear exit and Ordina.
 
 ## File Format
 
@@ -870,6 +871,16 @@ adjust the `make_from` height); each mist covers its opening without
 spilling beside it, and each gate answers from the expected side; Mohg's
 back exit opens only after his defeat; the merchants scale to the cluster's
 tier; the Proscription grace works.
+
+## Godrick's Rear Exit
+
+The golden fog `AEG099_002_9104` (`10001960`) fills the doorway
+between Godrick's arena and the throne room. The door's ObjAct flag
+`10008540` is set at map load. The door is 3.55 m wide and the fog
+uses the 5 m mist (SFX 3). The arena side faces the fight and
+`MapSplitsInjector` gives it the boss defeat condition `10000800`.
+The generator can use the rear fog as a second exit of the Godrick
+cluster.
 
 ## The Ordina Instance
 

@@ -5021,6 +5021,7 @@ class TestMapSplits:
             "AEG099_090_9101",  # Fort of Reprimand, before Edredd
             "AEG099_002_9102",  # Frenzied Flame Proscription, Morgott barrier
             "AEG099_002_9103",  # Frenzied Flame Proscription, illusory wall
+            "AEG099_002_9104",  # Godrick's rear door
         }
         parsed = {
             "areas": {},
@@ -5052,6 +5053,10 @@ class TestMapSplits:
         assert [f.name for f in fogs["ordina"].entry_fogs] == ["1048571960"]
         assert [f.name for f in fogs["ordina"].exit_fogs] == ["15002600"]
         assert [f.name for f in fogs["haligtree"].entry_fogs] == ["15002600"]
+        assert [f.name for f in fogs["stormveil_godrick"].exit_fogs] == [
+            "AEG099_002_9104"
+        ]
+        assert fogs["stormveil_godrick"].entry_fogs == []
 
     def test_drops_to_creates_overlapping_clusters(self):
         """A drops_to link floods the lower zone into the upper cluster (academy pattern)."""
