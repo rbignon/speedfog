@@ -89,6 +89,26 @@ public static class MapSplitsInjector
                 $"MapSplits: added synthetic gate '{fog.Name}' ({fog.ASideArea} -> {fog.BSideArea})");
         }
 
+        foreach (var barrier in splits.Barriers)
+        {
+            var fullName = $"{barrier.Map}_{barrier.Name}";
+            if (ann.Entrances.Concat(ann.Warps).Any(e => e.FullName == fullName || e.ID == barrier.Id))
+                throw new InvalidDataException(
+                    $"map_splits: barrier '{barrier.Name}' duplicates a gate in '{barrier.Map}' or its ID");
+            // FogMod still creates the MakeFrom asset for a norandom entrance.
+            // Ignoring both sides prevents edges, action buttons and spawn regions.
+            ann.Entrances.Add(new AnnotationData.Entrance
+            {
+                Name = barrier.Name,
+                ID = barrier.Id,
+                Area = barrier.Map,
+                MakeFrom = barrier.MakeFrom,
+                Tags = "norandom",
+                ASide = new AnnotationData.Side { Area = "unused", Tags = "unused" },
+                BSide = new AnnotationData.Side { Area = "unused", Tags = "unused" },
+            });
+        }
+
         foreach (var arrival in splits.Arrivals)
         {
             var zone = splits.Zones.SingleOrDefault(z => z.Name == arrival.Zone)

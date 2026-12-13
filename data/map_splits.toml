@@ -218,6 +218,34 @@ sfx = 3
 aside = { area = "stormveil_godrick", text = "at the back of Godrick's arena" }
 bside = { area = "stormveil_throne", text = "after Godrick's arena" }
 
+# Upper lift arch, before the balcony forks towards the exterior. Opening
+# measured at about 4.3 m. The lever is beyond the fog; the lower lever can
+# still call the lift.
+[[fogs]]
+name = "AEG099_003_9105"
+map = "m16_00_00_00"
+id = 16001973
+text = "Godskin Noble upper lift"
+make_from = "AEG099_003 AEG099_003_0500 56.828 20.823 -219.271 115"
+sfx = 3
+exit_only = true
+aside = { area = "volcano_temple", text = "at the top of the lift behind Godskin Noble's arena" }
+bside = { area = "volcano_posttemple", text = "past the upper lift at the Temple of Eiglay" }
+
+# The arch's central span is aligned with the X axis in both maps. The 5 m
+# grey mist covers this span while leaving the paths on either side open.
+[[barriers]]
+name = "AEG099_230_9100"
+map = "m11_00_00_00"
+id = 11001960
+make_from = "AEG099_230 AEG099_001_9006 -131.923 42.015 -357.228 0"
+
+[[barriers]]
+name = "AEG099_230_9100"
+map = "m11_05_00_00"
+id = 11051960
+make_from = "AEG099_230 AEG099_001_9006 -131.923 42.015 -357.228 0"
+
 [[zones]]
 name = "ordina"
 map = "m60_48_57_00"

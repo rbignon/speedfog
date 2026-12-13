@@ -5022,6 +5022,7 @@ class TestMapSplits:
             "AEG099_002_9102",  # Frenzied Flame Proscription, Morgott barrier
             "AEG099_002_9103",  # Frenzied Flame Proscription, illusory wall
             "AEG099_002_9104",  # Godrick's rear door
+            "AEG099_003_9105",  # Godskin Noble's upper lift
         }
         parsed = {
             "areas": {},
@@ -5057,6 +5058,12 @@ class TestMapSplits:
             "AEG099_002_9104"
         ]
         assert fogs["stormveil_godrick"].entry_fogs == []
+        apply_map_splits_side_roles(
+            fogs, splits, {f.name: [f] for f in parsed["entrances"]}
+        )
+        assert [f.name for f in fogs["volcano_temple"].exit_fogs] == ["AEG099_003_9105"]
+        assert fogs["volcano_posttemple"].entry_fogs == []
+        assert {f.fog_id for f in parsed["entrances"]}.isdisjoint({11001960, 11051960})
 
     def test_drops_to_creates_overlapping_clusters(self):
         """A drops_to link floods the lower zone into the upper cluster (academy pattern)."""

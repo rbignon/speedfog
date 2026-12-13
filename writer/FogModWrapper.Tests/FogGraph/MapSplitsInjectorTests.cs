@@ -447,7 +447,8 @@ public class MapSplitsInjectorTests
         Assert.True(File.Exists(path), $"tracked data file missing: {path}");
 
         var splits = MapSplitsLoader.Load(path);
-        Assert.Equal(7, splits.Fogs.Count);
+        Assert.Equal(8, splits.Fogs.Count);
+        Assert.Equal(2, splits.Barriers.Count);
         Assert.All(splits.Fogs, f => Assert.Equal(6, f.MakeFrom.Split(' ').Length));
         var arrival = Assert.Single(splits.Arrivals);
 
@@ -459,6 +460,7 @@ public class MapSplitsInjectorTests
                 new() { Name = "enirilim_stairs" },
                 new() { Name = "stormveil_godrick", DefeatFlag = 10000800 },
                 new() { Name = "stormveil_throne" },
+                new() { Name = "volcano_temple", DefeatFlag = 16000850 },
             },
             Entrances = new List<AnnotationData.Entrance>(),
             Warps = new List<AnnotationData.Entrance>
@@ -485,12 +487,24 @@ public class MapSplitsInjectorTests
         Assert.False(sendingGate.ASide.HasTag("open"));
         Assert.Null(sendingGate.ASide.Cond);
         Assert.Equal("haligtree", sendingGate.BSide.Area);
-        Assert.Equal(7, ann.Areas.Count);
-        Assert.Equal(7, ann.Entrances.Count);
+        Assert.Equal(8, ann.Areas.Count);
+        Assert.Equal(10, ann.Entrances.Count);
+        foreach (var barrier in splits.Barriers)
+        {
+            var entrance = Assert.Single(ann.Entrances, e => e.ID == barrier.Id);
+            Assert.Equal(barrier.MakeFrom, entrance.MakeFrom);
+            Assert.True(entrance.HasTag("norandom"));
+            Assert.True(entrance.ASide.HasTag("unused"));
+            Assert.True(entrance.BSide.HasTag("unused"));
+        }
         var godrickBack = Assert.Single(ann.Entrances, e => e.Name == "AEG099_002_9104");
         Assert.Equal("stormveil_godrick", godrickBack.ASide.Area);
         Assert.Equal("area", godrickBack.ASide.BossDefeatName);
         Assert.Equal("stormveil_throne", godrickBack.BSide.Area);
+        var eiglayLift = Assert.Single(ann.Entrances, e => e.Name == "AEG099_003_9105");
+        Assert.Equal("volcano_temple", eiglayLift.ASide.Area);
+        Assert.Equal("area", eiglayLift.ASide.BossDefeatName);
+        Assert.Equal("volcano_posttemple", eiglayLift.BSide.Area);
 
         // Synthetic fogs are grouped per map: InjectShowSfx aggregates fogs
         // by target map (m20_01_00_00 has Enir-Ilim pair, m61_49_43_00 has Fort
@@ -524,5 +538,11 @@ public class MapSplitsInjectorTests
         var fogInit = Assert.Single(stormveil.Events[0].Instructions);
         Assert.Equal(10001960, BitConverter.ToInt32(fogInit.ArgData, 8));
         Assert.Equal(3, BitConverter.ToInt32(fogInit.ArgData, 12));
+
+        var volcano = MakeEmevdWithEvent0();
+        Assert.Equal(1, MapSplitsInjector.InjectShowSfx(volcano, "m16_00_00_00", splits, 9005775));
+        var liftFogInit = Assert.Single(volcano.Events[0].Instructions);
+        Assert.Equal(eiglayLift.ID, BitConverter.ToInt32(liftFogInit.ArgData, 8));
+        Assert.Equal(3, BitConverter.ToInt32(liftFogInit.ArgData, 12));
     }
 }

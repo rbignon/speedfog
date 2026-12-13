@@ -16,12 +16,15 @@ public sealed record SplitFog(
     string ASideArea, string ASideText, string BSideArea, string BSideText,
     int? Sfx = null);
 
+public sealed record SplitBarrier(string Name, string Map, int Id, string MakeFrom);
+
 public sealed record SplitArrival(
     string Zone, int Id, string Text, string SideText, string Spawn, string ExitWarp);
 
 public sealed record MapSplits(List<SplitZone> Zones, List<SplitFog> Fogs)
 {
     public List<SplitArrival> Arrivals { get; init; } = new();
+    public List<SplitBarrier> Barriers { get; init; } = new();
     public static MapSplits Empty { get; } = new(new List<SplitZone>(), new List<SplitFog>());
 }
 
@@ -104,6 +107,21 @@ public static class MapSplitsLoader
             }
         }
         var splits = new MapSplits(zones, fogs);
+        if (root.TryGetValue("barriers", out var barriersObj))
+        {
+            if (barriersObj is not TomlTableArray barrierEntries)
+                throw new InvalidDataException("map_splits.toml: barriers must be an array of tables");
+            foreach (var entry in barrierEntries)
+            {
+                var name = RequireString(entry, "name");
+                var makeFrom = RequireString(entry, "make_from");
+                if (!GreyFogModels.Contains(makeFrom.Split(' ')[0]))
+                    throw new InvalidDataException($"map_splits.toml: barrier '{name}' must use a grey fog model");
+                if (!entry.TryGetValue("id", out var idObj) || idObj is not long id || id is <= 0 or > int.MaxValue)
+                    throw new InvalidDataException($"map_splits.toml: barrier '{name}' needs a positive integer ID");
+                splits.Barriers.Add(new SplitBarrier(name, RequireString(entry, "map"), (int)id, makeFrom));
+            }
+        }
         if (root.TryGetValue("arrivals", out var arrivalsObj))
         {
             if (arrivalsObj is not TomlTableArray arrivalEntries)

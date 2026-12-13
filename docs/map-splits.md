@@ -88,6 +88,14 @@ bside = { area = "enirilim_upper", text = "arriving at the Spiral Rise", exit = 
   Reprimand's gates already had one existing side each; the Frenzied Flame
   Proscription's two gates join existing areas on both sides, with no
   `[[zones]]` entry at all (see that instance below).
+- Cluster generation uses `exit_only = true` on a `[[fogs]]` entry to omit
+  its BSide from the DAG entry pool. This lets the upper lift at the Temple
+  of Eiglay serve as a boss exit without adding an entrance to the Manor.
+- A `[[barriers]]` entry places a grey fog with collision and no interaction.
+  The wrapper reads its `name`, `map`, `id` and `make_from`. The two
+  Leyndell barriers seal the central arch toward the sanctuary. The directed
+  cuts in `zone_metadata.toml` remove the corresponding links during cluster
+  generation and preserve the lateral drops.
 - **Model choice (golden vs grey)**: FogRando's convention is golden fog
   (`AEG099_001`/`002`/`003`) in front of boss arenas and grey boundary mist
   (`AEG099_230`/`231`/`232`, FogMod's `mfogModels`) for plain transitions.
@@ -108,13 +116,11 @@ bside = { area = "enirilim_upper", text = "arriving at the Spiral Rise", exit = 
   Only C# reads and checks it: its loader refuses another id and refuses
   `sfx` on a grey model, whose mist comes from the model, so a bad `sfx`
   fails `dotnet test` (`RealDataFile_ParsesAndInjects` loads the real file)
-  and the seed build, not cluster generation. For everything else, both
-  pipelines validate this before use, independently: C#'s `MapSplitsLoader`
+  and the seed build, not cluster generation. Both pipelines validate the
+  required fields of shared entries independently: C#'s `MapSplitsLoader`
   (`RequireString`/`ReadStringList`) throws `InvalidDataException`, Python's
   `_validate_map_splits` (called at the top of `inject_map_splits`) throws
-  `ValueError` naming the offending entry and key. This means a malformed
-  `map_splits.toml` fails at cluster-gen time (closest to the edit) instead
-  of only surfacing later at seed-build time.
+  `ValueError` naming the offending entry and key.
 - **One-way semantics**: `aside` is the exit side only, `bside` is the entry
   side only, matching FogRando's `unique` tag pattern (sending gates,
   abductor virgins, etc.) used throughout `fog.txt`. This is a DAG-topology

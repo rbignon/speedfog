@@ -238,8 +238,10 @@ weight = 0.5
 [clusters.snowfield_hiddenpath_8ef0]
 weight = 1
 
-[clusters.volcano_temple_2a47]
+[zones.volcano_temple]
 weight = { early = 0.69, mid = 1.14, late = 1.29 }
+# The fog at the upper lift blocks the route to the exterior.
+no_drop_to = ["volcano_posttemple"]
 
 [clusters.sewer_46d2]
 weight = 1
@@ -758,8 +760,12 @@ allowed_entries = [
     "AEG099_230_9000", # Before Elphael
 ]
 
+# The central arch is blocked by a grey fog. Keep both lateral drops.
+[zones.leyndell2_bedchamber]
+no_drop_to = ["leyndell2_sanctuary"]
+
 # Leyndell2: Hoarah Loux exit + all Gideon entrances are adjacent (throne -> sanctuary)
-[clusters.leyndell2_sanctuary_94fb]
+[clusters.leyndell2_43aa]
 weight = 2.5
 proximity_groups = [
     ["AEG099_001_9001", # Hoarah Loux front
@@ -782,8 +788,12 @@ proximity_groups = [
     ],
 ]
 
+# The central arch is blocked by a grey fog. Keep both lateral drops.
+[zones.leyndell_bedchamber]
+no_drop_to = ["leyndell_sanctuary"]
+
 # Leyndell: Morgott exit + all Godfrey entrances are adjacent (throne -> sanctuary)
-[clusters.leyndell_sanctuary_25d4]
+[clusters.leyndell_10b5]
 weight = 2.5
 proximity_groups = [
     ["AEG099_001_9000", # Morgott front
