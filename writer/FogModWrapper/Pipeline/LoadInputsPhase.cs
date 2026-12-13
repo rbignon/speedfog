@@ -1,6 +1,7 @@
 using FogMod;
 using FogModWrapper.FogGraph;
 using FogModWrapper.Plugins;
+using FogModWrapper.World;
 using SoulsIds;
 using YamlDotNet.Serialization;
 
@@ -44,6 +45,8 @@ internal static class LoadInputsPhase
             var deserializer = new DeserializerBuilder().Build();
             ctx.EventConfig = deserializer.Deserialize<EventConfig>(input);
             ctx.EventConfig.MakeWarpCommands(ctx.Events);
+            if (ctx.GraphData.AreaTiers.ContainsKey(OrdinaEvergaol.Zone))
+                OrdinaEvergaol.PreserveVanillaEvents(ctx.EventConfig);
         }
 
         // Phantom skins catalog (optional; absent file = no-op).

@@ -1,0 +1,29 @@
+# Short linear seed with Ordina immediately after the Chapel.
+[requirements]
+legacy_dungeons = 0
+bosses = 0
+mini_dungeons = 1
+major_bosses = 0
+zones = ["ordina"]
+
+[run]
+seed = 20261213
+chapel_grace = true
+
+[structure]
+layers_count = 3
+max_parallel_paths = 1
+max_branches = 1
+max_entrances = 1
+max_exits = 1
+start_tier = 3
+final_tier = 4
+
+[structure.final_boss_candidates]
+stormveil_godrick = 1
+
+[item_randomizer]
+enabled = false
+
+[care_package]
+enabled = false

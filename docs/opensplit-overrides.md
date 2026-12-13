@@ -47,9 +47,14 @@ Tag injection happens in `LoadInputsPhase` directly after the phantom catalog
 load, so FogMod's `IsCore`/opensplit handling sees the tag during graph
 construction.
 
-## Effects
+## Ordina and Haligtree
 
-For `15002600` after the override:
+The Ordina map split gives warp `15002600` a core source in Ordina, so both
+the Ordina exit and the Haligtree arrival are available. The metadata
+override still covers builds that omit the map-splits supplement. See
+[The Ordina Instance](map-splits.md#the-ordina-instance).
+
+For `15002600` with that override and without the split:
 
 - ASide (`snowfield`, `open`): non-core, marked `unused`/`remove`, added to
   `Ignore` -> no exit edge from snowfield via this warp.

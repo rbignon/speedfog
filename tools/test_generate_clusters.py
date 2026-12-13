@@ -5022,6 +5022,36 @@ class TestMapSplits:
             "AEG099_002_9102",  # Frenzied Flame Proscription, Morgott barrier
             "AEG099_002_9103",  # Frenzied Flame Proscription, illusory wall
         }
+        parsed = {
+            "areas": {},
+            "entrances": [],
+            "warps": [
+                FogData(
+                    name="15002600",
+                    fog_id=15002600,
+                    aside=FogSide(
+                        area="snowfield",
+                        text="",
+                        tags=["open"],
+                        cond="snowfield_evergaol",
+                    ),
+                    bside=FogSide(area="haligtree", text=""),
+                    tags=["unique", "legacy"],
+                    location=1048571500,
+                )
+            ],
+        }
+        inject_map_splits(parsed, splits)
+        arrival = splits["arrivals"][0]
+        fogs = classify_fogs(
+            parsed["entrances"],
+            parsed["warps"],
+            parsed["areas"],
+            opensplit_warp_ids={str(arrival["id"])},
+        )
+        assert [f.name for f in fogs["ordina"].entry_fogs] == ["1048571960"]
+        assert [f.name for f in fogs["ordina"].exit_fogs] == ["15002600"]
+        assert [f.name for f in fogs["haligtree"].entry_fogs] == ["15002600"]
 
     def test_drops_to_creates_overlapping_clusters(self):
         """A drops_to link floods the lower zone into the upper cluster (academy pattern)."""

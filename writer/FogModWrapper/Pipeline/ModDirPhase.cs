@@ -28,6 +28,9 @@ internal static class ModDirPhase
         else if (ctx.Tweaks.PinVanillaMaps.Count > 0)
             Console.WriteLine($"Warning: {vanillaDir} not found, {ctx.Tweaks.PinVanillaMaps.Count} pinned vanilla map(s) not shipped");
 
+        if (ctx.GraphData.AreaTiers.ContainsKey(OrdinaEvergaol.Zone))
+            OrdinaEvergaol.PatchPerimeter(ctx.ModDir, ctx.Config.MergeDir, vanillaDir, ctx.Events);
+
         // "RUN COMPLETE" banner FMG entries (all languages)
         if (ctx.GraphData.FinishEvent > 0)
         {

@@ -89,6 +89,40 @@ public static class MapSplitsInjector
                 $"MapSplits: added synthetic gate '{fog.Name}' ({fog.ASideArea} -> {fog.BSideArea})");
         }
 
+        foreach (var arrival in splits.Arrivals)
+        {
+            var zone = splits.Zones.SingleOrDefault(z => z.Name == arrival.Zone)
+                ?? throw new InvalidDataException($"map_splits: arrival references unknown split zone '{arrival.Zone}'");
+            var name = arrival.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (ann.Entrances.Concat(ann.Warps).Any(w => w.Area == zone.Map && w.Name == name))
+                throw new InvalidDataException($"map_splits: arrival '{name}' already exists in '{zone.Map}'");
+            var exit = ann.Warps.SingleOrDefault(w => w.Name == arrival.ExitWarp && w.Area == zone.Map
+                && w.ASide?.Area == zone.SplitFrom && w.HasTag("unique"));
+            if (exit == null || !exit.ASide.HasTag("open"))
+                throw new InvalidDataException($"map_splits: expected open source on warp '{arrival.ExitWarp}' in '{zone.Map}'");
+
+            ann.Warps.Add(new AnnotationData.Entrance
+            {
+                Name = name,
+                ID = arrival.Id,
+                Area = zone.Map,
+                Text = arrival.Text,
+                Tags = "unique opensplit",
+                ASide = new AnnotationData.Side { Area = zone.SplitFrom, Tags = "open" },
+                BSide = new AnnotationData.Side
+                {
+                    Area = zone.Name,
+                    Text = arrival.SideText,
+                    DestinationMap = zone.Map,
+                    CustomWarp = $"{zone.Map} {arrival.Spawn}",
+                },
+            });
+            exit.ASide.Area = zone.Name;
+            exit.ASide.TagList.Remove("open");
+            // The split owns the source, so drop the old overworld condition.
+            exit.ASide.Cond = null;
+        }
+
         SplitEnemyAreas(ann, splits);
     }
 

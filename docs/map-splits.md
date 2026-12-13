@@ -24,10 +24,8 @@ finalized, so the split behaves exactly like an ordinary fog.txt zone/gate to
 everything downstream (cluster generation, DAG placement, connection
 injection, zone tracking, spoiler).
 
-The Enir-Ilim climb was the first instance of the mechanism; the Fort of
-Reprimand and the Frenzied Flame Proscription followed. See "The Enir-Ilim
-Instance", "The Fort of Reprimand Instance" and "The Frenzied Flame
-Proscription Instance" below.
+The Enir-Ilim climb was the first instance of the mechanism. Other examples
+below cover the Fort of Reprimand, the Frenzied Flame Proscription and Ordina.
 
 ## File Format
 
@@ -186,6 +184,17 @@ EnemyLoc belongs to an unexpected area fail the build. Derive candidates
 with `game_inspect list-enemies` / `near` (cross-check each candidate's
 `AArea` in foglocations2.txt) and validate in-game. Python validates shape
 and both entry forms at cluster-gen time (strict parity with the C# loader).
+
+### `[[arrivals]]`
+
+An arrival creates a standalone spawn in a split `zone`. It takes a numeric
+`id`, a `text` label, a destination `side_text` and a `spawn` string in
+map-local X Y Z yaw order. The arrival uses FogMod's `CustomWarp` and
+`opensplit` to expose only a destination edge. Its `exit_warp` names an
+existing unique warp whose open source belongs to the zone being split.
+The split zone takes over that source. The original destination stays
+available to the graph. The exit's local event handles any gameplay
+requirement.
 
 ## Two Injection Points
 
@@ -861,6 +870,32 @@ adjust the `make_from` height); each mist covers its opening without
 spilling beside it, and each gate answers from the expected side; Mohg's
 back exit opens only after his defeat; the merchants scale to the cluster's
 tier; the Proscription grace works.
+
+## The Ordina Instance
+
+The `ordina` cluster starts at the southern end of `m60_48_57_00`.
+Its arrival has no physical gate. Warp `15002600` uses the sending gate
+asset `1048571500` to send the player to the next DAG node. The wrapper
+disables FogRando's `ordinagate` customization on template `90005605`
+so its required-flag argument stays at the vanilla value of zero. Players
+can reach the gate through the puzzle or with the Ordina Skip.
+
+When Ordina is in the seed, the wrapper preserves the vanilla constructors
+for events `1048572300` and `1048572350`, which handle entering the evergaol
+and returning from the puzzle. It gives the perimeter asset `AEG110_009`
+on the parent tile `m60_12_14_02` its own entity ID and enables it at
+load. The statues remain controlled by the original evergaol group.
+
+After rebuilding the wrapper and regenerating the derived data, build the
+short Chapel → Ordina → Godrick route from the repository root.
+
+```bash
+uv run speedfog tools/ordina_validate.toml --game-dir /path/to/Game --logs
+```
+
+In game, check the landing and the perimeter on arrival. Take the sending
+gate after completing the puzzle or reaching it via the Ordina Skip on
+a fresh character. Check that death during the puzzle allows re-entry.
 
 ## Reference points
 

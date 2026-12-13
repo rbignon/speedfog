@@ -1506,7 +1506,11 @@ def load_map_splits(path: Path | None) -> dict[str, Any]:
         return {"zones": [], "fogs": []}
     with open(path, "rb") as f:
         data = tomllib.load(f)
-    return {"zones": data.get("zones", []), "fogs": data.get("fogs", [])}
+    return {
+        "zones": data.get("zones", []),
+        "fogs": data.get("fogs", []),
+        "arrivals": data.get("arrivals", []),
+    }
 
 
 def _require_str(
@@ -1623,6 +1627,28 @@ def _validate_map_splits(splits: dict[str, Any]) -> None:
         _require_side(fog, "aside", name)
         _require_side(fog, "bside", name)
 
+    for arrival in splits.get("arrivals", []):
+        zone = _require_str(arrival, "zone", "arrivals", "<unknown>")
+        for key in ("text", "side_text", "spawn", "exit_warp"):
+            _require_str(arrival, key, "arrivals", zone)
+        try:
+            spawn = [float(value) for value in arrival["spawn"].split(" ")]
+        except ValueError:
+            spawn = []
+        if len(spawn) != 4 or not all(math.isfinite(value) for value in spawn):
+            raise ValueError(
+                f"map_splits: arrival for '{zone}' needs 'spawn' in X Y Z yaw format"
+            )
+        arrival_id = arrival.get("id")
+        if (
+            not isinstance(arrival_id, int)
+            or isinstance(arrival_id, bool)
+            or not 0 < arrival_id <= 2**31 - 1
+        ):
+            raise ValueError(
+                f"map_splits: arrival for '{zone}' needs a positive integer ID"
+            )
+
 
 def inject_map_splits(parsed: dict[str, Any], splits: dict[str, Any]) -> None:
     """Inject synthetic zones and fog gates into parsed fog.txt structures.
@@ -1697,6 +1723,46 @@ def inject_map_splits(parsed: dict[str, Any], splits: dict[str, Any]) -> None:
         )
         parsed["entrances"].append(injected)
         existing_by_name.setdefault(injected.name, []).append(injected)
+
+    split_zones = {zone["name"]: zone for zone in splits["zones"]}
+    for arrival in splits.get("arrivals", []):
+        zone_name = arrival["zone"]
+        zone = split_zones.get(zone_name)
+        if zone is None:
+            raise ValueError(
+                f"map_splits: arrival references unknown split zone '{zone_name}'"
+            )
+        name = str(arrival["id"])
+        if name in existing_by_name:
+            raise ValueError(f"map_splits: arrival '{name}' already exists")
+        exit_name = arrival["exit_warp"]
+        exits = [
+            fog
+            for fog in parsed["warps"]
+            if fog.name == exit_name
+            and fog.aside.area == zone["split_from"]
+            and fog.is_unique
+            and "open" in fog.aside.tags
+        ]
+        if len(exits) != 1:
+            raise ValueError(
+                f"map_splits: expected one open source on warp '{exit_name}' for '{zone_name}'"
+            )
+
+        injected = FogData(
+            name=name,
+            fog_id=arrival["id"],
+            aside=FogSide(area=zone["split_from"], text="", tags=["open"]),
+            bside=FogSide(area=zone_name, text=arrival["side_text"]),
+            text=arrival["text"],
+            tags=["unique", "opensplit"],
+        )
+        parsed["warps"].append(injected)
+        existing_by_name[name] = [injected]
+        exits[0].aside.area = zone_name
+        exits[0].aside.tags.remove("open")
+        # The split owns the source, so drop the old overworld condition.
+        exits[0].aside.cond = None
 
 
 def _find_injected_fog(
@@ -2594,11 +2660,14 @@ def main() -> int:
     # Inject synthetic zones/fogs (map splits) before any downstream pass
     map_splits_path = args.map_splits or args.fog_txt.parent / "map_splits.toml"
     splits = load_map_splits(map_splits_path)
-    if splits["zones"] or splits["fogs"]:
+    if splits["zones"] or splits["fogs"] or splits.get("arrivals"):
         inject_map_splits(parsed, splits)
         areas = parsed["areas"]  # re-alias after mutation
         entrances = parsed["entrances"]
-        print(f"Map splits: +{len(splits['zones'])} zones, +{len(splits['fogs'])} fogs")
+        print(
+            f"Map splits: +{len(splits['zones'])} zones, +{len(splits['fogs'])} fogs, "
+            f"+{len(splits.get('arrivals', []))} arrivals"
+        )
 
     # Parse boss names from enemy.txt (if available)
     enemy_txt_path = args.fog_txt.parent / "enemy.txt"
@@ -2632,6 +2701,9 @@ def main() -> int:
     # no_drop_to cuts feed into the world graph before flood-fill.
     metadata = load_metadata(args.metadata)
     opensplit_warp_ids = extract_opensplit_warp_ids(metadata)
+    opensplit_warp_ids.update(
+        str(arrival["id"]) for arrival in splits.get("arrivals", [])
+    )
     if opensplit_warp_ids:
         print(f"  Opensplit overrides: {sorted(opensplit_warp_ids)}")
 

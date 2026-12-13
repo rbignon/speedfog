@@ -66,6 +66,7 @@ import argparse
 import json
 import re
 import sys
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -329,6 +330,41 @@ def parse_fog_txt(path: Path) -> list[FogEntry]:
     return entries
 
 
+def apply_split_arrivals(entries: list[FogEntry], path: Path) -> None:
+    """Keep the fog-to-map lookup in sync with arrival-only map splits."""
+    if not path.exists():
+        return
+    with path.open("rb") as f:
+        splits = tomllib.load(f)
+    zones = {zone["name"]: zone for zone in splits.get("zones", [])}
+    for arrival in splits.get("arrivals", []):
+        zone = zones[arrival["zone"]]
+        map_id = zone["map"]
+        exit_gate = next(
+            entry
+            for entry in entries
+            if entry.fog_id == arrival["exit_warp"] and entry.map_id == map_id
+        )
+        exit_gate.aside_zone = zone["name"]
+        x, y, z, yaw = map(float, arrival["spawn"].split())
+        entries.append(
+            FogEntry(
+                fog_id=str(arrival["id"]),
+                fog_type="warp",
+                aside_zone="",
+                bside_zone=zone["name"],
+                map_id=map_id,
+                entity_id=arrival["id"],
+                model="",
+                asset_name="",
+                lookup_by=None,
+                position=[x, y, z],
+                rotation=[0, yaw, 0],
+                destination_map=map_id,
+            )
+        )
+
+
 # =============================================================================
 # Validation
 # =============================================================================
@@ -491,6 +527,7 @@ def main() -> int:
     print(f"Loading {args.fog_txt}...")
     try:
         entries = parse_fog_txt(args.fog_txt)
+        apply_split_arrivals(entries, args.fog_txt.with_name("map_splits.toml"))
     except yaml.YAMLError as e:
         print(f"Error parsing YAML: {e}", file=sys.stderr)
         return 1

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Tomlyn;
 using Tomlyn.Model;
 
@@ -15,8 +16,12 @@ public sealed record SplitFog(
     string ASideArea, string ASideText, string BSideArea, string BSideText,
     int? Sfx = null);
 
+public sealed record SplitArrival(
+    string Zone, int Id, string Text, string SideText, string Spawn, string ExitWarp);
+
 public sealed record MapSplits(List<SplitZone> Zones, List<SplitFog> Fogs)
 {
+    public List<SplitArrival> Arrivals { get; init; } = new();
     public static MapSplits Empty { get; } = new(new List<SplitZone>(), new List<SplitFog>());
 }
 
@@ -98,7 +103,27 @@ public static class MapSplitsLoader
                     ReadSfx(entry, name, makeFrom)));
             }
         }
-        return new MapSplits(zones, fogs);
+        var splits = new MapSplits(zones, fogs);
+        if (root.TryGetValue("arrivals", out var arrivalsObj))
+        {
+            if (arrivalsObj is not TomlTableArray arrivalEntries)
+                throw new InvalidDataException("map_splits.toml: arrivals must be an array of tables");
+            foreach (var entry in arrivalEntries)
+            {
+                var zone = RequireString(entry, "zone");
+                if (!entry.TryGetValue("id", out var idObj) || idObj is not long id || id is <= 0 or > int.MaxValue)
+                    throw new InvalidDataException($"map_splits.toml: arrival for '{zone}' needs a positive integer ID");
+                var spawn = RequireString(entry, "spawn");
+                var coordinates = spawn.Split(' ');
+                if (coordinates.Length != 4 || coordinates.Any(value =>
+                        !float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
+                        || !float.IsFinite(number)))
+                    throw new InvalidDataException($"map_splits.toml: arrival for '{zone}' needs 'spawn' in X Y Z yaw format");
+                splits.Arrivals.Add(new SplitArrival(zone, (int)id, RequireString(entry, "text"),
+                    RequireString(entry, "side_text"), spawn, RequireString(entry, "exit_warp")));
+            }
+        }
+        return splits;
     }
 
     private static string RequireString(TomlTable entry, string key)

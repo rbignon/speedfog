@@ -204,3 +204,19 @@ text = "Frenzied Flame Proscription illusory wall"
 make_from = "AEG099_230 AEG099_002_9000 132.130 -408.550 -86.640 150.0"
 aside = { area = "sewer_flame", text = "at the illusory wall past the Frenzied Flame Proscription grace" }
 bside = { area = "deeproot_start", text = "behind the illusory wall toward Deeproot Depths" }
+
+[[zones]]
+name = "ordina"
+map = "m60_48_57_00"
+display_name = "Ordina, Liturgical Town"
+split_from = "snowfield"
+
+# Spawn on the south approach facing the stairs at (49.334, 1288.208, -24.403).
+# Player spawn yaw is atan2(dx, dz) plus 180 degrees, wrapped to [-180, 180].
+[[arrivals]]
+zone = "ordina"
+id = 1048571960
+text = "Arrival in Ordina"
+side_text = "arriving in Ordina"
+spawn = "31.974 1282.982 -63.556 -156.088"
+exit_warp = "15002600"

@@ -449,6 +449,7 @@ public class MapSplitsInjectorTests
         var splits = MapSplitsLoader.Load(path);
         Assert.Equal(6, splits.Fogs.Count);
         Assert.All(splits.Fogs, f => Assert.Equal(6, f.MakeFrom.Split(' ').Length));
+        var arrival = Assert.Single(splits.Arrivals);
 
         var ann = new AnnotationData
         {
@@ -458,14 +459,33 @@ public class MapSplitsInjectorTests
                 new() { Name = "enirilim_stairs" },
             },
             Entrances = new List<AnnotationData.Entrance>(),
-            Warps = new List<AnnotationData.Entrance>(),
+            Warps = new List<AnnotationData.Entrance>
+            {
+                new()
+                {
+                    Name = "15002600", Area = "m60_48_57_00", Location = 1048571500, Tags = "unique legacy",
+                    ASide = new() { Area = "snowfield", Tags = "open", Cond = "snowfield_evergaol" },
+                    BSide = new() { Area = "haligtree" },
+                },
+            },
         };
         MapSplitsInjector.Apply(ann, splits);
         Assert.Contains(ann.Areas, a => a.Name == "enirilim_upper");
         Assert.Contains(ann.Areas, a => a.Name == "reprimand");
+        Assert.Contains(ann.Areas, a => a.Name == "ordina");
+        var spawnWarp = Assert.Single(ann.Warps, w => w.ID == arrival.Id);
+        Assert.True(spawnWarp.HasTag("opensplit"));
+        Assert.True(spawnWarp.ASide.HasTag("open"));
+        Assert.Equal("ordina", spawnWarp.BSide.Area);
+        Assert.Equal("m60_48_57_00 31.974 1282.982 -63.556 -156.088", spawnWarp.BSide.CustomWarp);
+        var sendingGate = Assert.Single(ann.Warps, w => w.Name == "15002600");
+        Assert.Equal("ordina", sendingGate.ASide.Area);
+        Assert.False(sendingGate.ASide.HasTag("open"));
+        Assert.Null(sendingGate.ASide.Cond);
+        Assert.Equal("haligtree", sendingGate.BSide.Area);
         // The Frenzied Flame Proscription gates join existing fog.txt areas:
         // no zone of their own.
-        Assert.Equal(4, ann.Areas.Count); // enirilim, enirilim_stairs, enirilim_upper, reprimand
+        Assert.Equal(5, ann.Areas.Count);
         Assert.Equal(6, ann.Entrances.Count);
 
         // Synthetic fogs are grouped per map: InjectShowSfx aggregates fogs
