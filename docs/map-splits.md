@@ -899,9 +899,13 @@ can reach the gate through the puzzle or with the Ordina Skip.
 
 When Ordina is in the seed, the wrapper preserves the vanilla constructors
 for events `1048572300` and `1048572350`, which handle entering the evergaol
-and returning from the puzzle. It gives the perimeter asset `AEG110_009`
-on the parent tile `m60_12_14_02` its own entity ID and enables it at
-load. The statues remain controlled by the original evergaol group.
+and returning from the puzzle. The completion event checks for at least two
+lit statues among the four. The inscription at the entrance describes this
+requirement in the game's supported languages. The wrapper writes it in the
+same pass as the run-complete banner because they share the menu archive
+for each language. The wrapper gives the perimeter asset `AEG110_009` on the
+parent tile `m60_12_14_02` its own entity ID and enables it at load. The
+statues remain controlled by the original evergaol group.
 
 After rebuilding the wrapper and regenerating the derived data, build the
 short Chapel → Ordina → Godrick route from the repository root.
@@ -910,9 +914,10 @@ short Chapel → Ordina → Godrick route from the repository root.
 uv run speedfog tools/ordina_validate.toml --game-dir /path/to/Game --logs
 ```
 
-In game, check the landing and the perimeter on arrival. Take the sending
-gate after completing the puzzle or reaching it via the Ordina Skip on
-a fresh character. Check that death during the puzzle allows re-entry.
+In game, check the landing, perimeter and inscription on arrival. The first
+flame should leave the player in the evergaol, and the second should break
+the seal and return them to town. Check that death during the puzzle allows
+re-entry. On a fresh character, reach the sending gate via the Ordina Skip.
 
 ## Reference points
 

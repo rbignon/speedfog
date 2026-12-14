@@ -30,59 +30,24 @@ public static class RunCompleteInjector
     // One-shot guard: saved flag to prevent banner replay on zone warp
     private const int BANNER_SHOWN_FLAG = SpeedFogIds.BannerShownFlag;
 
-    /// <summary>
-    /// Overwrite the "VICTORY" banner text in GR_MenuText FMG with the run complete
-    /// message for all game languages.
-    /// </summary>
-    public static void InjectFmgEntries(string modDir, string gameDir, string messageText)
+    /// <summary>Overwrite the "VICTORY" banner text in the menu binder.</summary>
+    internal static bool PatchBannerText(BND4 bnd, string messageText)
     {
-        var gameMsgDir = Path.Combine(gameDir, "msg");
-        if (!Directory.Exists(gameMsgDir))
-        {
-            Console.WriteLine("Warning: Game msg directory not found, skipping FMG injection");
-            return;
-        }
+        var file = bnd.Files.Find(f => f.Name.Contains("GR_MenuText"));
+        if (file == null)
+            return false;
 
-        // Languages touch disjoint files; process them in parallel.
-        int count = 0;
-        Parallel.ForEach(Directory.GetDirectories(gameMsgDir), langDir =>
-        {
-            var langName = Path.GetFileName(langDir);
-            var vanillaPath = Path.Combine(langDir, "menu_dlc02.msgbnd.dcx");
-            if (!File.Exists(vanillaPath))
-                return;
+        var fmg = FMG.Read(file.Bytes);
+        var entry = fmg.Entries.Find(e => e.ID == BANNER_FMG_ID);
+        if (entry != null && entry.Text == messageText)
+            return false;
+        if (entry == null)
+            fmg.Entries.Add(new FMG.Entry(BANNER_FMG_ID, messageText));
+        else
+            entry.Text = messageText;
 
-            // For English, FogMod already created the file in modDir - modify that.
-            // For other languages, read from vanilla and write a new file to modDir.
-            var modMsgPath = Path.Combine(modDir, "msg", langName, "menu_dlc02.msgbnd.dcx");
-            var sourcePath = File.Exists(modMsgPath) ? modMsgPath : vanillaPath;
-
-            var bnd = BND4.Read(sourcePath);
-
-            var fmgFile = bnd.Files.Find(f => f.Name.Contains("GR_MenuText"));
-            if (fmgFile == null)
-                return;
-
-            var fmg = FMG.Read(fmgFile.Bytes);
-
-            var existing = fmg.Entries.Find(e => e.ID == BANNER_FMG_ID);
-            if (existing != null)
-            {
-                existing.Text = messageText;
-            }
-            else
-            {
-                fmg.Entries.Add(new FMG.Entry(BANNER_FMG_ID, messageText));
-            }
-
-            fmgFile.Bytes = fmg.Write();
-
-            Directory.CreateDirectory(Path.GetDirectoryName(modMsgPath)!);
-            bnd.Write(modMsgPath);
-            Interlocked.Increment(ref count);
-        });
-
-        Console.WriteLine($"Run complete: set GR_MenuText[{BANNER_FMG_ID}] = \"{messageText}\" in {count} languages");
+        file.Bytes = fmg.Write();
+        return true;
     }
 
     /// <summary>

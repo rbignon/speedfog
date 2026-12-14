@@ -28,14 +28,13 @@ internal static class ModDirPhase
         else if (ctx.Tweaks.PinVanillaMaps.Count > 0)
             Console.WriteLine($"Warning: {vanillaDir} not found, {ctx.Tweaks.PinVanillaMaps.Count} pinned vanilla map(s) not shipped");
 
-        if (ctx.GraphData.AreaTiers.ContainsKey(OrdinaEvergaol.Zone))
-            OrdinaEvergaol.PatchPerimeter(ctx.ModDir, ctx.Config.MergeDir, vanillaDir, ctx.Events);
+        bool hasOrdina = ctx.GraphData.AreaTiers.ContainsKey(OrdinaEvergaol.Zone);
+        if (hasOrdina)
+            OrdinaEvergaol.PatchMap(ctx.ModDir, ctx.Config.MergeDir, vanillaDir, ctx.Events);
 
-        // "RUN COMPLETE" banner FMG entries (all languages)
-        if (ctx.GraphData.FinishEvent > 0)
-        {
-            RunCompleteInjector.InjectFmgEntries(ctx.ModDir, ctx.Config.GameDir, ctx.GraphData.RunCompleteMessage);
-        }
+        bool hasFinishBanner = ctx.GraphData.FinishEvent > 0;
+        if (hasOrdina || hasFinishBanner)
+            PatchMenuTexts(ctx, hasOrdina, hasFinishBanner);
 
         // Class-selection equipment text: CharacterWriter wrote the
         // pre-loadout weapon names into GR_LineHelp; swap in the forced ones
@@ -142,5 +141,32 @@ internal static class ModDirPhase
         SpiritspringRemover.Patch(
             ctx.ModDir, ctx.Config.GameDir, ctx.GraphData.AreaTiers,
             ctx.Tweaks.SpiritspringRemovals);
+    }
+
+    private static void PatchMenuTexts(Context ctx, bool hasOrdina, bool hasFinishBanner)
+    {
+        var gameMsgDir = Path.Combine(ctx.Config.GameDir, "msg");
+        if (!Directory.Exists(gameMsgDir))
+        {
+            Console.WriteLine("Warning: Game msg directory not found, skipping FMG injection");
+            return;
+        }
+
+        int count = 0;
+        // Apply both edits before the binder is compressed and written.
+        Parallel.ForEach(Directory.GetDirectories(gameMsgDir), langDir =>
+        {
+            var language = Path.GetFileName(langDir);
+            int changed = MsgBndEditor.EditBnd(
+                ctx.ModDir, langDir, language, "menu_dlc02.msgbnd.dcx", bnd =>
+                {
+                    bool bannerChanged = hasFinishBanner &&
+                        RunCompleteInjector.PatchBannerText(bnd, ctx.GraphData.RunCompleteMessage);
+                    bool inscriptionChanged = hasOrdina && OrdinaEvergaol.PatchInscription(bnd, language);
+                    return bannerChanged || inscriptionChanged ? 1 : 0;
+                });
+            Interlocked.Add(ref count, changed);
+        });
+        Console.WriteLine($"Menu text: updated {count} language archives");
     }
 }
