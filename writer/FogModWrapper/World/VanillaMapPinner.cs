@@ -16,7 +16,8 @@ namespace FogModWrapper.World;
 /// FogMod output (rather than leaving it merge-dir-only) so EventDisabler and
 /// VanillaWarpRemover, which run after Pin in ModDirPhase and only read the
 /// FogMod output dir, can still patch it. mods/fogmod wins the ModEngine
-/// order, so the copy shadows nothing observable.
+/// order, so the copy shadows nothing observable. OrdinaEvergaol pins its
+/// perimeter tile the same way, only when Ordina is in the seed.
 /// </summary>
 public static class VanillaMapPinner
 {

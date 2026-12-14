@@ -8,9 +8,12 @@ namespace FogModWrapper.FogGraph;
 /// Injects synthetic zones and fog gates from data/map_splits.toml into
 /// FogMod's AnnotationData before Graph.Construct, so FogMod creates the
 /// gates (MakeFrom), trigger regions and warps through its standard path.
-/// Also splits EnemyAreas by collision so each half of a split map scales
-/// with its own tier. Mirrors the Python-side injection in
-/// tools/generate_clusters.py (docs/map-splits.md).
+/// Barriers become ignored norandom entrances (FogMod still builds their
+/// MakeFrom wall) and arrivals become opensplit warps into their split zone,
+/// which takes over the open source of the arrival's exit warp. Also splits
+/// EnemyAreas by collision so each half of a split map scales with its own
+/// tier. Mirrors the Python-side injection in tools/generate_clusters.py
+/// (docs/map-splits.md).
 /// </summary>
 public static class MapSplitsInjector
 {
@@ -91,12 +94,17 @@ public static class MapSplitsInjector
 
         foreach (var barrier in splits.Barriers)
         {
-            var fullName = $"{barrier.Map}_{barrier.Name}";
-            if (ann.Entrances.Concat(ann.Warps).Any(e => e.FullName == fullName || e.ID == barrier.Id))
+            // Same (Area, Name) key as the [[fogs]] check above: FullName is
+            // only filled in by Graph.Construct, after this pass.
+            if (ann.Entrances.Concat(ann.Warps).Any(e =>
+                    (e.Area == barrier.Map && e.Name == barrier.Name) || e.ID == barrier.Id))
                 throw new InvalidDataException(
-                    $"map_splits: barrier '{barrier.Name}' duplicates a gate in '{barrier.Map}' or its ID");
+                    $"map_splits: barrier '{barrier.Name}' duplicates a gate in '{barrier.Map}' or its ID {barrier.Id}");
             // FogMod still creates the MakeFrom asset for a norandom entrance.
-            // Ignoring both sides prevents edges, action buttons and spawn regions.
+            // Both sides are area "unused" tagged "unused", which Graph.Construct
+            // adds to Ignore: no edge, action button or spawn region. With no
+            // edge, fixMultiplayerGate never sees the barrier, so its name may
+            // contain a grey model string (unlike a [[fogs]] gate's).
             ann.Entrances.Add(new AnnotationData.Entrance
             {
                 Name = barrier.Name,
@@ -114,8 +122,11 @@ public static class MapSplitsInjector
             var zone = splits.Zones.SingleOrDefault(z => z.Name == arrival.Zone)
                 ?? throw new InvalidDataException($"map_splits: arrival references unknown split zone '{arrival.Zone}'");
             var name = arrival.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            if (ann.Entrances.Concat(ann.Warps).Any(w => w.Area == zone.Map && w.Name == name))
-                throw new InvalidDataException($"map_splits: arrival '{name}' already exists in '{zone.Map}'");
+            // Same collision rule as the barriers: a same-map name, or the ID
+            // anywhere (the warp's entity id).
+            if (ann.Entrances.Concat(ann.Warps).Any(w =>
+                    (w.Area == zone.Map && w.Name == name) || w.ID == arrival.Id))
+                throw new InvalidDataException($"map_splits: arrival '{name}' (ID {arrival.Id}) already exists");
             var exit = ann.Warps.SingleOrDefault(w => w.Name == arrival.ExitWarp && w.Area == zone.Map
                 && w.ASide?.Area == zone.SplitFrom && w.HasTag("unique"));
             if (exit == null || !exit.ASide.HasTag("open"))

@@ -47,14 +47,9 @@ Tag injection happens in `LoadInputsPhase` directly after the phantom catalog
 load, so FogMod's `IsCore`/opensplit handling sees the tag during graph
 construction.
 
-## Ordina and Haligtree
+## Effects
 
-The Ordina map split gives warp `15002600` a core source in Ordina, so both
-the Ordina exit and the Haligtree arrival are available. The metadata
-override still covers builds that omit the map-splits supplement. See
-[The Ordina Instance](map-splits.md#the-ordina-instance).
-
-For `15002600` with that override and without the split:
+For `15002600` with the override alone (no map-splits supplement):
 
 - ASide (`snowfield`, `open`): non-core, marked `unused`/`remove`, added to
   `Ignore` -> no exit edge from snowfield via this warp.
@@ -65,6 +60,15 @@ For `15002600` with that override and without the split:
 - `clusters.json`'s `haligtree_f5b5` gains `15002600` as a second
   `entry_fogs` entry alongside `AEG099_003_9001` (Loretta front), so the
   cluster represents a real traversal of Haligtree Town.
+
+### With the Ordina map split
+
+`data/map_splits.toml`'s Ordina `[[arrivals]]` entry moves the warp's
+`snowfield` source into the `ordina` zone and drops its `open` tag (and its
+overworld condition), before either pipeline classifies it. Both sides are
+then core: the warp is Ordina's exit and still Haligtree's entry described
+above, and the override changes nothing. It stays for builds without the
+supplement. See [The Ordina Instance](map-splits.md#the-ordina-instance).
 
 ## Adding a new override
 

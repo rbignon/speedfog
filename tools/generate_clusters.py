@@ -1500,16 +1500,19 @@ def load_metadata(path: Path | None) -> dict:
 def load_map_splits(path: Path | None) -> dict[str, Any]:
     """Load the synthetic zones/fogs supplement (map_splits.toml).
 
-    Physical barriers are handled by the wrapper.
+    [[barriers]] are loaded for validation only: a barrier is a grey wall
+    with no DAG role, which only the C# MapSplitsInjector places, so
+    inject_map_splits checks its keys and injects nothing for it.
     Missing file -> empty supplement (the mechanism is optional).
     """
     if path is None or not path.exists():
-        return {"zones": [], "fogs": []}
+        return {"zones": [], "fogs": [], "barriers": [], "arrivals": []}
     with open(path, "rb") as f:
         data = tomllib.load(f)
     return {
         "zones": data.get("zones", []),
         "fogs": data.get("fogs", []),
+        "barriers": data.get("barriers", []),
         "arrivals": data.get("arrivals", []),
     }
 
@@ -1524,6 +1527,53 @@ def _require_str(
     if not isinstance(value, str) or not value:
         label = f"{path}.{key}" if path else key
         raise ValueError(f"map_splits: [[{kind}]] '{name}' missing '{label}'")
+
+
+def _require_entity_id(entry: dict[str, Any], kind: str, name: str) -> None:
+    """Require entry['id'] to be a positive int32, mirroring the range check
+    C#'s MapSplitsLoader applies to [[barriers]] and [[arrivals]] ids (bool
+    is a Python int subclass, so it is rejected explicitly)."""
+    value = entry.get("id")
+    if (
+        not isinstance(value, int)
+        or isinstance(value, bool)
+        or not 0 < value <= 2**31 - 1
+    ):
+        raise ValueError(
+            f"map_splits: [[{kind}]] '{name}' needs a positive integer 'id'"
+        )
+
+
+# One coordinate of an arrival's spawn, as C#'s float.TryParse
+# (NumberStyles.Float, invariant culture) reads it: ASCII digits only, unlike
+# Python's float(), which also takes "1_0", "inf" or non-ASCII digits.
+_SPAWN_NUMBER = re.compile(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?", re.ASCII)
+# Largest decimal .NET still parses to a finite float32 (it rounds to MaxValue).
+_FLOAT32_LIMIT = 3.4028235e38
+
+
+def _parse_spawn(text: str) -> list[float] | None:
+    """The four numbers of an arrival's 'spawn' ("X Y Z yaw", split on single
+    spaces like C#'s MapSplitsLoader), or None when C# would refuse it."""
+    tokens = text.split(" ")
+    if len(tokens) != 4 or not all(_SPAWN_NUMBER.fullmatch(t) for t in tokens):
+        return None
+    values = [float(t) for t in tokens]
+    if not all(abs(v) <= _FLOAT32_LIMIT for v in values):
+        return None
+    return values
+
+
+def _entry_label(entry: dict[str, Any], key: str) -> str:
+    """The entry's identifying string for error messages, '<unnamed>' when
+    the key is missing or malformed (its own check reports that)."""
+    value = entry.get(key)
+    return value if isinstance(value, str) and value else "<unnamed>"
+
+
+# FogRando's grey boundary-wall models, mirroring C#'s
+# MapSplitsLoader.GreyFogModels: a [[barriers]] entry must use one of them.
+_GREY_FOG_MODELS = frozenset({"AEG099_230", "AEG099_231", "AEG099_232"})
 
 
 def _require_str_list(entry: dict[str, Any], key: str, kind: str, name: str) -> None:
@@ -1596,13 +1646,19 @@ def _validate_map_splits(splits: dict[str, Any]) -> None:
       optional role-grant boolean each (see apply_map_splits_side_roles and
       _SIDE_ROLE_KEY): 'aside.entry' / 'bside.exit'. If present, it must be
       bool; the *other* side's key (e.g. 'aside.exit') is rejected outright
-      rather than silently ignored. The optional 'exit_only' boolean
-      suppresses the default BSide entry in the DAG. MapSplitsLoader
-      validates 'sfx' (the gate's mist) on the C# side.
+      rather than silently ignored. The optional 'exit_only' boolean (Python
+      only) drops the bside's default entry role. 'sfx' (the gate's mist) is
+      C#-only, not checked here: MapSplitsLoader refuses a bad one at seed
+      build and in dotnet test.
+    - barriers: 'name', 'map', 'make_from' are required non-empty strings,
+      'make_from' must use a grey fog model, 'id' a positive int32.
+    - arrivals: 'zone', 'text', 'side_text', 'spawn', 'exit_warp' are
+      required non-empty strings, 'spawn' holds four finite numbers
+      (X Y Z yaw), 'id' is a positive int32. The 'zone' and 'exit_warp'
+      references are resolved (and refused) by inject_map_splits.
     """
     for zone in splits.get("zones", []):
-        raw_name = zone.get("name")
-        name = raw_name if isinstance(raw_name, str) and raw_name else "<unnamed>"
+        name = _entry_label(zone, "name")
         for key in ("name", "map", "display_name", "split_from"):
             _require_str(zone, key, "zones", name)
         _require_str_list(zone, "cols", "zones", name)
@@ -1618,8 +1674,7 @@ def _validate_map_splits(splits: dict[str, Any]) -> None:
                 )
 
     for fog in splits.get("fogs", []):
-        raw_name = fog.get("name")
-        name = raw_name if isinstance(raw_name, str) and raw_name else "<unnamed>"
+        name = _entry_label(fog, "name")
         for key in ("name", "map", "text", "make_from"):
             _require_str(fog, key, "fogs", name)
         if "exit_only" in fog and not isinstance(fog["exit_only"], bool):
@@ -1632,27 +1687,27 @@ def _validate_map_splits(splits: dict[str, Any]) -> None:
         _require_side(fog, "aside", name)
         _require_side(fog, "bside", name)
 
+    for barrier in splits.get("barriers", []):
+        name = _entry_label(barrier, "name")
+        for key in ("name", "map", "make_from"):
+            _require_str(barrier, key, "barriers", name)
+        model = barrier["make_from"].split(" ")[0]
+        if model not in _GREY_FOG_MODELS:
+            raise ValueError(
+                f"map_splits: [[barriers]] '{name}' must use a grey fog model "
+                f"({', '.join(sorted(_GREY_FOG_MODELS))}), not {model}"
+            )
+        _require_entity_id(barrier, "barriers", name)
+
     for arrival in splits.get("arrivals", []):
-        zone = _require_str(arrival, "zone", "arrivals", "<unknown>")
-        for key in ("text", "side_text", "spawn", "exit_warp"):
-            _require_str(arrival, key, "arrivals", zone)
-        try:
-            spawn = [float(value) for value in arrival["spawn"].split(" ")]
-        except ValueError:
-            spawn = []
-        if len(spawn) != 4 or not all(math.isfinite(value) for value in spawn):
+        name = _entry_label(arrival, "zone")
+        for key in ("zone", "text", "side_text", "spawn", "exit_warp"):
+            _require_str(arrival, key, "arrivals", name)
+        if _parse_spawn(arrival["spawn"]) is None:
             raise ValueError(
-                f"map_splits: arrival for '{zone}' needs 'spawn' in X Y Z yaw format"
+                f"map_splits: [[arrivals]] '{name}' 'spawn' must be four numbers (X Y Z yaw)"
             )
-        arrival_id = arrival.get("id")
-        if (
-            not isinstance(arrival_id, int)
-            or isinstance(arrival_id, bool)
-            or not 0 < arrival_id <= 2**31 - 1
-        ):
-            raise ValueError(
-                f"map_splits: arrival for '{zone}' needs a positive integer ID"
-            )
+        _require_entity_id(arrival, "arrivals", name)
 
 
 def inject_map_splits(parsed: dict[str, Any], splits: dict[str, Any]) -> None:
@@ -1673,9 +1728,17 @@ def inject_map_splits(parsed: dict[str, Any], splits: dict[str, Any]) -> None:
     only affect clustering, not the fog gates it compiles).
     Fogs become one-way FogData entries tagged "unique" (ASide exit only,
     BSide entry only), mirroring the C# MapSplitsInjector which adds the same
-    gates to FogMod's AnnotationData (docs/map-splits.md).
-    apply_map_splits_side_roles() applies role overrides after classify_fogs()
-    has built its zone_fogs mapping.
+    gates to FogMod's AnnotationData (docs/map-splits.md). A fog's optional
+    side-role keys ('aside.entry' / 'bside.exit' / 'exit_only') do NOT
+    change that default here; they are applied afterward by
+    apply_map_splits_side_roles, once classify_fogs() has built its
+    zone_fogs mapping.
+    Arrivals become a "unique opensplit" warp whose ASide is the split zone's
+    source area (tagged "open", so only the BSide arrival is core) and whose
+    BSide is the split zone; the existing unique warp named by 'exit_warp'
+    then has its open source moved into the split zone (tag and overworld
+    condition dropped), mirroring MapSplitsInjector. Barriers are skipped:
+    they have no DAG role.
 
     Collision guard: the C# side scopes the Name collision check to the fog's
     map (Entrance.Area == fog.Map), since the same asset-derived Name (e.g.
@@ -1734,11 +1797,13 @@ def inject_map_splits(parsed: dict[str, Any], splits: dict[str, Any]) -> None:
         zone = split_zones.get(zone_name)
         if zone is None:
             raise ValueError(
-                f"map_splits: arrival references unknown split zone '{zone_name}'"
+                f"map_splits: [[arrivals]] '{zone_name}' is not a [[zones]] entry"
             )
         name = str(arrival["id"])
         if name in existing_by_name:
-            raise ValueError(f"map_splits: arrival '{name}' already exists")
+            raise ValueError(
+                f"map_splits: [[arrivals]] '{zone_name}' id {name} already exists"
+            )
         exit_name = arrival["exit_warp"]
         exits = [
             fog
@@ -1750,7 +1815,9 @@ def inject_map_splits(parsed: dict[str, Any], splits: dict[str, Any]) -> None:
         ]
         if len(exits) != 1:
             raise ValueError(
-                f"map_splits: expected one open source on warp '{exit_name}' for '{zone_name}'"
+                f"map_splits: [[arrivals]] '{zone_name}' needs exactly one unique "
+                f"warp '{exit_name}' with an open source in '{zone['split_from']}', "
+                f"found {len(exits)}"
             )
 
         injected = FogData(
@@ -1792,19 +1859,25 @@ def apply_map_splits_side_roles(
     splits: dict[str, Any],
     fogs_by_name: dict[str, list[FogData]],
 ) -> None:
-    """Apply DAG entry/exit overrides to map_splits synthetic fogs.
+    """Grant extra entry/exit roles to map_splits synthetic fog sides, or
+    drop the bside entry of an exit_only fog.
 
     classify_fogs() gives map_splits synthetic fogs (tags=["unique"]) strict
-    one-way semantics: aside = exit only, bside = entry only. This function
-    applies these optional overrides from map_splits.toml:
+    one-way semantics: aside = exit only, bside = entry only. The side
+    booleans do NOT change that default; they layer optional EXTRA roles on
+    top, read from the fog's side tables in map_splits.toml:
       - aside.entry = true: aside ALSO becomes an entry of its area.
       - bside.exit = true: bside ALSO becomes an exit of its area.
-      - exit_only = true: omit bside from the DAG entry pool.
+    The fog-level 'exit_only = true' is the one key that removes a default
+    role: the bside leaves its area's entry_fogs, so the gate serves as an
+    exit only and opens no entrance into the far side (the Temple of Eiglay
+    upper lift: a boss exit that adds no entrance to the Volcano Manor).
 
-    Used for reverse routes through split zones (e.g. the merged Enir-Ilim
-    cluster): the ascending path uses the default one-way roles, while the
-    descending path needs an entry into the upper doorway and an exit out of
-    the lower one, granted here without touching classify_fogs.
+    The side booleans serve reverse routes through split zones (e.g. the
+    merged Enir-Ilim cluster): the ascending path uses the default one-way
+    roles, while the descending path needs an entry into the upper doorway
+    and an exit out of the lower one, granted here without touching
+    classify_fogs.
 
     Must run after classify_fogs(); mutates zone_fogs in place.
 
@@ -2669,13 +2742,14 @@ def main() -> int:
     # Inject synthetic zones/fogs (map splits) before any downstream pass
     map_splits_path = args.map_splits or args.fog_txt.parent / "map_splits.toml"
     splits = load_map_splits(map_splits_path)
-    if splits["zones"] or splits["fogs"] or splits.get("arrivals"):
+    if any(splits.values()):
         inject_map_splits(parsed, splits)
         areas = parsed["areas"]  # re-alias after mutation
         entrances = parsed["entrances"]
         print(
             f"Map splits: +{len(splits['zones'])} zones, +{len(splits['fogs'])} fogs, "
-            f"+{len(splits.get('arrivals', []))} arrivals"
+            f"+{len(splits['arrivals'])} arrivals, "
+            f"{len(splits['barriers'])} barriers (wrapper only)"
         )
 
     # Parse boss names from enemy.txt (if available)
@@ -2710,9 +2784,8 @@ def main() -> int:
     # no_drop_to cuts feed into the world graph before flood-fill.
     metadata = load_metadata(args.metadata)
     opensplit_warp_ids = extract_opensplit_warp_ids(metadata)
-    opensplit_warp_ids.update(
-        str(arrival["id"]) for arrival in splits.get("arrivals", [])
-    )
+    # Arrival warps are opensplit by construction (only their BSide is core).
+    opensplit_warp_ids.update(str(arrival["id"]) for arrival in splits["arrivals"])
     if opensplit_warp_ids:
         print(f"  Opensplit overrides: {sorted(opensplit_warp_ids)}")
 
@@ -2736,7 +2809,9 @@ def main() -> int:
     )
     print(f"  Found fogs for {len(zone_fogs)} zones")
 
-    # Apply entry/exit overrides to synthetic fogs after classification.
+    # Grant optional extra entry/exit roles to map_splits synthetic fog sides
+    # (e.g. reverse routes through a split zone) and drop the bside entry of
+    # exit_only fogs. Must run after classify_fogs.
     if splits["fogs"]:
         fogs_by_name: dict[str, list[FogData]] = defaultdict(list)
         for f in entrances:

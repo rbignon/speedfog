@@ -7,7 +7,7 @@ namespace FogModWrapper.Racing;
 /// <summary>
 /// Injects a "RUN COMPLETE" banner that displays after the final boss is defeated.
 /// - FMG: Overwrites the "VICTORY" banner text in GR_MenuText (menu_dlc02.msgbnd.dcx)
-///        for all game languages
+///        for all game languages (PatchBannerText, run by ModDirPhase's menu binder pass)
 /// - EMEVD: Creates event that waits for finish_event flag, delays, shows banner (one-shot via saved flag)
 ///
 /// Uses the golden banner style (same as "GREAT ENEMY FELLED", "GOD SLAIN", etc.)
@@ -30,7 +30,11 @@ public static class RunCompleteInjector
     // One-shot guard: saved flag to prevent banner replay on zone warp
     private const int BANNER_SHOWN_FLAG = SpeedFogIds.BannerShownFlag;
 
-    /// <summary>Overwrite the "VICTORY" banner text in the menu binder.</summary>
+    /// <summary>
+    /// Overwrite the "VICTORY" banner text (GR_MenuText) in one language's
+    /// menu_dlc02 binder; true when the binder changed. ModDirPhase calls it
+    /// for every language, in the same binder pass as Ordina's inscription.
+    /// </summary>
     internal static bool PatchBannerText(BND4 bnd, string messageText)
     {
         var file = bnd.Files.Find(f => f.Name.Contains("GR_MenuText"));

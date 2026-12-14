@@ -7,6 +7,7 @@ import json
 import pytest
 from extract_fog_data import (
     FogEntry,
+    apply_split_arrivals,
     entries_to_json,
     extract_from_debug_info,
     extract_model_from_name,
@@ -329,3 +330,105 @@ def test_validate_zone_mismatch_is_missing(tmp_path):
     missing = validate_against_clusters(fogs, clusters_path)
 
     assert missing == ["AEG099_002_9000 (zone=caelid)"]
+
+
+# --- apply_split_arrivals (map_splits.toml [[arrivals]]) ---
+
+_ARRIVAL_SPLITS = """
+[[zones]]
+name = "town"
+map = "m99_00_00_00"
+display_name = "Town"
+split_from = "field"
+
+[[arrivals]]
+zone = "town"
+id = 990020
+text = "Arrival in Town"
+side_text = "arriving in Town"
+spawn = "1.5 2.5 3.5 -90.0"
+exit_warp = "990030"
+"""
+
+
+def _exit_warp(map_id: str = "m99_00_00_00") -> FogEntry:
+    return FogEntry(
+        fog_id="990030",
+        fog_type="warp",
+        aside_zone="field",
+        bside_zone="beyond",
+        map_id=map_id,
+        entity_id=990031,
+        model="AEG099_510",
+        asset_name="AEG099_510_9000",
+        lookup_by="entity_id",
+    )
+
+
+def test_apply_split_arrivals_adds_warp_and_moves_exit_source(tmp_path):
+    splits_path = tmp_path / "map_splits.toml"
+    splits_path.write_text(_ARRIVAL_SPLITS)
+    entries = [_exit_warp()]
+
+    apply_split_arrivals(entries, splits_path)
+
+    assert entries[0].aside_zone == "town"
+    fogs = entries_to_json(entries)["fogs"]
+    arrival = fogs["990020"]
+    assert arrival["type"] == "warp"
+    assert arrival["map"] == "m99_00_00_00"
+    assert arrival["zones"] == ["town"]
+    assert arrival["entity_id"] == 990020
+    assert fogs["990030"]["zones"] == ["town", "beyond"]
+
+
+def test_apply_split_arrivals_missing_file_is_noop(tmp_path):
+    entries = [_exit_warp()]
+
+    apply_split_arrivals(entries, tmp_path / "absent.toml")
+
+    assert len(entries) == 1
+    assert entries[0].aside_zone == "field"
+
+
+def test_apply_split_arrivals_rejects_exit_warp_on_other_map(tmp_path):
+    splits_path = tmp_path / "map_splits.toml"
+    splits_path.write_text(_ARRIVAL_SPLITS)
+    entries = [_exit_warp(map_id="m98_00_00_00")]
+
+    with pytest.raises(ValueError, match="'town' needs exactly one warp '990030'"):
+        apply_split_arrivals(entries, splits_path)
+    assert entries[0].aside_zone == "field"
+
+
+def test_apply_split_arrivals_rejects_unknown_zone(tmp_path):
+    splits_path = tmp_path / "map_splits.toml"
+    splits_path.write_text(
+        _ARRIVAL_SPLITS.replace('zone = "town"', 'zone = "elsewhere"')
+    )
+
+    with pytest.raises(ValueError, match="'elsewhere' is not a"):
+        apply_split_arrivals([_exit_warp()], splits_path)
+
+
+@pytest.mark.parametrize("spawn", ["1.5 2.5 3.5", "1.5 2.5 3.5 nan"])
+def test_apply_split_arrivals_rejects_bad_spawn(tmp_path, spawn):
+    # NaN would reach fog_data.json, which json.dump writes as invalid JSON.
+    splits_path = tmp_path / "map_splits.toml"
+    splits_path.write_text(_ARRIVAL_SPLITS.replace("1.5 2.5 3.5 -90.0", spawn))
+    entries = [_exit_warp()]
+
+    with pytest.raises(ValueError, match="'spawn' must be four numbers"):
+        apply_split_arrivals(entries, splits_path)
+    assert entries[0].aside_zone == "field"
+
+
+@pytest.mark.parametrize("id_line", ["", 'id = "990020"', "id = 0"])
+def test_apply_split_arrivals_rejects_bad_id_before_any_change(tmp_path, id_line):
+    splits_path = tmp_path / "map_splits.toml"
+    splits_path.write_text(_ARRIVAL_SPLITS.replace("id = 990020", id_line))
+    entries = [_exit_warp()]
+
+    with pytest.raises(ValueError, match="'town' needs a positive integer 'id'"):
+        apply_split_arrivals(entries, splits_path)
+    assert entries == [_exit_warp()]

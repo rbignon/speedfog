@@ -5005,7 +5005,12 @@ class TestMapSplits:
             inject_map_splits(parsed, splits)
 
     def test_load_map_splits_missing_file(self, tmp_path):
-        assert load_map_splits(tmp_path / "absent.toml") == {"zones": [], "fogs": []}
+        assert load_map_splits(tmp_path / "absent.toml") == {
+            "zones": [],
+            "fogs": [],
+            "barriers": [],
+            "arrivals": [],
+        }
 
     def test_load_map_splits_real_file(self):
         # Drift guard on the tracked data file: exact fog set, parity with
@@ -5063,9 +5068,11 @@ class TestMapSplits:
         )
         assert [f.name for f in fogs["volcano_temple"].exit_fogs] == ["AEG099_003_9105"]
         assert fogs["volcano_posttemple"].entry_fogs == []
-        assert {f.fog_id for f in parsed["entrances"]}.isdisjoint(
-            {11001960, 11051960, 20011962}
-        )
+        assert {(b["map"], b["name"]) for b in splits["barriers"]} == {
+            ("m11_00_00_00", "AEG099_230_9100"),  # Leyndell sanctuary arch
+            ("m11_05_00_00", "AEG099_230_9100"),  # Ashen Leyndell sanctuary arch
+            ("m20_01_00_00", "AEG099_230_9102"),  # Enir-Ilim window to Belurat
+        }
 
     def test_drops_to_creates_overlapping_clusters(self):
         """A drops_to link floods the lower zone into the upper cluster (academy pattern)."""
@@ -5221,6 +5228,216 @@ class TestMapSplits:
 
         assert zone_fogs["lower"].entry_fogs == before_lower_entries
         assert zone_fogs["upper"].exit_fogs == before_upper_exits
+
+    def test_apply_side_roles_exit_only_drops_bside_entry(self):
+        """exit_only=true removes the bside's default entry role: the gate
+        stays an exit of its aside area and opens no entrance."""
+        splits = self._splits()
+        splits["fogs"][0]["exit_only"] = True
+        parsed = {
+            "areas": {
+                "lower": AreaData(
+                    name="lower", text="Lower", maps=["m99_00_00_00"], tags=["dlc"]
+                )
+            },
+            "entrances": [],
+            "warps": [],
+            "key_items": set(),
+        }
+        inject_map_splits(parsed, splits)
+        fog = parsed["entrances"][-1]
+        zone_fogs = classify_fogs(parsed["entrances"], [])
+        assert fog in zone_fogs["upper"].entry_fogs  # default, before override
+
+        apply_map_splits_side_roles(
+            zone_fogs, splits, self._fogs_by_name(parsed["entrances"])
+        )
+
+        assert fog not in zone_fogs["upper"].entry_fogs
+        assert fog in zone_fogs["lower"].exit_fogs
+
+    def test_validate_rejects_non_bool_exit_only(self):
+        splits = self._splits()
+        splits["fogs"][0]["exit_only"] = "yes"
+        with pytest.raises(ValueError, match="exit_only"):
+            _validate_map_splits(splits)
+
+    # --- [[barriers]]: validated here, placed by the C# side only ---
+
+    @staticmethod
+    def _barrier() -> dict:
+        return {
+            "name": "AEG099_230_9900",
+            "map": "m99_00_00_00",
+            "id": 990010,
+            "make_from": "AEG099_230 AEG099_002_9000 1.0 2.0 3.0 0",
+        }
+
+    def test_inject_validates_barrier_and_adds_no_fog(self):
+        parsed = {"areas": {}, "entrances": [], "warps": [], "key_items": set()}
+        splits = {"zones": [], "fogs": [], "barriers": [self._barrier()]}
+        inject_map_splits(parsed, splits)
+        assert parsed["entrances"] == []
+        assert parsed["warps"] == []
+
+    def test_validate_rejects_barrier_golden_model(self):
+        barrier = self._barrier()
+        barrier["make_from"] = "AEG099_002 AEG099_002_9000 1.0 2.0 3.0 0"
+        with pytest.raises(ValueError, match="grey fog model"):
+            _validate_map_splits({"barriers": [barrier]})
+
+    @pytest.mark.parametrize("bad_id", [0, -1, 2**31, True, "990010"])
+    def test_validate_rejects_barrier_bad_id(self, bad_id):
+        barrier = self._barrier()
+        barrier["id"] = bad_id
+        with pytest.raises(ValueError, match="positive integer 'id'"):
+            _validate_map_splits({"barriers": [barrier]})
+
+    def test_validate_rejects_barrier_missing_key(self):
+        barrier = self._barrier()
+        del barrier["map"]
+        with pytest.raises(
+            ValueError, match=r"\[\[barriers\]\] 'AEG099_230_9900' missing 'map'"
+        ):
+            _validate_map_splits({"barriers": [barrier]})
+
+    # --- [[arrivals]] ---
+
+    @staticmethod
+    def _arrival_splits() -> dict:
+        return {
+            "zones": [
+                {
+                    "name": "town",
+                    "map": "m99_00_00_00",
+                    "display_name": "Town",
+                    "split_from": "field",
+                }
+            ],
+            "fogs": [],
+            "arrivals": [
+                {
+                    "zone": "town",
+                    "id": 990020,
+                    "text": "Arrival in Town",
+                    "side_text": "arriving in Town",
+                    "spawn": "1.0 2.0 3.0 -90.0",
+                    "exit_warp": "990030",
+                }
+            ],
+        }
+
+    @staticmethod
+    def _arrival_parsed(open_source: bool = True) -> dict:
+        exit_warp = FogData(
+            name="990030",
+            fog_id=990030,
+            aside=FogSide(
+                area="field",
+                text="",
+                tags=["open"] if open_source else [],
+                cond="field_gate",
+            ),
+            bside=FogSide(area="beyond", text=""),
+            tags=["unique"],
+        )
+        return {
+            "areas": {
+                "field": AreaData(
+                    name="field", text="Field", maps=["m99_00_00_00"], tags=[]
+                ),
+                "beyond": AreaData(
+                    name="beyond", text="Beyond", maps=["m98_00_00_00"], tags=[]
+                ),
+            },
+            "entrances": [],
+            "warps": [exit_warp],
+            "key_items": set(),
+        }
+
+    def test_inject_arrival_adds_entry_and_takes_over_exit_source(self):
+        """The arrival becomes the split zone's only entry; the exit warp's
+        open source moves into the split zone, so the zone exits through it
+        and its destination keeps its entry."""
+        parsed = self._arrival_parsed()
+        splits = self._arrival_splits()
+        inject_map_splits(parsed, splits)
+
+        arrival = next(w for w in parsed["warps"] if w.name == "990020")
+        assert arrival.tags == ["unique", "opensplit"]
+        assert (arrival.aside.area, arrival.aside.tags) == ("field", ["open"])
+        assert (arrival.bside.area, arrival.bside.text) == ("town", "arriving in Town")
+        exit_warp = next(w for w in parsed["warps"] if w.name == "990030")
+        assert exit_warp.aside.area == "town"
+        assert "open" not in exit_warp.aside.tags
+        assert exit_warp.aside.cond is None
+
+        zone_fogs = classify_fogs(
+            parsed["entrances"],
+            parsed["warps"],
+            parsed["areas"],
+            opensplit_warp_ids={"990020"},
+        )
+        assert [f.name for f in zone_fogs["town"].entry_fogs] == ["990020"]
+        assert [f.name for f in zone_fogs["town"].exit_fogs] == ["990030"]
+        assert [f.name for f in zone_fogs["beyond"].entry_fogs] == ["990030"]
+        assert "field" not in zone_fogs or not zone_fogs["field"].exit_fogs
+
+    def test_inject_rejects_arrival_unknown_zone(self):
+        splits = self._arrival_splits()
+        splits["arrivals"][0]["zone"] = "elsewhere"
+        with pytest.raises(ValueError, match="not a \\[\\[zones\\]\\] entry"):
+            inject_map_splits(self._arrival_parsed(), splits)
+
+    def test_inject_rejects_arrival_without_open_source(self):
+        with pytest.raises(ValueError, match="exactly one unique warp '990030'"):
+            inject_map_splits(
+                self._arrival_parsed(open_source=False), self._arrival_splits()
+            )
+
+    def test_validate_rejects_arrival_missing_key_naming_the_zone(self):
+        splits = self._arrival_splits()
+        del splits["arrivals"][0]["side_text"]
+        with pytest.raises(
+            ValueError, match=r"\[\[arrivals\]\] 'town' missing 'side_text'"
+        ):
+            _validate_map_splits(splits)
+
+    # The C# loader (float.TryParse, NumberStyles.Float, invariant culture,
+    # finite) refuses every one of these, so cluster generation must too:
+    # Python's float() alone would take the digit separator, "inf"/"nan",
+    # the Arabic-Indic digit and the value beyond the float32 range.
+    @pytest.mark.parametrize(
+        "spawn",
+        [
+            "1 2 3",
+            "1 2 3 4 5",
+            "1 2 3 x",
+            "1 2 3 nan",
+            "1 2 3 inf",
+            "1  2 3 4",
+            "1 2 3 1_0",
+            "1 2 3 \u0663",
+            "1e39 0 0 0",
+        ],
+    )
+    def test_validate_rejects_arrival_bad_spawn(self, spawn):
+        splits = self._arrival_splits()
+        splits["arrivals"][0]["spawn"] = spawn
+        with pytest.raises(ValueError, match="'spawn' must be four numbers"):
+            _validate_map_splits(splits)
+
+    def test_validate_accepts_arrival_spawn_forms_csharp_parses(self):
+        splits = self._arrival_splits()
+        splits["arrivals"][0]["spawn"] = "+1 .5 -2. 1.5e2"
+        _validate_map_splits(splits)
+
+    @pytest.mark.parametrize("bad_id", [0, 2**31, True])
+    def test_validate_rejects_arrival_bad_id(self, bad_id):
+        splits = self._arrival_splits()
+        splits["arrivals"][0]["id"] = bad_id
+        with pytest.raises(ValueError, match="positive integer 'id'"):
+            _validate_map_splits(splits)
 
     def test_validate_accepts_enemies_list(self):
         splits = self._splits()

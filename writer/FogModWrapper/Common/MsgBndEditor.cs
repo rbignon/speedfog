@@ -3,12 +3,14 @@ using SoulsFormats;
 namespace FogModWrapper.Common;
 
 /// <summary>
-/// Shared msgbnd editing for the FMG injectors that author text in English
-/// and French only (TextTheme, BossNameInjector). Edits layer on the mod
-/// copy of a bnd when one exists (FogMod's engus output, the Item
-/// Randomizer's localized copies, an earlier injector) and start from the
-/// vanilla bnd otherwise; the mod copy is written only when the edit
-/// reports changes.
+/// Shared msgbnd editing for the FMG injectors. Most author text in English
+/// and French only (TextTheme, BossNameInjector, the race item and winter
+/// gift texts: TargetLanguages); ModDirPhase's menu binder pass (run
+/// complete banner, Ordina inscription) runs it over every game language.
+/// Edits layer on the mod copy of a bnd when one exists (FogMod's engus
+/// output, the Item Randomizer's localized copies, an earlier injector) and
+/// start from the vanilla bnd otherwise; the mod copy is written only when
+/// the edit reports changes.
 /// </summary>
 public static class MsgBndEditor
 {

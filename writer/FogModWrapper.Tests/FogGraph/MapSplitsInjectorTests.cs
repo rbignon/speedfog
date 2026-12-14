@@ -170,6 +170,129 @@ public class MapSplitsInjectorTests
         Assert.Throws<InvalidDataException>(() => MapSplitsInjector.Apply(ann, MakeSplits()));
     }
 
+    private static SplitBarrier MakeBarrier() =>
+        new("AEG099_230_9900", "m99_00_00_00", 990010, "AEG099_230 AEG099_002_9000 1.0 2.0 3.0 0");
+
+    [Fact]
+    public void Apply_Barrier_AddsIgnoredNorandomEntrance()
+    {
+        // FogMod builds the MakeFrom wall of a norandom entrance; both sides
+        // "unused" (area and tag) put it in Graph.Ignore: no edge, no action.
+        var ann = MakeAnn();
+        MapSplitsInjector.Apply(ann, MakeSplits() with { Barriers = [MakeBarrier()] });
+        var e = Assert.Single(ann.Entrances, x => x.ID == 990010);
+        Assert.Equal("AEG099_230_9900", e.Name);
+        Assert.Equal("m99_00_00_00", e.Area);
+        Assert.Equal("AEG099_230 AEG099_002_9000 1.0 2.0 3.0 0", e.MakeFrom);
+        Assert.True(e.HasTag("norandom"));
+        Assert.All(new[] { e.ASide, e.BSide }, side =>
+        {
+            Assert.Equal("unused", side.Area);
+            Assert.True(side.HasTag("unused"));
+        });
+    }
+
+    [Fact]
+    public void Apply_BarrierNameInSameMap_Throws()
+    {
+        // FullName is only set by Graph.Construct, after Apply: the check must
+        // compare (Area, Name) like the [[fogs]] one.
+        var ann = MakeAnn();
+        ann.Entrances.Add(new AnnotationData.Entrance { Name = "AEG099_230_9900", Area = "m99_00_00_00" });
+        Assert.Throws<InvalidDataException>(() =>
+            MapSplitsInjector.Apply(ann, MakeSplits() with { Barriers = [MakeBarrier()] }));
+    }
+
+    [Fact]
+    public void Apply_BarrierIdTaken_Throws()
+    {
+        var ann = MakeAnn();
+        ann.Warps.Add(new AnnotationData.Entrance { Name = "1234", Area = "m98_00_00_00", ID = 990010 });
+        Assert.Throws<InvalidDataException>(() =>
+            MapSplitsInjector.Apply(ann, MakeSplits() with { Barriers = [MakeBarrier()] }));
+    }
+
+    private static SplitArrival MakeArrival(string zone = "upper") =>
+        new(zone, 990020, "Arrival in Upper Half", "arriving in Upper Half", "1.5 2.5 3.5 -90.0", "990030");
+
+    private static AnnotationData.Entrance MakeExitWarp(string? asideTags = "open") => new()
+    {
+        Name = "990030",
+        Area = "m99_00_00_00",
+        Tags = "unique",
+        ASide = new() { Area = "lower", Tags = asideTags, Cond = "lower_gate" },
+        BSide = new() { Area = "beyond" },
+    };
+
+    [Fact]
+    public void Apply_Arrival_AddsOpensplitWarpAndTakesOverExitSource()
+    {
+        var ann = MakeAnn();
+        ann.Warps.Add(MakeExitWarp());
+        MapSplitsInjector.Apply(ann, MakeSplits() with { Arrivals = [MakeArrival()] });
+
+        // The arrival: only its BSide is core (ASide "open" on an opensplit
+        // warp), spawning the player at the custom position in the split zone.
+        var arrival = Assert.Single(ann.Warps, w => w.ID == 990020);
+        Assert.Equal("990020", arrival.Name);
+        Assert.Equal("m99_00_00_00", arrival.Area);
+        Assert.True(arrival.HasTag("unique"));
+        Assert.True(arrival.HasTag("opensplit"));
+        Assert.Equal("lower", arrival.ASide.Area);
+        Assert.True(arrival.ASide.HasTag("open"));
+        Assert.Equal("upper", arrival.BSide.Area);
+        Assert.Equal("arriving in Upper Half", arrival.BSide.Text);
+        Assert.Equal("m99_00_00_00", arrival.BSide.DestinationMap);
+        Assert.Equal("m99_00_00_00 1.5 2.5 3.5 -90.0", arrival.BSide.CustomWarp);
+
+        // The exit warp: its source now belongs to the split zone, core and
+        // without the old overworld condition; its destination is unchanged.
+        var exit = Assert.Single(ann.Warps, w => w.Name == "990030");
+        Assert.Equal("upper", exit.ASide.Area);
+        Assert.False(exit.ASide.HasTag("open"));
+        Assert.Null(exit.ASide.Cond);
+        Assert.Equal("beyond", exit.BSide.Area);
+    }
+
+    [Fact]
+    public void Apply_ArrivalUnknownZone_Throws()
+    {
+        var ann = MakeAnn();
+        ann.Warps.Add(MakeExitWarp());
+        Assert.Throws<InvalidDataException>(() =>
+            MapSplitsInjector.Apply(ann, MakeSplits() with { Arrivals = [MakeArrival(zone: "elsewhere")] }));
+    }
+
+    [Fact]
+    public void Apply_ArrivalExitWithoutOpenSource_Throws()
+    {
+        var ann = MakeAnn();
+        ann.Warps.Add(MakeExitWarp(asideTags: null));
+        Assert.Throws<InvalidDataException>(() =>
+            MapSplitsInjector.Apply(ann, MakeSplits() with { Arrivals = [MakeArrival()] }));
+    }
+
+    [Fact]
+    public void Apply_ArrivalIdTakenInMap_Throws()
+    {
+        var ann = MakeAnn();
+        ann.Warps.Add(MakeExitWarp());
+        ann.Warps.Add(new AnnotationData.Entrance { Name = "990020", Area = "m99_00_00_00" });
+        Assert.Throws<InvalidDataException>(() =>
+            MapSplitsInjector.Apply(ann, MakeSplits() with { Arrivals = [MakeArrival()] }));
+    }
+
+    [Fact]
+    public void Apply_ArrivalIdTakenInAnotherMap_Throws()
+    {
+        var ann = MakeAnn();
+        ann.Warps.Add(MakeExitWarp());
+        ann.Entrances.Add(new AnnotationData.Entrance { Name = "AEG099_001_9000", Area = "m98_00_00_00", ID = 990020 });
+        var ex = Assert.Throws<InvalidDataException>(() =>
+            MapSplitsInjector.Apply(ann, MakeSplits() with { Arrivals = [MakeArrival()] }));
+        Assert.Contains("ID 990020", ex.Message);
+    }
+
     [Fact]
     public void Apply_TaglessZone_LeavesTagsNull()
     {
@@ -447,10 +570,28 @@ public class MapSplitsInjectorTests
         Assert.True(File.Exists(path), $"tracked data file missing: {path}");
 
         var splits = MapSplitsLoader.Load(path);
-        Assert.Equal(8, splits.Fogs.Count);
-        Assert.Equal(3, splits.Barriers.Count);
+        // Exact sets, parity with the Python twin (test_load_map_splits_real_file).
+        Assert.Equal(new[]
+        {
+            "AEG099_002_9100", // Enir-Ilim Spiral Rise ascent
+            "AEG099_002_9101", // Enir-Ilim before Leda
+            "AEG099_002_9102", // Frenzied Flame Proscription, Morgott barrier
+            "AEG099_002_9103", // Frenzied Flame Proscription, illusory wall
+            "AEG099_002_9104", // Godrick's rear door
+            "AEG099_003_9100", // Fort of Reprimand gate
+            "AEG099_003_9105", // Godskin Noble's upper lift
+            "AEG099_090_9101", // Fort of Reprimand, before Edredd
+        }, splits.Fogs.Select(f => f.Name).Order());
+        Assert.Equal(new[]
+        {
+            "m11_00_00_00_AEG099_230_9100", // Leyndell sanctuary arch
+            "m11_05_00_00_AEG099_230_9100", // Ashen Leyndell sanctuary arch
+            "m20_01_00_00_AEG099_230_9102", // Enir-Ilim window to Belurat
+        }, splits.Barriers.Select(b => $"{b.Map}_{b.Name}").Order());
         Assert.All(splits.Fogs, f => Assert.Equal(6, f.MakeFrom.Split(' ').Length));
+        Assert.All(splits.Barriers, b => Assert.Equal(6, b.MakeFrom.Split(' ').Length));
         var arrival = Assert.Single(splits.Arrivals);
+        Assert.Equal("ordina", arrival.Zone);
 
         var ann = new AnnotationData
         {
@@ -473,30 +614,18 @@ public class MapSplitsInjectorTests
                 },
             },
         };
+        int fogTxtAreas = ann.Areas.Count;
         MapSplitsInjector.Apply(ann, splits);
         Assert.Contains(ann.Areas, a => a.Name == "enirilim_upper");
         Assert.Contains(ann.Areas, a => a.Name == "reprimand");
         Assert.Contains(ann.Areas, a => a.Name == "ordina");
-        var spawnWarp = Assert.Single(ann.Warps, w => w.ID == arrival.Id);
-        Assert.True(spawnWarp.HasTag("opensplit"));
-        Assert.True(spawnWarp.ASide.HasTag("open"));
-        Assert.Equal("ordina", spawnWarp.BSide.Area);
-        Assert.Equal("m60_48_57_00 31.974 1282.982 -63.556 -156.088", spawnWarp.BSide.CustomWarp);
-        var sendingGate = Assert.Single(ann.Warps, w => w.Name == "15002600");
-        Assert.Equal("ordina", sendingGate.ASide.Area);
-        Assert.False(sendingGate.ASide.HasTag("open"));
-        Assert.Null(sendingGate.ASide.Cond);
-        Assert.Equal("haligtree", sendingGate.BSide.Area);
-        Assert.Equal(8, ann.Areas.Count);
-        Assert.Equal(11, ann.Entrances.Count);
-        foreach (var barrier in splits.Barriers)
-        {
-            var entrance = Assert.Single(ann.Entrances, e => e.ID == barrier.Id);
-            Assert.Equal(barrier.MakeFrom, entrance.MakeFrom);
-            Assert.True(entrance.HasTag("norandom"));
-            Assert.True(entrance.ASide.HasTag("unused"));
-            Assert.True(entrance.BSide.HasTag("unused"));
-        }
+        // One area per [[zones]] entry only: the Frenzied Flame Proscription,
+        // Godrick and Eiglay gates join existing fog.txt areas. One entrance
+        // per fog and barrier; the arrival goes among the warps.
+        Assert.Equal(fogTxtAreas + splits.Zones.Count, ann.Areas.Count);
+        Assert.Equal(splits.Fogs.Count + splits.Barriers.Count, ann.Entrances.Count);
+        Assert.Equal("ordina", Assert.Single(ann.Warps, w => w.ID == arrival.Id).BSide.Area);
+        Assert.Equal("ordina", Assert.Single(ann.Warps, w => w.Name == "15002600").ASide.Area);
         var godrickBack = Assert.Single(ann.Entrances, e => e.Name == "AEG099_002_9104");
         Assert.Equal("stormveil_godrick", godrickBack.ASide.Area);
         Assert.Equal("area", godrickBack.ASide.BossDefeatName);
@@ -509,10 +638,13 @@ public class MapSplitsInjectorTests
         // Synthetic fogs are grouped per map: InjectShowSfx aggregates fogs
         // by target map (m20_01_00_00 has Enir-Ilim pair, m61_49_43_00 has Fort
         // of Reprimand pair, m35_00_00_00 has the Frenzied Flame Proscription
-        // pair). This guards the per-map aggregation and the fog 'map' field
-        // vs. the EMEVD filename convention. The 9100 gates and the
-        // Proscription's 9103 use a grey model (own mist, no showsfx); only
-        // the golden 9101 gates and the Proscription's 9102 get an init.
+        // pair, m10_00_00_00 Godrick's rear gate, m16_00_00_00 the Eiglay
+        // lift gate). This guards the per-map aggregation and the fog 'map'
+        // field vs. the EMEVD filename convention. The 9100 gates and the
+        // Proscription's 9103 use a grey model (own mist, no showsfx); the
+        // golden 9101 gates, the Proscription's 9102, Godrick's 9104 and the
+        // lift's 9105 get an init (the last two with the 5 m mist, sfx 3).
+        // Barriers are grey and never get one.
         var emevd = MakeEmevdWithEvent0();
         int n = MapSplitsInjector.InjectShowSfx(emevd, "m20_01_00_00", splits, 9005775);
         Assert.Equal(1, n);

@@ -28,13 +28,19 @@ internal static class ModDirPhase
         else if (ctx.Tweaks.PinVanillaMaps.Count > 0)
             Console.WriteLine($"Warning: {vanillaDir} not found, {ctx.Tweaks.PinVanillaMaps.Count} pinned vanilla map(s) not shipped");
 
+        // Ordina in the seed (map-splits zone): the perimeter wall around the
+        // town (parent tile MSB) and the two-flame puzzle (map EMEVD). Its
+        // entrance inscription is written by the menu binder pass below. See
+        // docs/map-splits.md, "The Ordina Instance".
         bool hasOrdina = ctx.GraphData.AreaTiers.ContainsKey(OrdinaEvergaol.Zone);
         if (hasOrdina)
             OrdinaEvergaol.PatchMap(ctx.ModDir, ctx.Config.MergeDir, vanillaDir, ctx.Events);
 
+        // Menu texts written in every game language: the "RUN COMPLETE"
+        // banner and Ordina's inscription, both in menu_dlc02.msgbnd.dcx.
         bool hasFinishBanner = ctx.GraphData.FinishEvent > 0;
         if (hasOrdina || hasFinishBanner)
-            PatchMenuTexts(ctx, hasOrdina, hasFinishBanner);
+            PatchMenuBindersInEveryLanguage(ctx, hasFinishBanner, hasOrdina);
 
         // Class-selection equipment text: CharacterWriter wrote the
         // pre-loadout weapon names into GR_LineHelp; swap in the forced ones
@@ -143,30 +149,49 @@ internal static class ModDirPhase
             ctx.Tweaks.SpiritspringRemovals);
     }
 
-    private static void PatchMenuTexts(Context ctx, bool hasOrdina, bool hasFinishBanner)
+    /// <summary>
+    /// One pass over menu_dlc02.msgbnd.dcx of every game language for the
+    /// menu texts SpeedFog writes in all languages: the "RUN COMPLETE" banner
+    /// (GR_MenuText, <see cref="RunCompleteInjector.PatchBannerText"/>) and,
+    /// with Ordina in the seed, its entrance inscription (EventTextForMap,
+    /// <see cref="OrdinaEvergaol.PatchInscription"/>). Both edits share one
+    /// <see cref="MsgBndEditor.EditBnd"/> per language, so each binder is
+    /// read, recompressed and written once, the recompression being the cost.
+    /// The engus/frafr-only text injectors (BossNameInjector, TextTheme, the
+    /// race item and winter gift texts) edit their binders on their own.
+    /// </summary>
+    private static void PatchMenuBindersInEveryLanguage(Context ctx, bool hasFinishBanner, bool hasOrdina)
     {
         var gameMsgDir = Path.Combine(ctx.Config.GameDir, "msg");
         if (!Directory.Exists(gameMsgDir))
         {
-            Console.WriteLine("Warning: Game msg directory not found, skipping FMG injection");
+            Console.WriteLine("Warning: Game msg directory not found, skipping the run complete banner and Ordina inscription");
             return;
         }
 
-        int count = 0;
-        // Apply both edits before the binder is compressed and written.
+        int banners = 0, inscriptions = 0;
         Parallel.ForEach(Directory.GetDirectories(gameMsgDir), langDir =>
         {
             var language = Path.GetFileName(langDir);
-            int changed = MsgBndEditor.EditBnd(
-                ctx.ModDir, langDir, language, "menu_dlc02.msgbnd.dcx", bnd =>
+            MsgBndEditor.EditBnd(ctx.ModDir, langDir, language, "menu_dlc02.msgbnd.dcx", bnd =>
+            {
+                int edits = 0;
+                if (hasFinishBanner && RunCompleteInjector.PatchBannerText(bnd, ctx.GraphData.RunCompleteMessage))
                 {
-                    bool bannerChanged = hasFinishBanner &&
-                        RunCompleteInjector.PatchBannerText(bnd, ctx.GraphData.RunCompleteMessage);
-                    bool inscriptionChanged = hasOrdina && OrdinaEvergaol.PatchInscription(bnd, language);
-                    return bannerChanged || inscriptionChanged ? 1 : 0;
-                });
-            Interlocked.Add(ref count, changed);
+                    Interlocked.Increment(ref banners);
+                    edits++;
+                }
+                if (hasOrdina && OrdinaEvergaol.PatchInscription(bnd, language))
+                {
+                    Interlocked.Increment(ref inscriptions);
+                    edits++;
+                }
+                return edits;
+            });
         });
-        Console.WriteLine($"Menu text: updated {count} language archives");
+        if (hasFinishBanner)
+            Console.WriteLine($"Run complete: banner text \"{ctx.GraphData.RunCompleteMessage}\" set in {banners} languages");
+        if (hasOrdina)
+            Console.WriteLine($"Ordina: two-flame inscription set in {inscriptions} languages");
     }
 }

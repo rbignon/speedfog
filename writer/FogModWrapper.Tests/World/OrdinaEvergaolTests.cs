@@ -6,16 +6,36 @@ using Xunit;
 
 namespace FogModWrapper.Tests.World;
 
+/// <summary>
+/// PatchCompletion builds its instructions through FogMod's Events.ParseAdd,
+/// so that test needs a real SoulsIds.Events instance backed by the
+/// gitignored data/er-common.emedf.json; it skips (early return) when it is
+/// absent, like RaceItemsEmevdInjectorTests.
+/// </summary>
 public class OrdinaEvergaolTests
 {
+    private static string? FindDataDir()
+    {
+        var envDir = Environment.GetEnvironmentVariable("DATA_DIR");
+        if (!string.IsNullOrEmpty(envDir) && File.Exists(Path.Combine(envDir, "er-common.emedf.json")))
+            return envDir;
+
+        var baseDir = AppDomain.CurrentDomain.BaseDirectory;
+        var candidate = Path.GetFullPath(Path.Combine(baseDir, "../../../../..", "data"));
+        if (File.Exists(Path.Combine(candidate, "er-common.emedf.json")))
+            return candidate;
+
+        return null;
+    }
+
     [Fact]
     public void PatchCompletion_ReplacesOnlyTheFourChecksWithAThresholdOfTwo()
     {
-        var emedf = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../..", "data", "er-common.emedf.json"));
-        if (!File.Exists(emedf))
+        var dataDir = FindDataDir();
+        if (dataDir == null)
             return;
 
-        var events = new Events(emedf, darkScriptMode: true, paramAwareMode: true);
+        var events = new Events(Path.Combine(dataDir, "er-common.emedf.json"), darkScriptMode: true, paramAwareMode: true);
         var emevd = new EMEVD();
         var completion = new EMEVD.Event(1048572350);
         emevd.Events.Add(completion);

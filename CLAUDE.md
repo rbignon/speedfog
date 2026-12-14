@@ -79,7 +79,7 @@ speedfog/
 │   ├── clusters.json        # Generated zone clusters (gitignored)
 │   ├── fog_data.json        # Generated fog gate metadata (gitignored)
 │   ├── zone_metadata.toml   # Zone weight config (tracked)
-│   ├── map_splits.toml      # Synthetic zones/fogs splitting oversized maps (tracked)
+│   ├── map_splits.toml      # Synthetic zones, fogs, grey barriers and gateless arrivals splitting oversized maps (tracked)
 │   ├── game_tweaks.toml     # FogMod ConfigVars + startup gate flags + target lists (torrent arenas, spiritspring/stake/entity removals, disabled events, pinned vanilla maps) (tracked)
 │   ├── care_package_items.toml  # Curated item pools for care package (tracked)
 │   ├── care_package_items_halloween.toml  # Halloween care package pool (tracked)
@@ -123,14 +123,14 @@ speedfog/
 │   │   ├── Models/GraphData.cs  # GraphData, Connection, CarePackageItem
 │   │   ├── ResourceCalculations.cs  # Pure calculation functions for starting resources
 │   │   ├── ShopIdAllocator.cs  # Shop ID allocation utilities
-│   │   ├── MapSplitsLoader.cs  # Load data/map_splits.toml (synthetic zones/fogs)
+│   │   ├── MapSplitsLoader.cs  # Load data/map_splits.toml (synthetic zones, fogs, barriers, arrivals)
 │   │   ├── PhaseTimer.cs    # Per-phase timing (standard timer, no ad-hoc Stopwatches)
 │   │   └── Plugins/         # Plugin catalogue loaders and records: Themes/ (TextThemeCatalogLoader, TextThemeCatalog), Halloween/ (HalloweenDecorLoader), RaceItems/ (RaceItemsCatalog), Relay/ (RelayBossLoot.cs: the boss loot table loader RelayBossLootTable, the loot records, the item id encoding; RelayMusic.cs: the boss music records, MusicInstance, MusicBoss, MusicTheme and RelayMusic), Winter/ (WinterGiftsCatalog)
 │   ├── FogModWrapper/       # Fog gate writer - thin wrapper calling FogMod.dll
 │   │   ├── Program.cs       # CLI entry point + ordered list of pipeline phases
 │   │   ├── Pipeline/        # Context (shared phase state) + one class per phase (LoadInputs ... ModDir)
 │   │   ├── Common/          # Shared editing helpers (EMEVD, MSB, regulation.bin, msgbnd, gate geometry)
-│   │   │   ├── MsgBndEditor.cs  # Shared msgbnd edit helper (engus + frafr, mod copy over vanilla)
+│   │   │   ├── MsgBndEditor.cs  # Shared msgbnd edit helper (engus + frafr injectors and the all-language menu binder pass, mod copy over vanilla)
 │   │   │   ├── EmevdHelper.cs  # Shared EMEVD instruction-building helpers
 │   │   │   ├── MsbHelper.cs  # Shared MSB helpers (find/create MSB, part names, models, groups)
 │   │   │   ├── RegulationEditor.cs  # regulation.bin editor: one decrypt, cached params, one encrypt on Save
@@ -141,7 +141,7 @@ speedfog/
 │   │   │   ├── ConnectionInjector.cs  # Inject connections into FogMod Graph
 │   │   │   ├── StakeRemover.cs  # Remove vanilla stakes outside DAG
 │   │   │   ├── OpenSplitInjector.cs  # Tag opensplit entrances before Graph.Construct
-│   │   │   └── MapSplitsInjector.cs  # Synthetic zones/fogs from map_splits.toml (+ EnemyAreas split, showsfx inits)
+│   │   │   └── MapSplitsInjector.cs  # Synthetic zones/fogs, barriers and arrivals from map_splits.toml (+ EnemyAreas split, showsfx inits)
 │   │   ├── Warps/           # Fog warp EMEVD patches (boss arena lock, Erdtree/Sealing Tree alternates, flags 300/330)
 │   │   │   ├── ErdtreeWarpPatcher.cs  # Patch Erdtree fogwarp to target m11_05 directly
 │   │   │   ├── BossTriggerInjector.cs  # Lock boss arena exits by setting TrapFlag before warp
@@ -169,7 +169,7 @@ speedfog/
 │   │   │   ├── ScaduBlessingNeutralizer.cs  # Neutralize Scadutree/Revered Spirit Ash blessing SpEffects
 │   │   │   ├── BossNameInjector.cs  # Healthbar names of relocated enemies (graph.json boss_names)
 │   │   │   └── UntouchableBossInjector.cs  # Aging Untouchable minor boss (params, partial wall, MSB repoint)
-│   │   ├── World/           # Vanilla world tweaks (entity removal, pinned maps, events, startup flags, Torrent, spiritspring, popups, play regions)
+│   │   ├── World/           # Vanilla world tweaks (entity removal, pinned maps, events, startup flags, Torrent, spiritspring, popups, play regions, Ordina's evergaol)
 │   │   │   ├── PlayRegionPatcher.cs  # Restore vanilla 6000/6001 play region save-limit flags
 │   │   │   ├── VanillaWarpRemover.cs  # Remove vanilla assets (warps, blocking gates) and enemy parts listed in game_tweaks.toml
 │   │   │   ├── StartupFlagInjector.cs  # Set event flags at startup (open gates, etc.)
@@ -177,6 +177,7 @@ speedfog/
 │   │   │   ├── VanillaMapPinner.cs  # Ship pinned maps in the seed from FogMod's copy, the Item Randomizer's merge-dir copy, or the snapshot, so later injectors can patch them (game_tweaks.toml pin_vanilla_maps)
 │   │   │   ├── SpiritspringRemover.cs  # Remove spiritspring jump regions bypassing map-splits chokepoints
 │   │   │   ├── HeavyDoorMessagePatcher.cs  # Suppress "heavy door" popup in common_func
+│   │   │   ├── OrdinaEvergaol.cs  # Ordina map-splits zone: vanilla puzzle events kept, sending gate requirement cleared, perimeter wall, two-flame threshold, inscription
 │   │   │   └── TorrentArenaPatcher.cs  # Re-enable Torrent inside selected boss arenas
 │   │   ├── Racing/          # Racing support (zone tracking, run complete banner, death markers, phantom skins)
 │   │   │   ├── ZoneTrackingInjector.cs  # Zone tracking flags for racing
@@ -232,7 +233,7 @@ speedfog/
 │   ├── generate_winter_icon.py  # Generate the placeholder winter gift icon (run with uv run --with pillow; overwrites the artist's data/plugins/winter_icon_gift.png)
 │   ├── generate_relay_boss_loot.py  # Generate data/plugins/relay_boss_loot.json (each boss's reward lots, from the item randomizer's itemslots_stable.txt + relay_boss_loot_overrides.toml; test: test_generate_relay_boss_loot.py)
 │   ├── import_race_item_icons.py  # Reframe delivered race item art (centre, fill 88%, 768x768) into data/plugins/
-│   ├── extract_fog_data.py  # Extract fog gate metadata
+│   ├── extract_fog_data.py  # Extract fog gate metadata (+ map_splits.toml arrivals)
 │   ├── diff_vanilla_snapshot.py  # Hash-diff an unpacked game dir against eldendata/Vanilla (game patch triage)
 │   ├── refresh_vanilla_snapshot.py  # Refresh the FogMod snapshot (eldendata/Vanilla) from the game dir (run automatically by bootstrap.py; manual runs for game-patch triage)
 │   ├── dump_emevd_warps/    # EMEVD analysis tool (dump warps, search flags, trace inits)
@@ -323,7 +324,7 @@ speedfog/
 | `docs/item-giving-limitations.md` | EMEVD item type constraints and workarounds |
 | `docs/clusters.md` | Cluster generation from fog.txt |
 | `docs/opensplit-overrides.md` | Per-warp opensplit overrides (zone_metadata.toml -> Python cluster gen + C# tag injection) |
-| `docs/map-splits.md` | Splitting oversized maps with synthetic zones/fogs (map_splits.toml; Enir-Ilim, Fort of Reprimand and Frenzied Flame Proscription instances) |
+| `docs/map-splits.md` | Splitting oversized maps with synthetic zones/fogs, grey barriers and gateless arrivals (map_splits.toml; Enir-Ilim, Fort of Reprimand, Frenzied Flame Proscription, Godrick's rear exit, Temple of Eiglay upper lift, Leyndell sanctuary barriers and Ordina instances) |
 | `docs/phantom-skins.md` | Phantom skins catalog (cosmetic player auras for racing rewards) |
 | `docs/title-screen.md` | Title screen artwork replacement (BC7 splice at setup) |
 | `docs/winter-rendering.md` | Winter rendering research: material data model, vegetation render paths, validated levers (snow shader twin conversions, grass atlas retargets, terrain albedo retargets, frosted textures, MSB vegetation model swaps), inert levers (GrassTypeParam), pitfalls (skinned meshes vanish, SPX_DLC02 paths, isolation testing), coverage and size numbers |
@@ -394,7 +395,7 @@ speedfog/
 | `UniqueItemNeutralizer` | Replaces world copies of start-granted goods already at their `EquipParamGoods.maxNum` cap (care package crystal tears, whetblades, Talisman Pouches, Torrent regalia) with Rune Arcs in one-shot ItemLotParam_map/_enemy lots and finite ShopLineupParam rows, so key slots stay real rewards (see `docs/unique-item-neutralization.md`) |
 | `ZoneTrackingInjector` | Injects SetEventFlag before fog gate warps for racing |
 | `ErdtreeWarpPatcher` | Patches fogwarps targeting leyndell_erdtree to m11_05, NOPs SkipIfEventFlag(300) in patched events |
-| `RunCompleteInjector` | Injects "RUN COMPLETE" golden banner on final boss defeat |
+| `RunCompleteInjector` | Injects "RUN COMPLETE" golden banner on final boss defeat (banner text written in every language by `ModDirPhase`'s menu binder pass, shared with Ordina's inscription) |
 | `ChapelGraceInjector` | Site of Grace + player spawn relocation at Chapel of Anticipation |
 | `RebirthInjector` | Rebirth (stat reallocation) option at Sites of Grace via ESD |
 | `ShadowRealmBlessingRemover` | Removes the DLC "Shadow Realm Blessing" entry from the grace menu ESD |
@@ -405,9 +406,10 @@ speedfog/
 | `VanillaWarpRemover` | Removes vanilla warp MSB assets that conflict with fog gates, and enemy parts listed in `[[remove_entities]]` (1.17 invader) |
 | `StartupFlagInjector` | Sets event flags at startup in any EMEVD (open gates, etc.) |
 | `EventDisabler` | Replaces the body of vanilla EMEVD events listed in `[[disable_events]]` of `data/game_tweaks.toml` by an End (Tarnished Pack NPC invasions), skipping events absent from the shipped map data |
-| `VanillaMapPinner` | Ships pinned maps in the seed from FogMod's copy, the Item Randomizer's merge-dir copy, or the snapshot, so later injectors can patch them and the player's install does not fill the gap (Radahn arena tile, 1.17 invasion) |
+| `VanillaMapPinner` | Ships pinned maps in the seed from FogMod's copy, the Item Randomizer's merge-dir copy, or the snapshot, so later injectors can patch them and the player's install does not fill the gap (Radahn arena tile, 1.17 invasion; also Ordina's perimeter tile, through `OrdinaEvergaol`) |
 | `StakeRemover` | Removes vanilla stakes that respawn outside the DAG, targets come from `data/game_tweaks.toml` |
 | `SpiritspringRemover` | Removes spiritspring jump regions (MountJump/MountJumpFall) that bypass map-splits chokepoints, targets come from `data/game_tweaks.toml` |
+| `OrdinaEvergaol` | When the `ordina` map-splits zone is in the seed: keeps the vanilla evergaol events FogMod would unlink and clears FogRando's `ordinagate` requirement on the sending gate (`LoadInputsPhase`); pins the parent tile and enables the perimeter wall under its own entity id, turns the four-flame check into "two of four", and rewrites the entrance inscription in every language (`ModDirPhase`, see `docs/map-splits.md` "The Ordina Instance") |
 | `HeavyDoorMessagePatcher` | Suppresses "heavy door" popup (text 4200) in common_func |
 | `IntroCutscenePatcher` | Replaces the new-game intro cutscene (PlayCutsceneToPlayerWithWeatherAndTime 10000040) in event 10010020 of m10_01_00_00 by SetCurrentTime(23:45) + ChangeWeather(Default) (see `docs/chapel-grace.md`) |
 | `DeathMarkerInjector` | Bloodstain markers at fog gates (MSB assets + EMEVD SFX) |
@@ -419,7 +421,7 @@ speedfog/
 | `WeaponUpgradeInjector` | Weapon upgrade initialization for starting weapons with ashes of war |
 | `PhantomCatalogInjector` | Bakes phantom skin catalog (cosmetic auras) into PhantomParam/SpEffectVfxParam/SpEffectParam |
 | `OpenSplitInjector` | Tags entrances with `opensplit` before `Graph.Construct` (see `docs/opensplit-overrides.md`) |
-| `MapSplitsInjector` | Injects map_splits.toml synthetic zones/fogs into AnnotationData before `Graph.Construct`, splits EnemyAreas (see `docs/map-splits.md`) |
+| `MapSplitsInjector` | Injects map_splits.toml synthetic zones/fogs into AnnotationData before `Graph.Construct`, plus barriers (ignored `norandom` entrances FogMod still builds) and arrivals (opensplit warps into a split zone, which takes over the exit warp's open source); splits EnemyAreas (see `docs/map-splits.md`) |
 | `SpeedFogPlugin` | Base class of the C# side of a `[plugin.<name>]` table: no-op hooks the phases call (`AfterFogModWrite`, `OnPatchEmevd`, `OnCommonEmevd`, `OnRegulation`, `TextThemeName`, `OnModDirMsb`, `OnModDirLate`); plugin state lives in the object (see `docs/plugins/README.md`) |
 | `PluginRegistry` | Creates the enabled, known plugins in execution order (summer, weather, halloween, winter, race_items, relay) at the end of `LoadInputsPhase` and names them from its entries (plugin classes do not repeat their config key); each parses its table on creation |
 | `SummerPlugin` / `WeatherPlugin` / `HalloweenPlugin` / `WinterPlugin` / `RaceItemsPlugin` / `RelayPlugin` | The plugins (`WinterPlugin`: text theme with its two item icons and `[plugin.winter] gifts`, see `docs/plugins/winter.md`; `RaceItemsPlugin`: see `docs/plugins/race-items.md`; `RelayPlugin`: see `docs/plugins/relay.md`); `HalloweenPlugin` owns the parsed settings, the jumpscare plan and the regulation-to-MSB row guards |
@@ -430,7 +432,7 @@ speedfog/
 | `ParamCells` | `SetExact`: writes a param cell by field name, refusing unknown fields and values the cell type cannot hold exactly; shared by `RaceItemsPlugin` and the winter gift rows |
 | `ItemLotRows` | `AddSingleItem`: a flagless ItemLotParam_map row (clone of lot 50000) holding one item, refusing a row at its id or the next one (the game awards the row after a lot with it); an EMEVD `AwardItemLot` of it shows the pickup popup, which `DirectlyGivePlayerItem` and the racing mod's item injection do not. Used by the winter gift lot and the Talisman Thief's talisman lots |
 | `TextTheme` | Cosmetic text reskins per theme, summer + halloween + winter, applied by `ModDirPhase` for each plugin's `TextThemeName` |
-| `MsgBndEditor` | Shared msgbnd editing for the engus + frafr text injectors (`TextTheme`, `BossNameInjector`): mod copy over vanilla, written only on change |
+| `MsgBndEditor` | Shared msgbnd editing for the engus + frafr text injectors (`TextTheme`, `BossNameInjector`, race item and winter gift texts) and `ModDirPhase`'s all-language menu binder pass (run complete banner, Ordina inscription): mod copy over vanilla, written only on change |
 | `BossNameInjector` | Healthbar names of relocated enemies (graph.json `boss_names`): resolves each name to a NpcName id (exact vanilla engus match, else a `SpeedFogIds.BossNameFmgIds` entry written to engus + frafr) and repoints the arena's `DisplayBossHealthBar` nameId in the map EMEVD, leaving alone the arenas the randomizer already named; runs before `TextTheme` and hands it the allocated {name -> id} so a theme can reskin them by `boss_name` (see `docs/boss-healthbar-names.md`) |
 | `TextThemeCatalogLoader` | Loads and validates `data/plugins/<theme>.toml` |
 | `HalloweenPluginSettings` | Parses `[plugin.halloween]` parameters (`greeters`, `ambushes`, `darkness`, `jumpscares`, `jumpscare_mode`, `jumpscare_delay`) from graph.json's plugin table; `greeters`/`ambushes` take a boolean or a species name (`"untouchable"`/`"wormface"`, `"skeleton"`/`"basilisk"`) |

@@ -24,9 +24,13 @@ finalized, so the split behaves exactly like an ordinary fog.txt zone/gate to
 everything downstream (cluster generation, DAG placement, connection
 injection, zone tracking, spoiler).
 
-The Enir-Ilim climb was the first instance of the mechanism. Other examples
-below cover the Fort of Reprimand, the Frenzied Flame Proscription, Godrick's
-rear exit and Ordina.
+The Enir-Ilim climb was the first instance of the mechanism; the Fort of
+Reprimand, the Frenzied Flame Proscription, Godrick's rear exit, the Temple
+of Eiglay upper lift, the Leyndell sanctuary barriers and Ordina followed.
+See "The Enir-Ilim Instance", "The Fort of Reprimand Instance", "The
+Frenzied Flame Proscription Instance", "Godrick's Rear Exit", "The Temple of
+Eiglay Upper Lift", "The Leyndell Sanctuary Barriers" and "The Ordina
+Instance" below.
 
 ## File Format
 
@@ -88,14 +92,16 @@ bside = { area = "enirilim_upper", text = "arriving at the Spiral Rise", exit = 
   Reprimand's gates already had one existing side each; the Frenzied Flame
   Proscription's two gates join existing areas on both sides, with no
   `[[zones]]` entry at all (see that instance below).
-- Cluster generation uses `exit_only = true` on a `[[fogs]]` entry to omit
-  its BSide from the DAG entry pool. This lets the upper lift at the Temple
-  of Eiglay serve as a boss exit without adding an entrance to the Manor.
-- A `[[barriers]]` entry places a grey fog with collision and no interaction.
-  The wrapper reads its `name`, `map`, `id` and `make_from`. The two
-  Leyndell barriers seal the central arch toward the sanctuary. The directed
-  cuts in `zone_metadata.toml` remove the corresponding links during cluster
-  generation and preserve the lateral drops.
+- **Exit-only gates (`exit_only`)**: an optional boolean on a `[[fogs]]`
+  entry, Python-only (the C# loader ignores it). `exit_only = true` drops
+  the gate's default `bside` entry role, so the gate is an exit of its
+  `aside` area and opens no entrance into the far side; applied by
+  `apply_map_splits_side_roles` with the side-role grants below. The Temple
+  of Eiglay upper lift uses it: a boss exit of Godskin Noble's arena that
+  adds no entrance to the Volcano Manor.
+- **Barriers and arrivals**: two more entry kinds, `[[barriers]]` (a grey
+  wall with no graph role) and `[[arrivals]]` (a gateless arrival into a
+  split zone), described below.
 - **Model choice (golden vs grey)**: FogRando's convention is golden fog
   (`AEG099_001`/`002`/`003`) in front of boss arenas and grey boundary mist
   (`AEG099_230`/`231`/`232`, FogMod's `mfogModels`) for plain transitions.
@@ -116,11 +122,19 @@ bside = { area = "enirilim_upper", text = "arriving at the Spiral Rise", exit = 
   Only C# reads and checks it: its loader refuses another id and refuses
   `sfx` on a grey model, whose mist comes from the model, so a bad `sfx`
   fails `dotnet test` (`RealDataFile_ParsesAndInjects` loads the real file)
-  and the seed build, not cluster generation. Both pipelines validate the
-  required fields of shared entries independently: C#'s `MapSplitsLoader`
-  (`RequireString`/`ReadStringList`) throws `InvalidDataException`, Python's
-  `_validate_map_splits` (called at the top of `inject_map_splits`) throws
-  `ValueError` naming the offending entry and key.
+  and the seed build, not cluster generation. `exit_only`, if present, must
+  be a boolean (Python only). `[[barriers]]` requires non-empty strings
+  `name`, `map`, `make_from` (on a grey model) and a positive int32 `id`;
+  `[[arrivals]]` requires non-empty strings `zone`, `text`, `side_text`,
+  `spawn` (four numbers) and `exit_warp`, plus a positive int32 `id`. For
+  everything else, both pipelines validate this before use, independently:
+  C#'s `MapSplitsLoader` (`RequireString`/`ReadStringList`/`ReadEntityId`)
+  throws `InvalidDataException`, Python's `_validate_map_splits` (called at
+  the top of `inject_map_splits`) throws `ValueError` naming the offending
+  entry and key. This means a malformed `map_splits.toml` fails at
+  cluster-gen time (closest to the edit) instead of only surfacing later at
+  seed-build time; barriers included, although cluster generation injects
+  nothing for them.
 - **One-way semantics**: `aside` is the exit side only, `bside` is the entry
   side only, matching FogRando's `unique` tag pattern (sending gates,
   abductor virgins, etc.) used throughout `fog.txt`. This is a DAG-topology
@@ -192,16 +206,65 @@ with `game_inspect list-enemies` / `near` (cross-check each candidate's
 `AArea` in foglocations2.txt) and validate in-game. Python validates shape
 and both entry forms at cluster-gen time (strict parity with the C# loader).
 
+### `[[barriers]]`
+
+```toml
+[[barriers]]
+name = "AEG099_230_9100"
+map = "m11_00_00_00"
+id = 11001960
+make_from = "AEG099_230 AEG099_001_9006 -131.923 42.015 -357.228 0"
+```
+
+A barrier is a grey fog wall with collision and no interaction, sealing a
+physical passage the cluster graph already cuts (a `no_drop_to` entry in
+`zone_metadata.toml`). `make_from` uses the `[[fogs]]` format and must
+name a grey model (`AEG099_230`/`231`/`232`): the wall's mist comes from
+the model, with no showsfx init. C#-only: `MapSplitsInjector` adds a
+`norandom` `Entrance` whose two sides are area `unused` tagged `unused`;
+FogMod still builds its `MakeFrom` asset, and `Graph.Construct` puts both
+sides in `Ignore`, so the barrier gets no edge, action button or spawn
+region. With no edge, `fixMultiplayerGate` never sees it, so a barrier's
+`name` may contain a grey model string, unlike a `[[fogs]]` gate's.
+Python only validates the entry (cluster generation has nothing to place).
+The collision check refuses a same-map name or an `id` already used by any
+entrance or warp. Instances: the Leyndell sanctuary arches and the
+Enir-Ilim window to Belurat.
+
 ### `[[arrivals]]`
 
-An arrival creates a standalone spawn in a split `zone`. It takes a numeric
-`id`, a `text` label, a destination `side_text` and a `spawn` string in
-map-local X Y Z yaw order. The arrival uses FogMod's `CustomWarp` and
-`opensplit` to expose only a destination edge. Its `exit_warp` names an
-existing unique warp whose open source belongs to the zone being split.
-The split zone takes over that source. The original destination stays
-available to the graph. The exit's local event handles any gameplay
-requirement.
+```toml
+[[arrivals]]
+zone = "ordina"
+id = 1048571960
+text = "Arrival in Ordina"
+side_text = "arriving in Ordina"
+spawn = "31.974 1282.982 -63.556 -156.088"
+exit_warp = "15002600"
+```
+
+An arrival is a gateless entrance into a split `zone` (a `[[zones]]`
+entry), for a zone with no physical fog gate to arrive by. Both pipelines
+add a warp named after its `id`, tagged `unique opensplit`: its ASide is
+the zone's `split_from` area tagged `open` (non-core, so no exit is ever
+drawn from it), its BSide the split zone, with `side_text`. In C#, the
+BSide gets `DestinationMap` and a FogMod `CustomWarp` of
+`"<map> <spawn>"`: the player lands at `spawn` (map-local X Y Z yaw;
+yaw = `atan2(dx, dz)` of the vector from the spawn to the point the player
+should face, + 180, wrapped to [-180, 180]). `exit_warp` names an existing
+`unique` warp whose `open` source lies in `split_from` (C# and
+`extract_fog_data.py` also require it in the zone's map; Python's parsed
+fog.txt has no map, the `split_from` area narrows it down): the split zone
+takes over that source (area moved, `open` tag and `Cond` dropped), so the
+warp becomes the zone's exit while its destination keeps its entry.
+Whatever gates the exit in game stays the exit's own vanilla event
+(Ordina's sending gate). Python also adds the arrival's id to the
+opensplit warp ids before `classify_fogs`. A third consumer,
+`tools/extract_fog_data.py` (`apply_split_arrivals`), mirrors the same two
+changes into `fog_data.json`, where `graph_export` resolves a numeric
+warp's map. Collisions: C# refuses an arrival whose name is taken in its
+map or whose `id` any entrance or warp already uses (the barriers' rule);
+Python, a name taken in any map.
 
 ## Two Injection Points
 
@@ -211,8 +274,9 @@ different mechanisms:
 
 | Consumer | Code | What it does |
 |----------|------|---------------|
-| Python cluster-gen | `tools/generate_clusters.py` (`load_map_splits`, `inject_map_splits`) | Adds an `AreaData` per `[[zones]]` entry and a `FogData` per `[[fogs]]` entry, tagged `["unique"]`, to the parsed fog.txt structures before cluster flood-fill. |
-| C# FogModWrapper | `MapSplitsLoader` (`writer/FogModWrapper.Core/`) + `MapSplitsInjector` (`writer/FogModWrapper/FogGraph/`) | Adds an `AnnotationData.Area` and an **untagged**, ordinary two-sided `AnnotationData.Entrance` (both `ASide` and `BSide` populated, `Tags = null`) directly into FogMod's `AnnotationData`, before `Graph.Construct` runs (`LoadInputsPhase`, right after `OpenSplitInjector.Apply`). |
+| Python cluster-gen | `tools/generate_clusters.py` (`load_map_splits`, `inject_map_splits`) | Adds an `AreaData` per `[[zones]]` entry, a `FogData` per `[[fogs]]` entry, tagged `["unique"]`, and an opensplit warp per `[[arrivals]]` entry to the parsed fog.txt structures before cluster flood-fill; validates `[[barriers]]` without injecting them. |
+| Python fog data | `tools/extract_fog_data.py` (`apply_split_arrivals`) | Adds a warp entry per `[[arrivals]]` entry to `fog_data.json` and moves its exit warp's ASide into the split zone. |
+| C# FogModWrapper | `MapSplitsLoader` (`writer/FogModWrapper.Core/`) + `MapSplitsInjector` (`writer/FogModWrapper/FogGraph/`) | Adds an `AnnotationData.Area` and an **untagged**, ordinary two-sided `AnnotationData.Entrance` (both `ASide` and `BSide` populated, `Tags = null`) directly into FogMod's `AnnotationData`, before `Graph.Construct` runs (`LoadInputsPhase`, right after `OpenSplitInjector.Apply`); also the barriers' ignored `norandom` entrances and the arrivals' opensplit warps. |
 
 The asymmetry is deliberate and matters:
 
@@ -519,10 +583,14 @@ still pending, part of the broader in-game validation pass.
 `[zones.belurat_stairs]`/`[clusters.enirilim_9820]`):
 
 - `no_drop_to` cuts on `enirilim`: `belurat_enirilim` (drop into Belurat
-  sealed by the grey fog at the window), `belurat_stairs` (treekindling-gated
-  passage back), and `enirilim_stairs` (the excluded tail). These cuts keep
-  the standalone `{enirilim}` and merged `{enirilim_upper, enirilim}`
-  clusters from spilling into Belurat or the sealed tail via flood-fill.
+  through a window, physically sealed since 2026-12-13 by the `[[barriers]]`
+  entry `AEG099_230_9102`, `20011962`, a grey wall centered through the
+  depth of the opening so the stonework hides its edges from both sides;
+  validated in game with seed 20261217), `belurat_stairs`
+  (treekindling-gated passage back), and `enirilim_stairs` (the excluded
+  tail). These cuts keep both of the climb's clusters (standalone
+  `{enirilim}` and merged `{enirilim_upper, enirilim}`) from spilling into
+  Belurat or the sealed tail via flood-fill.
   `belurat_stairs` also cuts `no_drop_to = ["enirilim"]` in the reverse
   direction.
 - `[zones.enirilim_stairs] exclude = true` — the tail must never surface as a
@@ -888,45 +956,94 @@ uses the 5 m mist (SFX 3). The arena side faces the fight and
 The generator can use the rear fog as a second exit of the Godrick
 cluster.
 
+## The Temple of Eiglay Upper Lift
+
+The golden fog `AEG099_003_9105` (`16001973`, `m16_00_00_00`) stands in
+the upper lift arch behind Godskin Noble's arena, before the balcony forks
+toward the exterior (opening about 4.3 m, 5 m mist, SFX 3). Its
+`volcano_temple` ASide is a boss side, so `MapSplitsInjector` gates it on
+Godskin Noble's defeat flag `16000850`. The lift lever lies beyond the fog;
+the lower lever still calls the lift. `exit_only = true` keeps its
+`volcano_posttemple` BSide out of the DAG entry pool, and
+`[zones.volcano_temple] no_drop_to = ["volcano_posttemple"]` cuts the
+world link, so the Godskin Noble cluster shrinks to the temple (previously
+it flooded into the rest of the Volcano Manor) and gains the lift as a third
+exit, beside its two arena gates.
+The band weights moved from the cluster key to `[zones.volcano_temple]`,
+which survives the cluster id change. Validated in game with seed
+20261216.
+
+## The Leyndell Sanctuary Barriers
+
+In both Leyndells (`m11_00_00_00` and the ashen `m11_05_00_00`), the
+central arch from the Queen's Bedchamber area down into the Erdtree
+Sanctuary is sealed by the grey barrier `AEG099_230_9100` (`11001960` and
+`11051960`, same `make_from` in both maps: the arch's span lies along the X
+axis, and the 5 m grey mist covers its center while leaving the lateral
+paths open). `[zones.leyndell_bedchamber]` and
+`[zones.leyndell2_bedchamber]` cut the matching links (`no_drop_to` the
+sanctuary zones), so the Godfrey and Gideon arenas leave the legacy
+dungeon clusters. Those clusters offered no exit in the arenas, so walking
+in was a confusing dead end for players; the arenas now appear only as
+their own major_boss clusters. The legacy clusters keep their weight (2.5,
+on the new cluster ids `leyndell_10b5` and `leyndell2_43aa`): the arena
+visit was never part of their route. Validated in game with seed 20261216.
+
 ## The Ordina Instance
 
-The `ordina` cluster starts at the southern end of `m60_48_57_00`.
-Its arrival has no physical gate. Warp `15002600` uses the sending gate
-asset `1048571500` to send the player to the next DAG node. The wrapper
-disables FogRando's `ordinagate` customization on template `90005605`
-so its required-flag argument stays at the vanilla value of zero. Players
-can reach the gate through the puzzle or with the Ordina Skip.
+`ordina` (`m60_48_57_00`, display name "Ordina, Liturgical Town") is split
+from `snowfield` with no physical entrance gate: the `[[arrivals]]` entry
+`1048571960` spawns the player on the south approach, facing the stairs.
+Its exit is the vanilla sending gate warp `15002600` (asset `1048571500`),
+whose open `snowfield` source the arrival moves into `ordina`; the
+gate's Haligtree arrival stays available to the graph (see
+`docs/opensplit-overrides.md`).
 
-When Ordina is in the seed, the wrapper preserves the vanilla constructors
-for events `1048572300` and `1048572350`, which handle entering the evergaol
-and returning from the puzzle. The completion event checks for at least two
-lit statues among the four. The inscription at the entrance describes this
-requirement in the game's supported languages. The wrapper writes it in the
-same pass as the run-complete banner because they share the menu archive
-for each language. The wrapper gives the perimeter asset `AEG110_009` on the
-parent tile `m60_12_14_02` its own entity ID and enables it at load. The
-statues remain controlled by the original evergaol group.
+`OrdinaEvergaol` (`writer/FogModWrapper/World/`) does the rest, only when
+`ordina` is in the seed's `area_tiers`:
 
-After rebuilding the wrapper and regenerating the derived data, build the
-short Chapel → Ordina → Godrick route from the repository root.
+- `PreserveVanillaEvents` (`LoadInputsPhase`): removes events `1048572300`
+  (entering the evergaol) and `1048572350` (puzzle completion, return to
+  town) from FogMod's event config, whose `ForceUnlinked` would otherwise
+  disable their constructors (their warps have no randomized destination),
+  and clears FogRando's `ordinagate` customization on the sending gate's
+  template (common event `90005605`). That customization sets the gate's
+  required flag to the puzzle completion flag; vanilla passes 0, so the gate
+  works as soon as the player reaches it, through the puzzle or the Ordina
+  Skip.
+- `PatchMap` (`ModDirPhase`): pins the parent tile `m60_12_14_02` into the
+  mod dir (`VanillaMapPinner`), gives its perimeter asset
+  `m60_48_57_00-AEG110_009_2000` its own entity id `1048571390` (taken out
+  of the evergaol asset group `1048576300`, which vanilla toggles on entering
+  and leaving the evergaol; the statues stay in it) and enables it from the
+  map's event 0, so the wall stands in both town states. It then rewrites
+  the completion event: the four `IfEventFlag` checks on the flame flags
+  `1048570370`-`1048570373` become one `IfCountEventFlags(... >= 2)`, so any
+  two lit statues of the four solve the puzzle (refused if the vanilla checks
+  are not found).
+- `PatchInscription` (`ModDirPhase`'s all-language menu binder pass, shared
+  with the run complete banner): rewrites the entrance inscription
+  (EventTextForMap `60100`) in the 15 game languages, each text adapting the
+  game's own wording ("Light two of the four figures in the evergaol").
 
-```bash
-uv run speedfog tools/ordina_validate.toml --game-dir /path/to/Game --logs
-```
-
-In game, check the landing, perimeter and inscription on arrival. The first
-flame should leave the player in the evergaol, and the second should break
-the seal and return them to town. Check that death during the puzzle allows
-re-entry. On a fresh character, reach the sending gate via the Ordina Skip.
+In game: the landing and the perimeter on arrival, the inscription; the
+first flame leaves the player in the evergaol, the second breaks the seal and
+returns them to town; death during the puzzle allows re-entry; on a fresh
+character, the sending gate is reachable through the Ordina Skip. Validated
+in game with seed 20261213 (a short Chapel, Ordina, Godrick route: three
+layers, one path, `zones = ["ordina"]`, `stormveil_godrick` as the only final
+boss candidate, item randomizer and care package off).
 
 ## Reference points
 
-- `data/map_splits.toml`: source of truth for the supplement, both zones and
-  fogs, header comment cross-references this doc and the design spec.
+- `data/map_splits.toml`: source of truth for the supplement (zones, fogs,
+  barriers, arrivals), header comment cross-references this doc and the
+  design spec.
 - `tools/generate_clusters.py`: `load_map_splits`, `inject_map_splits`,
   `_validate_map_splits` (required-key checks, including the `entry`/`exit`
-  side-role booleans), `apply_map_splits_side_roles` (side-role grants,
-  called from `main()` right after `classify_fogs`), `classify_fogs`
+  side-role booleans, `exit_only`, barriers and arrivals),
+  `apply_map_splits_side_roles` (side-role grants and `exit_only`, called
+  from `main()` right after `classify_fogs`), `classify_fogs`
   (`is_unique` branch), `KEY_ITEMS` (`treekindling`), `build_world_graph`/
   `generate_clusters` (`drops_to` flood-fill).
 - `speedfog/generator.py`: `used_zones` zone-overlap check that makes the
@@ -934,11 +1051,15 @@ re-entry. On a fresh character, reach the sending gate via the Ordina Skip.
   `_filter_exits_by_proximity`/`fog_matches_spec` (`speedfog/clusters.py`)
   for how `proximity_groups` fog_id specs match both a gate's `aside` and
   `bside` instances.
+- `tools/extract_fog_data.py`: `apply_split_arrivals` (arrivals in
+  `fog_data.json`).
 - `writer/FogModWrapper.Core/MapSplitsLoader.cs`: TOML reader (`SplitZone`,
-  `SplitFog` records).
+  `SplitFog`, `SplitBarrier`, `SplitArrival` records).
 - `writer/FogModWrapper/FogGraph/MapSplitsInjector.cs`: `Apply` (Areas/Entrances,
-  `BossDefeatName` mirroring for boss-area sides), `SplitEnemyAreas`
-  (EnemyArea split), `InjectShowSfx` (fog-wall mist).
+  `BossDefeatName` mirroring for boss-area sides, barriers, arrivals),
+  `SplitEnemyAreas` (EnemyArea split), `InjectShowSfx` (fog-wall mist).
+- `writer/FogModWrapper/World/OrdinaEvergaol.cs`: Ordina's vanilla events,
+  sending gate requirement, perimeter, two-flame threshold and inscription.
 - `writer/FogModWrapper/World/SpiritspringRemover.cs`: spiritspring region removal
   driven by game_tweaks `[[spiritspring_removals]]`, gated on the required
   zone's presence in `area_tiers`.
@@ -946,12 +1067,15 @@ re-entry. On a fresh character, reach the sending gate via the Ordina Skip.
 - `data/game_tweaks.toml`: `[[remove_entities]]` (Enir-Ilim thorns),
   `[[spiritspring_removals]]` (Fort of Reprimand, entry commented out since
   2026-10-13) and `[[startup_flags]]` (Enir-Ilim door 20018540, Frenzied
-  Flame Proscription barrier 35000504 and illusory wall 35000573) sections
-  used by the map-splits instances above.
+  Flame Proscription barrier 35000504 and illusory wall 35000573, Godrick's
+  rear door 10008540) sections used by the map-splits instances above.
 - `data/zone_metadata.toml`: `[zones.enirilim]`, `[zones.enirilim_upper]`,
   `[zones.enirilim_stairs]`, `[clusters.enirilim_9820]`; `[zones.reprimand]`,
   `[clusters.reprimand_77e7]`; `[zones.sewer_preflame]`, `[zones.sewer_flame]`,
-  `[zones.deeproot_start]`, `[clusters.sewer_flame_8d28]`.
+  `[zones.deeproot_start]`, `[clusters.sewer_flame_8d28]`; `[zones.volcano_temple]`;
+  `[zones.leyndell_bedchamber]`, `[zones.leyndell2_bedchamber]`,
+  `[clusters.leyndell_10b5]`, `[clusters.leyndell2_43aa]`; `[zones.ordina]`;
+  `[warps."15002600"]`.
 - `reference/fogrando-src/GameDataWriterE.cs`: `MakeFrom` gate creation
   (~L256-262), enemy scaling / `AreaTiers.TryGetValue` (~L2126-2140).
 - `reference/fogrando-src/AnnotationData.cs`: `EnemyLocArea`, `EnemyLoc`

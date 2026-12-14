@@ -57,13 +57,18 @@ Note: `model` is the model name shared by many assets (e.g., "AEG099_002").
       `asset_name` is the unique instance name in the MSB file (e.g., "AEG099_002_9000").
 
 Usage:
-    python extract_fog_data.py fog.txt fog_data.json [--validate-clusters clusters.json]
+    python extract_fog_data.py fog.txt fog_data.json [--map-splits map_splits.toml]
+        [--validate-clusters clusters.json]
+
+map_splits.toml [[arrivals]] (default: next to fog.txt) add one warp entry each
+and move their exit warp's ASide into the split zone (apply_split_arrivals).
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 import tomllib
@@ -331,30 +336,64 @@ def parse_fog_txt(path: Path) -> list[FogEntry]:
 
 
 def apply_split_arrivals(entries: list[FogEntry], path: Path) -> None:
-    """Keep the fog-to-map lookup in sync with arrival-only map splits."""
+    """Mirror the [[arrivals]] of map_splits.toml into the fog entries.
+
+    graph_export resolves a numeric (warp) fog id's map through
+    fog_data.json, so each arrival warp needs an entry here, and the existing
+    warp it reroutes ('exit_warp') must have its ASide moved into the split
+    zone, as generate_clusters.inject_map_splits and the C#
+    MapSplitsInjector do. generate_clusters.py validates the whole file;
+    this checks what it uses (zone, exit warp, spawn, id) before changing
+    any entry, so a bad arrival fails with a message naming it, never with
+    half-applied entries. Missing file -> no-op (the mechanism is optional).
+    """
     if not path.exists():
         return
     with path.open("rb") as f:
         splits = tomllib.load(f)
     zones = {zone["name"]: zone for zone in splits.get("zones", [])}
     for arrival in splits.get("arrivals", []):
-        zone = zones[arrival["zone"]]
+        zone_name = arrival.get("zone")
+        label = zone_name if isinstance(zone_name, str) and zone_name else "<unnamed>"
+        zone = zones.get(zone_name) if isinstance(zone_name, str) else None
+        if zone is None:
+            raise ValueError(
+                f"map_splits: [[arrivals]] '{label}' is not a [[zones]] entry"
+            )
         map_id = zone["map"]
-        exit_gate = next(
-            entry
-            for entry in entries
-            if entry.fog_id == arrival["exit_warp"] and entry.map_id == map_id
-        )
-        exit_gate.aside_zone = zone["name"]
-        x, y, z, yaw = map(float, arrival["spawn"].split())
+        exit_warp = arrival.get("exit_warp")
+        exits = [e for e in entries if e.fog_id == exit_warp and e.map_id == map_id]
+        if len(exits) != 1:
+            raise ValueError(
+                f"map_splits: [[arrivals]] '{label}' needs exactly one warp "
+                f"'{exit_warp}' in {map_id}, found {len(exits)}"
+            )
+        try:
+            x, y, z, yaw = (float(value) for value in arrival["spawn"].split(" "))
+        except (KeyError, AttributeError, ValueError):
+            x = y = z = yaw = math.nan
+        if not all(math.isfinite(value) for value in (x, y, z, yaw)):
+            raise ValueError(
+                f"map_splits: [[arrivals]] '{label}' 'spawn' must be four numbers (X Y Z yaw)"
+            )
+        arrival_id = arrival.get("id")
+        if (
+            not isinstance(arrival_id, int)
+            or isinstance(arrival_id, bool)
+            or not 0 < arrival_id <= 2**31 - 1
+        ):
+            raise ValueError(
+                f"map_splits: [[arrivals]] '{label}' needs a positive integer 'id'"
+            )
+        exits[0].aside_zone = zone_name
         entries.append(
             FogEntry(
-                fog_id=str(arrival["id"]),
+                fog_id=str(arrival_id),
                 fog_type="warp",
                 aside_zone="",
-                bside_zone=zone["name"],
+                bside_zone=zone_name,
                 map_id=map_id,
-                entity_id=arrival["id"],
+                entity_id=arrival_id,
                 model="",
                 asset_name="",
                 lookup_by=None,
@@ -505,6 +544,12 @@ def main() -> int:
         help="Path to output fog_data.json",
     )
     parser.add_argument(
+        "--map-splits",
+        type=Path,
+        default=None,
+        help="Path to map_splits.toml (default: <fog_txt dir>/map_splits.toml)",
+    )
+    parser.add_argument(
         "--validate-clusters",
         type=Path,
         default=None,
@@ -527,9 +572,14 @@ def main() -> int:
     print(f"Loading {args.fog_txt}...")
     try:
         entries = parse_fog_txt(args.fog_txt)
-        apply_split_arrivals(entries, args.fog_txt.with_name("map_splits.toml"))
     except yaml.YAMLError as e:
         print(f"Error parsing YAML: {e}", file=sys.stderr)
+        return 1
+    map_splits_path = args.map_splits or args.fog_txt.parent / "map_splits.toml"
+    try:
+        apply_split_arrivals(entries, map_splits_path)
+    except ValueError as e:
+        print(f"Error in {map_splits_path}: {e}", file=sys.stderr)
         return 1
 
     print(f"Parsed {len(entries)} fog entries")

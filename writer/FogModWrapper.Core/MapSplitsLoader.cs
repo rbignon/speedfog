@@ -16,23 +16,37 @@ public sealed record SplitFog(
     string ASideArea, string ASideText, string BSideArea, string BSideText,
     int? Sfx = null);
 
+/// <summary>A [[barriers]] entry: a grey fog wall with collision and no
+/// graph role (docs/map-splits.md, "`[[barriers]]`").</summary>
 public sealed record SplitBarrier(string Name, string Map, int Id, string MakeFrom);
 
+/// <summary>A [[arrivals]] entry: a gateless arrival into a split zone,
+/// spawning at <paramref name="Spawn"/> ("X Y Z yaw", map-local), that takes
+/// over the open source of the existing unique warp <paramref name="ExitWarp"/>
+/// (docs/map-splits.md, "`[[arrivals]]`").</summary>
 public sealed record SplitArrival(
     string Zone, int Id, string Text, string SideText, string Spawn, string ExitWarp);
 
+/// <remarks>Zones and Fogs are positional; the later sections, Barriers and
+/// Arrivals, are init-only and default to empty, so callers that only build
+/// zones and fogs keep the two-argument form. The loader sets each list once,
+/// at construction.</remarks>
 public sealed record MapSplits(List<SplitZone> Zones, List<SplitFog> Fogs)
 {
-    public List<SplitArrival> Arrivals { get; init; } = new();
     public List<SplitBarrier> Barriers { get; init; } = new();
-    public static MapSplits Empty { get; } = new(new List<SplitZone>(), new List<SplitFog>());
+    public List<SplitArrival> Arrivals { get; init; } = new();
+
+    /// <summary>A new empty supplement on each call, so no caller can add to
+    /// a shared instance.</summary>
+    public static MapSplits Empty => new(new List<SplitZone>(), new List<SplitFog>());
 }
 
 /// <summary>
-/// Loads data/map_splits.toml: synthetic zones and fog gates splitting
-/// oversized maps. Consumed by MapSplitsInjector before Graph.Construct.
-/// Python's tools/generate_clusters.py reads the same file for cluster
-/// generation; both sides must stay in sync (docs/map-splits.md).
+/// Loads data/map_splits.toml: synthetic zones, fog gates, barriers and
+/// arrivals splitting oversized maps. Consumed by MapSplitsInjector before
+/// Graph.Construct. Python's tools/generate_clusters.py reads and validates
+/// the same file for cluster generation (and tools/extract_fog_data.py its
+/// arrivals); both sides must stay in sync (docs/map-splits.md).
 /// </summary>
 public static class MapSplitsLoader
 {
@@ -106,7 +120,7 @@ public static class MapSplitsLoader
                     ReadSfx(entry, name, makeFrom)));
             }
         }
-        var splits = new MapSplits(zones, fogs);
+        var barriers = new List<SplitBarrier>();
         if (root.TryGetValue("barriers", out var barriersObj))
         {
             if (barriersObj is not TomlTableArray barrierEntries)
@@ -117,11 +131,11 @@ public static class MapSplitsLoader
                 var makeFrom = RequireString(entry, "make_from");
                 if (!GreyFogModels.Contains(makeFrom.Split(' ')[0]))
                     throw new InvalidDataException($"map_splits.toml: barrier '{name}' must use a grey fog model");
-                if (!entry.TryGetValue("id", out var idObj) || idObj is not long id || id is <= 0 or > int.MaxValue)
-                    throw new InvalidDataException($"map_splits.toml: barrier '{name}' needs a positive integer ID");
-                splits.Barriers.Add(new SplitBarrier(name, RequireString(entry, "map"), (int)id, makeFrom));
+                barriers.Add(new SplitBarrier(name, RequireString(entry, "map"),
+                    ReadEntityId(entry, $"barrier '{name}'"), makeFrom));
             }
         }
+        var arrivals = new List<SplitArrival>();
         if (root.TryGetValue("arrivals", out var arrivalsObj))
         {
             if (arrivalsObj is not TomlTableArray arrivalEntries)
@@ -129,19 +143,27 @@ public static class MapSplitsLoader
             foreach (var entry in arrivalEntries)
             {
                 var zone = RequireString(entry, "zone");
-                if (!entry.TryGetValue("id", out var idObj) || idObj is not long id || id is <= 0 or > int.MaxValue)
-                    throw new InvalidDataException($"map_splits.toml: arrival for '{zone}' needs a positive integer ID");
+                var id = ReadEntityId(entry, $"arrival for '{zone}'");
                 var spawn = RequireString(entry, "spawn");
                 var coordinates = spawn.Split(' ');
                 if (coordinates.Length != 4 || coordinates.Any(value =>
                         !float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
                         || !float.IsFinite(number)))
                     throw new InvalidDataException($"map_splits.toml: arrival for '{zone}' needs 'spawn' in X Y Z yaw format");
-                splits.Arrivals.Add(new SplitArrival(zone, (int)id, RequireString(entry, "text"),
+                arrivals.Add(new SplitArrival(zone, id, RequireString(entry, "text"),
                     RequireString(entry, "side_text"), spawn, RequireString(entry, "exit_warp")));
             }
         }
-        return splits;
+        return new MapSplits(zones, fogs) { Barriers = barriers, Arrivals = arrivals };
+    }
+
+    /// <summary>A positive int32 'id' (MSB entity id of a barrier, warp id of
+    /// an arrival); Python's _require_entity_id applies the same range.</summary>
+    private static int ReadEntityId(TomlTable entry, string label)
+    {
+        if (!entry.TryGetValue("id", out var obj) || obj is not long id || id is <= 0 or > int.MaxValue)
+            throw new InvalidDataException($"map_splits.toml: {label} needs a positive integer ID");
+        return (int)id;
     }
 
     private static string RequireString(TomlTable entry, string key)

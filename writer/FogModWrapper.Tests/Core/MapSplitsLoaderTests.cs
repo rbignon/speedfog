@@ -44,6 +44,15 @@ public class MapSplitsLoaderTests
         var splits = MapSplitsLoader.Load("/nonexistent/map_splits.toml");
         Assert.Empty(splits.Zones);
         Assert.Empty(splits.Fogs);
+        Assert.Empty(splits.Barriers);
+        Assert.Empty(splits.Arrivals);
+    }
+
+    [Fact]
+    public void Empty_ReturnsAFreshInstance()
+    {
+        MapSplits.Empty.Arrivals.Add(new SplitArrival("z", 1, "t", "s", "0 0 0 0", "w"));
+        Assert.Empty(MapSplits.Empty.Arrivals);
     }
 
     [Fact]
@@ -130,5 +139,89 @@ public class MapSplitsLoaderTests
         // A grey gate's mist comes from its model (AssetModelSfxParam), not
         // from a showsfx init: an sfx there would be silently ignored.
         Assert.Throws<InvalidDataException>(() => MapSplitsLoader.Parse(FogWithSfx("AEG099_230", "3")));
+    }
+
+    private static string Barrier(string model = "AEG099_230", string id = "990010") => $$"""
+        [[barriers]]
+        name = "AEG099_230_9900"
+        map = "m99_00_00_00"
+        id = {{id}}
+        make_from = "{{model}} AEG099_002_9000 1.0 2.0 3.0 0"
+        """;
+
+    [Fact]
+    public void Parse_ReadsBarriers()
+    {
+        var barrier = Assert.Single(MapSplitsLoader.Parse(Barrier()).Barriers);
+        Assert.Equal(new SplitBarrier("AEG099_230_9900", "m99_00_00_00", 990010,
+            "AEG099_230 AEG099_002_9000 1.0 2.0 3.0 0"), barrier);
+    }
+
+    [Fact]
+    public void Parse_BarrierWithGoldenModel_Throws()
+    {
+        // A barrier is a plain wall: only the grey models carry their own mist
+        // and collision without a showsfx init.
+        var ex = Assert.Throws<InvalidDataException>(() => MapSplitsLoader.Parse(Barrier(model: "AEG099_002")));
+        Assert.Contains("grey fog model", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-1")]
+    [InlineData("2147483648")]
+    [InlineData("\"990010\"")]
+    public void Parse_BarrierBadId_Throws(string id)
+    {
+        var ex = Assert.Throws<InvalidDataException>(() => MapSplitsLoader.Parse(Barrier(id: id)));
+        Assert.Contains("positive integer ID", ex.Message);
+    }
+
+    private static string Arrival(string spawn = "1.5 2.5 3.5 -90.0", string id = "990020") => $$"""
+        [[arrivals]]
+        zone = "upper"
+        id = {{id}}
+        text = "Arrival in Upper Half"
+        side_text = "arriving in Upper Half"
+        spawn = "{{spawn}}"
+        exit_warp = "990030"
+        """;
+
+    [Fact]
+    public void Parse_ReadsArrivals()
+    {
+        var arrival = Assert.Single(MapSplitsLoader.Parse(Arrival()).Arrivals);
+        Assert.Equal(new SplitArrival("upper", 990020, "Arrival in Upper Half",
+            "arriving in Upper Half", "1.5 2.5 3.5 -90.0", "990030"), arrival);
+    }
+
+    [Theory]
+    [InlineData("1 2 3")]
+    [InlineData("1 2 3 4 5")]
+    [InlineData("1 2 3 x")]
+    [InlineData("1 2 3 NaN")]
+    [InlineData("1  2 3 4")] // a double space leaves an empty token, as in Python's split(" ")
+    [InlineData("1e39 0 0 0")] // beyond float32: parsed as infinity
+    public void Parse_ArrivalBadSpawn_Throws(string spawn)
+    {
+        var ex = Assert.Throws<InvalidDataException>(() => MapSplitsLoader.Parse(Arrival(spawn: spawn)));
+        Assert.Contains("X Y Z yaw", ex.Message);
+    }
+
+    /// <summary>Forms tools/generate_clusters.py's _parse_spawn accepts too.</summary>
+    [Fact]
+    public void Parse_ArrivalSpawnSignsAndExponents_Accepted()
+    {
+        var splits = MapSplitsLoader.Parse(Arrival(spawn: "+1 .5 -2. 1.5e2"));
+        Assert.Equal("+1 .5 -2. 1.5e2", Assert.Single(splits.Arrivals).Spawn);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("2147483648")]
+    public void Parse_ArrivalBadId_Throws(string id)
+    {
+        var ex = Assert.Throws<InvalidDataException>(() => MapSplitsLoader.Parse(Arrival(id: id)));
+        Assert.Contains("positive integer ID", ex.Message);
     }
 }

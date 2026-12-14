@@ -55,12 +55,15 @@ internal static class OrdinaEvergaol
 
     public static void PatchMap(string modDir, string? mergeDir, string vanillaDir, Events events)
     {
+        // The perimeter lives on the parent tile, which FogMod does not write:
+        // pin it into the mod dir (FogMod's copy, else the Item Randomizer's,
+        // else the snapshot's), then patch it in place. The tile has no EMEVD:
+        // Pin's "not in the snapshot, skipping" line for it is expected.
+        VanillaMapPinner.Pin(modDir, vanillaDir, [WallMap], mergeDir);
         var msbFile = $"{WallMap}.msb.dcx";
-        var output = MsbHelper.FindMsbPath(modDir, msbFile);
-        var source = output
-            ?? (mergeDir == null ? null : MsbHelper.FindMsbPath(mergeDir, msbFile))
-            ?? Path.Combine(vanillaDir, msbFile);
-        var msb = MSBE.Read(source);
+        var msbPath = MsbHelper.FindMsbPath(modDir, msbFile)
+            ?? throw new FileNotFoundException($"Ordina: {msbFile} not in the mod dir, merge dir or snapshot ({vanillaDir})");
+        var msb = MSBE.Read(msbPath);
         var wall = msb.Parts.Assets.Single(a => a.Name == WallName);
         if (msb.Parts.GetEntries().Any(p => p != wall && p.EntityID == WallEntity))
             throw new InvalidDataException($"Ordina perimeter entity {WallEntity} already exists in {WallMap}");
@@ -81,9 +84,7 @@ internal static class OrdinaEvergaol
             constructor.Instructions.Add(enable);
 
         PatchCompletion(emevd, events);
-        output ??= MsbHelper.FindOrCreateMsbDir(modDir, msbFile);
-        Directory.CreateDirectory(Path.GetDirectoryName(output)!);
-        msb.Write(output, DCX.Type.DCX_DFLT_11000_44_9);
+        msb.Write(msbPath, DCX.Type.DCX_DFLT_11000_44_9);
         emevd.Write(eventPath);
         Console.WriteLine("Ordina: enabled the perimeter in both town states and set the puzzle threshold to two flames");
     }
@@ -109,6 +110,14 @@ internal static class OrdinaEvergaol
         completion.Instructions.Insert(start, threshold);
     }
 
+    /// <summary>
+    /// Rewrite the evergaol entrance inscription (EventTextForMap 60100,
+    /// vanilla "Light the four figures in the evergaol") for the two-flame
+    /// threshold in one language's menu_dlc02 binder; true when the binder
+    /// changed. Each text adapts the game's own wording in that language.
+    /// ModDirPhase calls it for every language, in the same binder pass as
+    /// the run complete banner.
+    /// </summary>
     public static bool PatchInscription(BND4 bnd, string language)
     {
         if (!InscriptionText.TryGetValue(language, out var text))
