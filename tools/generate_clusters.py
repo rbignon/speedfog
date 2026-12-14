@@ -117,6 +117,7 @@ class FogData:
     tags: list[str] = field(default_factory=list)
     split_from: str | None = None  # SplitFrom field (ashen alternates)
     location: int | None = None  # Location field from fog.txt (entity ID in MSB)
+    map_id: str = ""  # Area field from fog.txt (the map containing this gate)
 
     @property
     def has_warp_bonfire(self) -> bool:
@@ -470,6 +471,7 @@ def parse_fog(fog_data: dict) -> FogData:
         tags=parse_tags(fog_data.get("Tags")),
         split_from=fog_data.get("SplitFrom"),
         location=int(location) if location is not None else None,
+        map_id=fog_data.get("Area", ""),
     )
 
 
@@ -1505,16 +1507,12 @@ def load_map_splits(path: Path | None) -> dict[str, Any]:
     inject_map_splits checks its keys and injects nothing for it.
     Missing file -> empty supplement (the mechanism is optional).
     """
+    sections = ("zones", "fogs", "barriers", "arrivals", "waygates")
     if path is None or not path.exists():
-        return {"zones": [], "fogs": [], "barriers": [], "arrivals": []}
+        return {key: [] for key in sections}
     with open(path, "rb") as f:
         data = tomllib.load(f)
-    return {
-        "zones": data.get("zones", []),
-        "fogs": data.get("fogs", []),
-        "barriers": data.get("barriers", []),
-        "arrivals": data.get("arrivals", []),
-    }
+    return {key: data.get(key, []) for key in sections}
 
 
 def _require_str(
@@ -1529,18 +1527,18 @@ def _require_str(
         raise ValueError(f"map_splits: [[{kind}]] '{name}' missing '{label}'")
 
 
-def _require_entity_id(entry: dict[str, Any], kind: str, name: str) -> None:
-    """Require entry['id'] to be a positive int32, mirroring the range check
-    C#'s MapSplitsLoader applies to [[barriers]] and [[arrivals]] ids (bool
-    is a Python int subclass, so it is rejected explicitly)."""
-    value = entry.get("id")
+def _require_entity_id(
+    entry: dict[str, Any], kind: str, name: str, key: str = "id"
+) -> None:
+    """Require a positive int32, mirroring C#'s MapSplitsLoader."""
+    value = entry.get(key)
     if (
         not isinstance(value, int)
         or isinstance(value, bool)
         or not 0 < value <= 2**31 - 1
     ):
         raise ValueError(
-            f"map_splits: [[{kind}]] '{name}' needs a positive integer 'id'"
+            f"map_splits: [[{kind}]] '{name}' needs a positive integer '{key}'"
         )
 
 
@@ -1635,12 +1633,13 @@ def _validate_map_splits(splits: dict[str, Any]) -> None:
     separately-worded C# InvalidDataException at seed-build time:
 
     - zones: 'name', 'map', 'display_name', 'split_from' are required
-      non-empty strings; 'cols'/'tags'/'drops_to'/'enemies' are optional
+      non-empty strings; 'cols'/'tags'/'drops_to'/'enemies'/'additional_maps' are optional
       lists of strings. 'drops_to' is Python-only (world-graph drop edges
       for cluster-gen); 'enemies' entries must be entity names, plain
       (cNNNN_NNNN, source area = split_from) or area-qualified
       (area:cNNNN_NNNN, for enemies FogRando attributed to an overlapping
-      area), consumed by C#'s MapSplitsInjector for EnemyLoc reassignment.
+      area), with an optional map prefix for EnemyLoc reassignment. An
+      'open_fog' is the entity id of an existing open ASide to take over.
     - fogs: 'name', 'map', 'id' (int), 'text', 'make_from' are required;
       'aside'/'bside' are tables with required 'area' and 'text', plus one
       optional role-grant boolean each (see apply_map_splits_side_roles and
@@ -1656,6 +1655,8 @@ def _validate_map_splits(splits: dict[str, Any]) -> None:
       required non-empty strings, 'spawn' holds four finite numbers
       (X Y Z yaw), 'id' is a positive int32. The 'zone' and 'exit_warp'
       references are resolved (and refused) by inject_map_splits.
+    - waygates: 'zone', 'map', 'text', 'make_from', 'exit_text',
+      'arrival_text' are required strings, with a positive int32 'id'.
     """
     for zone in splits.get("zones", []):
         name = _entry_label(zone, "name")
@@ -1665,12 +1666,23 @@ def _validate_map_splits(splits: dict[str, Any]) -> None:
         _require_str_list(zone, "tags", "zones", name)
         _require_str_list(zone, "drops_to", "zones", name)
         _require_str_list(zone, "enemies", "zones", name)
+        _require_str_list(zone, "additional_maps", "zones", name)
+        if "open_fog" in zone:
+            _require_entity_id(zone, "zones", name, "open_fog")
         for enemy in zone.get("enemies", []):
-            if not re.fullmatch(r"(?:[a-z0-9_]+:)?c\d{4}_\d{4}", enemy):
+            tile, separator, entity = enemy.rpartition("/")
+            if not re.fullmatch(r"(?:[a-z0-9_]+:)?c\d{4}_\d{4}", entity):
                 raise ValueError(
                     f"map_splits: [[zones]] '{name}' 'enemies' entry '{enemy}' "
                     f"is not an entity name (expected cNNNN_NNNN or "
-                    f"area:cNNNN_NNNN)"
+                    f"area:cNNNN_NNNN with an optional map/ prefix)"
+                )
+            if separator and tile not in [
+                zone["map"],
+                *zone.get("additional_maps", []),
+            ]:
+                raise ValueError(
+                    f"map_splits: enemy '{enemy}' is outside the maps for '{name}'"
                 )
 
     for fog in splits.get("fogs", []):
@@ -1709,6 +1721,22 @@ def _validate_map_splits(splits: dict[str, Any]) -> None:
             )
         _require_entity_id(arrival, "arrivals", name)
 
+    for waygate in splits.get("waygates", []):
+        name = _entry_label(waygate, "zone")
+        for key in ("zone", "map", "text", "make_from", "exit_text", "arrival_text"):
+            _require_str(waygate, key, "waygates", name)
+        tokens = waygate["make_from"].split(" ", 2)
+        if (
+            len(tokens) != 3
+            or tokens[0] != "AEG099_510"
+            or not tokens[1]
+            or _parse_spawn(tokens[2]) is None
+        ):
+            raise ValueError(
+                f"map_splits: waygate for '{name}' needs 'make_from' in AEG099_510 donor X Y Z yaw format"
+            )
+        _require_entity_id(waygate, "waygates", name)
+
 
 def inject_map_splits(parsed: dict[str, Any], splits: dict[str, Any]) -> None:
     """Inject synthetic zones and fog gates into parsed fog.txt structures.
@@ -1737,8 +1765,10 @@ def inject_map_splits(parsed: dict[str, Any], splits: dict[str, Any]) -> None:
     source area (tagged "open", so only the BSide arrival is core) and whose
     BSide is the split zone; the existing unique warp named by 'exit_warp'
     then has its open source moved into the split zone (tag and overworld
-    condition dropped), mirroring MapSplitsInjector. Barriers are skipped:
-    they have no DAG role.
+    condition dropped), mirroring MapSplitsInjector. Zones with 'open_fog'
+    similarly take over an existing fog's open ASide. Waygates are selfwarps
+    whose arrival and departure both belong to the same zone.
+    Barriers have no DAG role.
 
     Collision guard: the C# side scopes the Name collision check to the fog's
     map (Entrance.Area == fog.Map), since the same asset-derived Name (e.g.
@@ -1757,16 +1787,35 @@ def inject_map_splits(parsed: dict[str, Any], splits: dict[str, Any]) -> None:
         name = zone["name"]
         if name in parsed["areas"]:
             raise ValueError(f"map_splits: zone '{name}' already exists in fog.txt")
+        maps = [zone["map"], *zone.get("additional_maps", [])]
         parsed["areas"][name] = AreaData(
             name=name,
             text=zone["display_name"],
-            maps=[zone["map"]],
+            maps=maps,
             tags=list(zone.get("tags", [])),
             to_connections=[
                 WorldConnection(target_area=t, text="dropping down", tags=["drop"])
                 for t in zone.get("drops_to", [])
             ],
         )
+        if "open_fog" in zone:
+            sources = [
+                f
+                for f in parsed["entrances"]
+                if f.fog_id == zone["open_fog"]
+                and f.map_id in maps
+                and f.aside.area == zone["split_from"]
+                and "open" in f.aside.tags
+            ]
+            if len(sources) != 1:
+                raise ValueError(
+                    f"map_splits: expected fog {zone['open_fog']} with an open "
+                    f"ASide in '{zone['split_from']}' for '{name}'"
+                )
+            source = sources[0].aside
+            source.area = name
+            source.tags.remove("open")
+            source.cond = None
 
     existing_by_name: dict[str, list[FogData]] = {}
     for f in parsed["entrances"] + parsed["warps"]:
@@ -1834,6 +1883,30 @@ def inject_map_splits(parsed: dict[str, Any], splits: dict[str, Any]) -> None:
         exits[0].aside.tags.remove("open")
         # The split owns the source, so drop the old overworld condition.
         exits[0].aside.cond = None
+
+    for waygate in splits.get("waygates", []):
+        zone_name = waygate["zone"]
+        zone = split_zones.get(zone_name)
+        if zone is None or waygate["map"] not in parsed["areas"][zone_name].maps:
+            raise ValueError(
+                f"map_splits: waygate {waygate['id']} must be on a map of '{zone_name}'"
+            )
+        name = str(waygate["id"])
+        if name in existing_by_name or any(
+            fog.fog_id == waygate["id"] for fog in parsed["entrances"] + parsed["warps"]
+        ):
+            raise ValueError(f"map_splits: waygate '{name}' already exists")
+        injected = FogData(
+            name=name,
+            fog_id=waygate["id"],
+            aside=FogSide(area=zone_name, text=waygate["exit_text"]),
+            bside=FogSide(area=zone_name, text=waygate["arrival_text"]),
+            text=waygate["text"],
+            tags=["fortressonly", "selfwarp", "legacy"],
+            map_id=waygate["map"],
+        )
+        parsed["warps"].append(injected)
+        existing_by_name[name] = [injected]
 
 
 def _find_injected_fog(
@@ -2748,7 +2821,7 @@ def main() -> int:
         entrances = parsed["entrances"]
         print(
             f"Map splits: +{len(splits['zones'])} zones, +{len(splits['fogs'])} fogs, "
-            f"+{len(splits['arrivals'])} arrivals, "
+            f"+{len(splits['arrivals'])} arrivals, +{len(splits['waygates'])} waygates, "
             f"{len(splits['barriers'])} barriers (wrapper only)"
         )
 

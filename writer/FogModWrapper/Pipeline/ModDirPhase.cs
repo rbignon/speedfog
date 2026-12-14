@@ -118,6 +118,8 @@ internal static class ModDirPhase
         // Set startup flags (open gates, etc.) from data/game_tweaks.toml.
         // See docs/startup-flag-injection.md for the methodology used to find these flags.
         StartupFlagInjector.Inject(ctx.ModDir, ctx.Tweaks.StartupFlags);
+        if (ctx.GraphData.AreaTiers.ContainsKey(SelliaSeals.Zone))
+            SelliaSeals.Open(ctx.ModDir, vanillaDir, ctx.Config.MergeDir);
 
         // Neutralize vanilla events listed in data/game_tweaks.toml [[disable_events]]
         // (Tarnished Pack NPC invasion at Leyndell, see docs/game-patch-migration.md).

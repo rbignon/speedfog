@@ -60,8 +60,8 @@ Usage:
     python extract_fog_data.py fog.txt fog_data.json [--map-splits map_splits.toml]
         [--validate-clusters clusters.json]
 
-map_splits.toml [[arrivals]] (default: next to fog.txt) add one warp entry each
-and move their exit warp's ASide into the split zone (apply_split_arrivals).
+map_splits.toml (default: next to fog.txt) supplies additional warps and
+reassigns existing fog sides to split zones.
 """
 
 from __future__ import annotations
@@ -335,17 +335,15 @@ def parse_fog_txt(path: Path) -> list[FogEntry]:
     return entries
 
 
-def apply_split_arrivals(entries: list[FogEntry], path: Path) -> None:
-    """Mirror the [[arrivals]] of map_splits.toml into the fog entries.
+def apply_map_splits(entries: list[FogEntry], path: Path) -> None:
+    """Mirror the arrivals, waygates and reassigned fog sources of map_splits.toml.
 
     graph_export resolves a numeric (warp) fog id's map through
     fog_data.json, so each arrival warp needs an entry here, and the existing
     warp it reroutes ('exit_warp') must have its ASide moved into the split
     zone, as generate_clusters.inject_map_splits and the C#
-    MapSplitsInjector do. generate_clusters.py validates the whole file;
-    this checks what it uses (zone, exit warp, spawn, id) before changing
-    any entry, so a bad arrival fails with a message naming it, never with
-    half-applied entries. Missing file -> no-op (the mechanism is optional).
+    MapSplitsInjector do. Check each definition before applying it.
+    A missing file leaves the entries unchanged.
     """
     if not path.exists():
         return
@@ -399,6 +397,76 @@ def apply_split_arrivals(entries: list[FogEntry], path: Path) -> None:
                 lookup_by=None,
                 position=[x, y, z],
                 rotation=[0, yaw, 0],
+                destination_map=map_id,
+            )
+        )
+
+    for zone in zones.values():
+        if "open_fog" not in zone:
+            continue
+        maps = [zone["map"], *zone.get("additional_maps", [])]
+        sources = [
+            entry
+            for entry in entries
+            if entry.fog_type == "entrance"
+            and entry.entity_id == zone["open_fog"]
+            and entry.aside_zone == zone["split_from"]
+            and entry.map_id in maps
+        ]
+        if len(sources) != 1:
+            raise ValueError(
+                f"map_splits: no matching fog {zone['open_fog']} for '{zone['name']}'"
+            )
+        sources[0].aside_zone = zone["name"]
+
+    for waygate in splits.get("waygates", []):
+        zone_name = waygate.get("zone")
+        zone = zones.get(zone_name) if isinstance(zone_name, str) else None
+        map_id = waygate.get("map")
+        gate_id = waygate.get("id")
+        if (
+            not isinstance(gate_id, int)
+            or isinstance(gate_id, bool)
+            or not 0 < gate_id <= 2**31 - 1
+        ):
+            raise ValueError(
+                f"map_splits: waygate for '{zone_name}' needs a positive integer 'id'"
+            )
+        if zone is None or map_id not in [
+            zone["map"],
+            *zone.get("additional_maps", []),
+        ]:
+            raise ValueError(
+                f"map_splits: waygate {gate_id} must be on a map of '{zone_name}'"
+            )
+        if any(e.entity_id == gate_id or e.fog_id == str(gate_id) for e in entries):
+            raise ValueError(f"map_splits: waygate '{gate_id}' already exists")
+        make_from = waygate.get("make_from")
+        pose_error = f"map_splits: waygate {gate_id} needs 'make_from' in AEG099_510 donor X Y Z yaw format"
+        if not isinstance(make_from, str):
+            raise ValueError(pose_error)
+        tokens = make_from.split(" ")
+        if len(tokens) != 6 or tokens[0] != "AEG099_510" or not all(tokens):
+            raise ValueError(pose_error)
+        try:
+            model, position, rotation = parse_makefrom(make_from)
+        except ValueError as exc:
+            raise ValueError(pose_error) from exc
+        if not all(math.isfinite(value) for value in position + rotation):
+            raise ValueError(pose_error)
+        entries.append(
+            FogEntry(
+                fog_id=str(gate_id),
+                fog_type="makefrom",
+                aside_zone=zone["name"],
+                bside_zone=zone["name"],
+                map_id=map_id,
+                entity_id=gate_id,
+                model=model,
+                asset_name=str(gate_id),
+                lookup_by=None,
+                position=position,
+                rotation=rotation,
                 destination_map=map_id,
             )
         )
@@ -577,7 +645,7 @@ def main() -> int:
         return 1
     map_splits_path = args.map_splits or args.fog_txt.parent / "map_splits.toml"
     try:
-        apply_split_arrivals(entries, map_splits_path)
+        apply_map_splits(entries, map_splits_path)
     except ValueError as e:
         print(f"Error in {map_splits_path}: {e}", file=sys.stderr)
         return 1

@@ -6,7 +6,12 @@ namespace FogModWrapper;
 
 public sealed record SplitZone(
     string Name, string Map, string DisplayName, List<string> Tags,
-    string SplitFrom, List<string> Cols, List<string> Enemies);
+    string SplitFrom, List<string> Cols, List<string> Enemies)
+{
+    public List<string> AdditionalMaps { get; init; } = new();
+    public int? OpenFog { get; init; }
+    public IEnumerable<string> Maps => AdditionalMaps.Prepend(Map);
+}
 
 /// <param name="Sfx">Mist SFX of a non-grey gate's showsfx init; null for
 /// MapSplitsInjector.WhiteFogSfx. Its size must fit the doorway
@@ -27,14 +32,14 @@ public sealed record SplitBarrier(string Name, string Map, int Id, string MakeFr
 public sealed record SplitArrival(
     string Zone, int Id, string Text, string SideText, string Spawn, string ExitWarp);
 
-/// <remarks>Zones and Fogs are positional; the later sections, Barriers and
-/// Arrivals, are init-only and default to empty, so callers that only build
-/// zones and fogs keep the two-argument form. The loader sets each list once,
-/// at construction.</remarks>
+public sealed record SplitWaygate(
+    string Zone, string Map, int Id, string Text, string MakeFrom, string ExitText, string ArrivalText);
+
 public sealed record MapSplits(List<SplitZone> Zones, List<SplitFog> Fogs)
 {
     public List<SplitBarrier> Barriers { get; init; } = new();
     public List<SplitArrival> Arrivals { get; init; } = new();
+    public List<SplitWaygate> Waygates { get; init; } = new();
 
     /// <summary>A new empty supplement on each call, so no caller can add to
     /// a shared instance.</summary>
@@ -94,7 +99,11 @@ public static class MapSplitsLoader
                     ReadStringList(entry, "tags"),
                     RequireString(entry, "split_from"),
                     ReadStringList(entry, "cols"),
-                    ReadStringList(entry, "enemies")));
+                    ReadStringList(entry, "enemies"))
+                {
+                    AdditionalMaps = ReadStringList(entry, "additional_maps"),
+                    OpenFog = entry.ContainsKey("open_fog") ? ReadEntityId(entry, "zone", "open_fog") : null,
+                });
             }
         }
         var fogs = new List<SplitFog>();
@@ -154,15 +163,34 @@ public static class MapSplitsLoader
                     RequireString(entry, "side_text"), spawn, RequireString(entry, "exit_warp")));
             }
         }
-        return new MapSplits(zones, fogs) { Barriers = barriers, Arrivals = arrivals };
+        var waygates = new List<SplitWaygate>();
+        if (root.TryGetValue("waygates", out var waygatesObj))
+        {
+            if (waygatesObj is not TomlTableArray waygateEntries)
+                throw new InvalidDataException("map_splits.toml: waygates must be an array of tables");
+            foreach (var entry in waygateEntries)
+            {
+                var zone = RequireString(entry, "zone");
+                var makeFrom = RequireString(entry, "make_from");
+                var tokens = makeFrom.Split(' ');
+                if (tokens.Length != 6 || tokens[0] != "AEG099_510" || tokens[1].Length == 0 ||
+                    tokens.Skip(2).Any(value => !float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture,
+                        out var number) || !float.IsFinite(number)))
+                    throw new InvalidDataException($"map_splits.toml: waygate for '{zone}' needs 'make_from' in AEG099_510 donor X Y Z yaw format");
+                waygates.Add(new SplitWaygate(zone, RequireString(entry, "map"),
+                    ReadEntityId(entry, $"waygate for '{zone}'"), RequireString(entry, "text"), makeFrom,
+                    RequireString(entry, "exit_text"), RequireString(entry, "arrival_text")));
+            }
+        }
+        return new MapSplits(zones, fogs) { Barriers = barriers, Arrivals = arrivals, Waygates = waygates };
     }
 
     /// <summary>A positive int32 'id' (MSB entity id of a barrier, warp id of
     /// an arrival); Python's _require_entity_id applies the same range.</summary>
-    private static int ReadEntityId(TomlTable entry, string label)
+    private static int ReadEntityId(TomlTable entry, string label, string key = "id")
     {
-        if (!entry.TryGetValue("id", out var obj) || obj is not long id || id is <= 0 or > int.MaxValue)
-            throw new InvalidDataException($"map_splits.toml: {label} needs a positive integer ID");
+        if (!entry.TryGetValue(key, out var obj) || obj is not long id || id is <= 0 or > int.MaxValue)
+            throw new InvalidDataException($"map_splits.toml: {label} needs a positive integer ID for '{key}'");
         return (int)id;
     }
 

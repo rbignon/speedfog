@@ -5010,6 +5010,7 @@ class TestMapSplits:
             "fogs": [],
             "barriers": [],
             "arrivals": [],
+            "waygates": [],
         }
 
     def test_load_map_splits_real_file(self):
@@ -5031,7 +5032,15 @@ class TestMapSplits:
         }
         parsed = {
             "areas": {},
-            "entrances": [],
+            "entrances": [
+                FogData(
+                    name="AEG099_002_9000",
+                    fog_id=1049391800,
+                    aside=FogSide(area="caelid", text="", tags=["open"], cond="caelid"),
+                    bside=FogSide(area="caelid_crypt_boss", text="", tags=["main"]),
+                    map_id="m60_49_39_00",
+                )
+            ],
             "warps": [
                 FogData(
                     name="15002600",
@@ -5063,6 +5072,16 @@ class TestMapSplits:
             "AEG099_002_9104"
         ]
         assert fogs["stormveil_godrick"].entry_fogs == []
+        assert parsed["areas"]["caelid_sellia"].maps == ["m60_49_39_00", "m60_50_39_00"]
+        for sellia_fogs in (
+            fogs["caelid_sellia"].entry_fogs,
+            fogs["caelid_sellia"].exit_fogs,
+        ):
+            assert {f.name for f in sellia_fogs} == {"AEG099_002_9000", "1050391960"}
+        assert [f.name for f in fogs["caelid_crypt_boss"].entry_fogs] == [
+            "AEG099_002_9000"
+        ]
+        assert "caelid" not in fogs
         apply_map_splits_side_roles(
             fogs, splits, {f.name: [f] for f in parsed["entrances"]}
         )

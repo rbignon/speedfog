@@ -28,13 +28,23 @@ public static class MapSplitsInjector
             {
                 Name = zone.Name,
                 Text = zone.DisplayName,
-                Maps = zone.Map,
+                Maps = string.Join(' ', zone.Maps),
                 // null, not "": Taggable's Tags setter splits on ' ', so ""
                 // would produce TagList = [""] (a phantom empty tag). fog.txt
                 // areas with no tags have Tags = null.
                 Tags = zone.Tags.Count > 0 ? string.Join(' ', zone.Tags) : null,
             });
-            Console.WriteLine($"MapSplits: added area '{zone.Name}' ({zone.Map})");
+            if (zone.OpenFog is int id)
+            {
+                var existing = ann.Entrances.SingleOrDefault(e => e.ID == id && zone.Maps.Contains(e.Area));
+                if (existing?.ASide?.Area != zone.SplitFrom || !existing.ASide.HasTag("open"))
+                    throw new InvalidDataException(
+                        $"map_splits: expected fog {id} with an open ASide in '{zone.SplitFrom}' for '{zone.Name}'");
+                existing.ASide.Area = zone.Name;
+                existing.ASide.TagList.Remove("open");
+                existing.ASide.Cond = null;
+            }
+            Console.WriteLine($"MapSplits: added area '{zone.Name}' ({string.Join(' ', zone.Maps)})");
         }
 
         // Sides whose area is a boss area (DefeatFlag set) carry
@@ -154,6 +164,29 @@ public static class MapSplitsInjector
             exit.ASide.Cond = null;
         }
 
+        foreach (var waygate in splits.Waygates)
+        {
+            var zone = splits.Zones.SingleOrDefault(z => z.Name == waygate.Zone && z.Maps.Contains(waygate.Map))
+                ?? throw new InvalidDataException(
+                    $"map_splits: waygate {waygate.Id} must be on a map of '{waygate.Zone}'");
+            var name = waygate.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (ann.Entrances.Concat(ann.Warps).Any(w =>
+                    (w.Area == waygate.Map && w.Name == name) || w.ID == waygate.Id))
+                throw new InvalidDataException($"map_splits: waygate '{name}' already exists");
+
+            ann.Warps.Add(new AnnotationData.Entrance
+            {
+                Name = name,
+                ID = waygate.Id,
+                Area = waygate.Map,
+                Text = waygate.Text,
+                MakeFrom = waygate.MakeFrom,
+                Tags = "fortressonly selfwarp legacy",
+                ASide = new AnnotationData.Side { Area = zone.Name, Text = waygate.ExitText },
+                BSide = new AnnotationData.Side { Area = zone.Name, Text = waygate.ArrivalText, DestinationMap = waygate.Map },
+            });
+        }
+
         SplitEnemyAreas(ann, splits);
     }
 
@@ -242,7 +275,8 @@ public static class MapSplitsInjector
     ///   Entries default to split_from as the expected source area; the
     ///   qualified form "area:cNNNN_NNNN" declares another source for enemies
     ///   FogRando attributed to an overlapping area (e.g. the Fort of
-    ///   Reprimand gatehouse trio under scadualtus_high).
+    ///   Reprimand gatehouse trio under scadualtus_high). A map/ prefix selects
+    ///   an additional map.
     /// Unknown enemy names and names whose EnemyLoc belongs to an unexpected
     /// area are configuration errors and throw.
     /// </summary>
@@ -280,26 +314,29 @@ public static class MapSplitsInjector
             });
 
             var colSet = zone.Cols.ToHashSet();
-            // entity name -> expected source area ("area:cNNNN_NNNN" qualified
-            // form, defaulting to split_from)
-            var wanted = new Dictionary<string, string>();
+            // A map prefix disambiguates repeated MSB names across tiles.
+            var wanted = new Dictionary<(string Map, string Id), string>();
             foreach (var entry in zone.Enemies)
             {
-                var sep = entry.IndexOf(':');
-                if (sep >= 0)
-                    wanted[entry[(sep + 1)..]] = entry[..sep];
-                else
-                    wanted[entry] = zone.SplitFrom;
+                var slash = entry.IndexOf('/');
+                var map = slash >= 0 ? entry[..slash] : zone.Map;
+                var entity = entry[(slash + 1)..];
+                if (!zone.Maps.Contains(map))
+                    throw new InvalidDataException(
+                        $"map_splits: enemy '{entry}' is outside the declared maps for '{zone.Name}'");
+                var colon = entity.IndexOf(':');
+                var source = colon >= 0 ? entity[..colon] : zone.SplitFrom;
+                wanted[(map, entity[(colon + 1)..])] = source;
             }
-            var found = new HashSet<string>();
+            var found = new HashSet<(string Map, string Id)>();
             int reassigned = 0;
             foreach (var loc in ann.Locations.Enemies)
             {
-                if (loc.Map != zone.Map)
+                if (loc.Map != zone.Map && !zone.AdditionalMaps.Contains(loc.Map))
                     continue;
-                bool byCol = loc.Col != null && colSet.Contains(loc.Col);
+                bool byCol = loc.Map == zone.Map && loc.Col != null && colSet.Contains(loc.Col);
                 string? expectedById =
-                    loc.ID != null && wanted.TryGetValue(loc.ID, out var declared)
+                    loc.ID != null && wanted.TryGetValue((loc.Map, loc.ID), out var declared)
                         ? declared : null;
                 if (!byCol && expectedById == null)
                     continue;
@@ -314,12 +351,12 @@ public static class MapSplitsInjector
                 loc.Area = zone.Name;
                 reassigned++;
                 if (expectedById != null)
-                    found.Add(loc.ID!);
+                    found.Add((loc.Map, loc.ID!));
             }
-            var missing = wanted.Keys.Except(found).OrderBy(x => x).ToList();
+            var missing = wanted.Keys.Except(found).Order().Select(key => $"{key.Map}/{key.Id}").ToList();
             if (missing.Count > 0)
                 throw new InvalidDataException(
-                    $"map_splits: enemies not found in foglocations for map '{zone.Map}': "
+                    $"map_splits: enemies not found in foglocations for split '{zone.Name}': "
                     + string.Join(", ", missing));
 
             Console.WriteLine(

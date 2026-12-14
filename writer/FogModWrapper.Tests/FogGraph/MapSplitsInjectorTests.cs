@@ -389,6 +389,28 @@ public class MapSplitsInjectorTests
     }
 
     [Fact]
+    public void Apply_ReassignsAnEnemyOnAnAdditionalMapWithTheSameId()
+    {
+        var ann = MakeAnn();
+        ann.Locations = new AnnotationData.FogLocations
+        {
+            EnemyAreas = [new() { Name = "lower", ScalingTier = 20 }],
+            Enemies =
+            [
+                new() { Map = "m99_00_00_00", ID = "c5651_9000", AArea = "lower" },
+                new() { Map = "m99_01_00_00", ID = "c5651_9000", AArea = "lower" },
+            ],
+        };
+        var splits = MakeSplits(enemies: ["m99_01_00_00/c5651_9000"]);
+        splits.Zones[0].AdditionalMaps.Add("m99_01_00_00");
+
+        MapSplitsInjector.Apply(ann, splits);
+
+        Assert.Null(ann.Locations.Enemies[0].Area);
+        Assert.Equal("upper", ann.Locations.Enemies[1].Area);
+    }
+
+    [Fact]
     public void Apply_EnemyIdMissing_Throws()
     {
         var ann = MakeAnn();
@@ -592,6 +614,16 @@ public class MapSplitsInjectorTests
         Assert.All(splits.Barriers, b => Assert.Equal(6, b.MakeFrom.Split(' ').Length));
         var arrival = Assert.Single(splits.Arrivals);
         Assert.Equal("ordina", arrival.Zone);
+        var waygate = Assert.Single(splits.Waygates);
+        Assert.Equal("caelid_sellia", waygate.Zone);
+        var noxFront = new AnnotationData.Entrance
+        {
+            Name = "AEG099_002_9000",
+            ID = 1049391800,
+            Area = "m60_49_39_00",
+            ASide = new() { Area = "caelid", Tags = "open", Cond = "caelid" },
+            BSide = new() { Area = "caelid_crypt_boss", Tags = "main", BossTriggerName = "area" },
+        };
 
         var ann = new AnnotationData
         {
@@ -603,7 +635,7 @@ public class MapSplitsInjectorTests
                 new() { Name = "stormveil_throne" },
                 new() { Name = "volcano_temple", DefeatFlag = 16000850 },
             },
-            Entrances = new List<AnnotationData.Entrance>(),
+            Entrances = [noxFront],
             Warps = new List<AnnotationData.Entrance>
             {
                 new()
@@ -623,9 +655,20 @@ public class MapSplitsInjectorTests
         // Godrick and Eiglay gates join existing fog.txt areas. One entrance
         // per fog and barrier; the arrival goes among the warps.
         Assert.Equal(fogTxtAreas + splits.Zones.Count, ann.Areas.Count);
-        Assert.Equal(splits.Fogs.Count + splits.Barriers.Count, ann.Entrances.Count);
+        Assert.Equal(1 + splits.Fogs.Count + splits.Barriers.Count, ann.Entrances.Count);
         Assert.Equal("ordina", Assert.Single(ann.Warps, w => w.ID == arrival.Id).BSide.Area);
         Assert.Equal("ordina", Assert.Single(ann.Warps, w => w.Name == "15002600").ASide.Area);
+        Assert.Equal("m60_49_39_00 m60_50_39_00", Assert.Single(ann.Areas, a => a.Name == waygate.Zone).Maps);
+        Assert.Equal(waygate.Zone, noxFront.ASide.Area);
+        Assert.False(noxFront.ASide.HasTag("open"));
+        Assert.Null(noxFront.ASide.Cond);
+        Assert.Equal("caelid_crypt_boss", noxFront.BSide.Area);
+        Assert.Equal("area", noxFront.BSide.BossTriggerName);
+        var selliaWaygate = Assert.Single(ann.Warps, w => w.ID == waygate.Id);
+        Assert.True(selliaWaygate.HasTag("selfwarp"));
+        Assert.Equal(waygate.Zone, selliaWaygate.ASide.Area);
+        Assert.Equal(waygate.Zone, selliaWaygate.BSide.Area);
+        Assert.Equal("m60_50_39_00", selliaWaygate.BSide.DestinationMap);
         var godrickBack = Assert.Single(ann.Entrances, e => e.Name == "AEG099_002_9104");
         Assert.Equal("stormveil_godrick", godrickBack.ASide.Area);
         Assert.Equal("area", godrickBack.ASide.BossDefeatName);

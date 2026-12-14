@@ -59,8 +59,11 @@ bside = { area = "enirilim_upper", text = "arriving at the Spiral Rise", exit = 
 - `[[zones]]`: a new `AreaData`/`AnnotationData.Area`. `name`/`map`/`display_name`
   map directly to their fog.txt equivalents; `tags` is optional (fog.txt areas
   with no tags parse as `null`, not `""`, so an empty `tags` list is treated
-  the same way on both sides). `split_from`/`cols` only drive the EnemyArea
-  split (see below) and are unrelated to the zone's existence as a graph node.
+  the same way on both sides). Use `additional_maps` for a zone spanning more
+  than one tile. `map` stays the primary map for arrivals and collision lists.
+  `split_from` names the source EnemyArea. An optional `open_fog` identifies
+  a vanilla fog by entity ID. The split takes over its open ASide from
+  `split_from` and clears that side's overworld condition.
 - `[[fogs]]`: a new fog gate. `id` is the MSB EntityID FogMod assigns to the
   `MakeFrom`-created asset; it must be outside vanilla `m20_01` ranges and
   outside FogMod's own range (>= 755890000, see `FOGMOD_ENTITY_BASE` in
@@ -203,8 +206,9 @@ FogRando attributed to an overlapping area (e.g. the Fort of Reprimand
 gatehouse trio under `scadualtus_high`). Unknown names or names whose
 EnemyLoc belongs to an unexpected area fail the build. Derive candidates
 with `game_inspect list-enemies` / `near` (cross-check each candidate's
-`AArea` in foglocations2.txt) and validate in-game. Python validates shape
-and both entry forms at cluster-gen time (strict parity with the C# loader).
+`AArea` in foglocations2.txt) and validate in-game. A `map/` prefix selects
+an additional map, for example `m60_50_39_00/c3810_9000`. Unqualified names
+refer to the primary map.
 
 ### `[[barriers]]`
 
@@ -260,11 +264,21 @@ warp becomes the zone's exit while its destination keeps its entry.
 Whatever gates the exit in game stays the exit's own vanilla event
 (Ordina's sending gate). Python also adds the arrival's id to the
 opensplit warp ids before `classify_fogs`. A third consumer,
-`tools/extract_fog_data.py` (`apply_split_arrivals`), mirrors the same two
+`tools/extract_fog_data.py` (`apply_map_splits`), mirrors the same two
 changes into `fog_data.json`, where `graph_export` resolves a numeric
 warp's map. Collisions: C# refuses an arrival whose name is taken in its
 map or whose `id` any entrance or warp already uses (the barriers' rule);
 Python, a name taken in any map.
+
+### `[[waygates]]`
+
+A waygate creates a physical `AEG099_510` sending gate from `make_from`. Its
+two sides belong to the same `zone`. FogMod uses a `fortressonly selfwarp
+legacy` warp, as in Redmane Castle. The DAG can use the waygate as either an
+arrival or a departure. The entry specifies `zone`, one of its terrain maps
+as `map`, a unique positive `id`, `text`, `make_from`, `exit_text` and
+`arrival_text`. `fog_data.json` records its actual map so that a waygate
+on a secondary tile resolves correctly.
 
 ## Two Injection Points
 
@@ -274,9 +288,9 @@ different mechanisms:
 
 | Consumer | Code | What it does |
 |----------|------|---------------|
-| Python cluster-gen | `tools/generate_clusters.py` (`load_map_splits`, `inject_map_splits`) | Adds an `AreaData` per `[[zones]]` entry, a `FogData` per `[[fogs]]` entry, tagged `["unique"]`, and an opensplit warp per `[[arrivals]]` entry to the parsed fog.txt structures before cluster flood-fill; validates `[[barriers]]` without injecting them. |
-| Python fog data | `tools/extract_fog_data.py` (`apply_split_arrivals`) | Adds a warp entry per `[[arrivals]]` entry to `fog_data.json` and moves its exit warp's ASide into the split zone. |
-| C# FogModWrapper | `MapSplitsLoader` (`writer/FogModWrapper.Core/`) + `MapSplitsInjector` (`writer/FogModWrapper/FogGraph/`) | Adds an `AnnotationData.Area` and an **untagged**, ordinary two-sided `AnnotationData.Entrance` (both `ASide` and `BSide` populated, `Tags = null`) directly into FogMod's `AnnotationData`, before `Graph.Construct` runs (`LoadInputsPhase`, right after `OpenSplitInjector.Apply`); also the barriers' ignored `norandom` entrances and the arrivals' opensplit warps. |
+| Python cluster-gen | `tools/generate_clusters.py` (`load_map_splits`, `inject_map_splits`) | Adds zones, unique fogs, opensplit arrivals and waygates to the parsed fog.txt structures before cluster flood-fill. Validates `[[barriers]]` without injecting them. |
+| Python fog data | `tools/extract_fog_data.py` (`apply_map_splits`) | Exports synthetic arrivals and waygates to `fog_data.json` and updates the zone of each reassigned fog side. |
+| C# FogModWrapper | `MapSplitsLoader` (`writer/FogModWrapper.Core/`) + `MapSplitsInjector` (`writer/FogModWrapper/FogGraph/`) | Adds zones, untagged two-sided fogs, `norandom` barriers, opensplit arrivals and selfwarp waygates to FogMod's `AnnotationData` before `Graph.Construct` runs (`LoadInputsPhase`, right after `OpenSplitInjector.Apply`). |
 
 The asymmetry is deliberate and matters:
 
@@ -1034,6 +1048,28 @@ in game with seed 20261213 (a short Chapel, Ordina, Godrick route: three
 layers, one path, `zones = ["ordina"]`, `stormveil_godrick` as the only final
 boss candidate, item randomizer and care package off).
 
+## The Sellia Instance
+
+The `caelid_sellia` legacy dungeon covers two adjacent tiles. On
+`m60_49_39_00`, it uses the town side of Nox Duo's existing front fog
+(`AEG099_002_9000`, entity `1049391800`). Nox Duo keeps the arena side.
+On `m60_50_39_00`, Sellia uses the synthetic waygate `1050391960` near
+Church of the Plague, facing north along the path. The tagged EnemyLocs on
+both tiles use Sellia's tier.
+
+`SelliaSeals` sets `1049390200`, `1049390201`, `1050390200` and
+`1050390201` in their owning map constructors when Sellia is selected.
+The third flag mirrors the first brazier's state on the east tile. It is
+set directly because the brazier event skips its flag writes when its
+own flag is already set. The wrapper ships both tiles' EMEVDs before
+applying the flags, including when FogMod supplies only an arrival on
+one tile.
+
+Generate the validation route with `tools/sellia_validate.toml`. Seed
+`20261214` enters through the Nox fog and exits through the waygate.
+Seed `20261217` takes the reverse route. Check the seals, the waygate
+landing and the traversal on a fresh character.
+
 ## Reference points
 
 - `data/map_splits.toml`: source of truth for the supplement (zones, fogs,
@@ -1051,10 +1087,10 @@ boss candidate, item randomizer and care package off).
   `_filter_exits_by_proximity`/`fog_matches_spec` (`speedfog/clusters.py`)
   for how `proximity_groups` fog_id specs match both a gate's `aside` and
   `bside` instances.
-- `tools/extract_fog_data.py`: `apply_split_arrivals` (arrivals in
-  `fog_data.json`).
+- `tools/extract_fog_data.py`: `apply_map_splits` (arrivals, waygates and
+  fog side reassignments in `fog_data.json`).
 - `writer/FogModWrapper.Core/MapSplitsLoader.cs`: TOML reader (`SplitZone`,
-  `SplitFog`, `SplitBarrier`, `SplitArrival` records).
+  `SplitFog`, `SplitBarrier`, `SplitArrival`, `SplitWaygate` records).
 - `writer/FogModWrapper/FogGraph/MapSplitsInjector.cs`: `Apply` (Areas/Entrances,
   `BossDefeatName` mirroring for boss-area sides, barriers, arrivals),
   `SplitEnemyAreas` (EnemyArea split), `InjectShowSfx` (fog-wall mist).
