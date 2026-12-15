@@ -1058,17 +1058,17 @@ The synthetic waygate `1050391960` sits inside Church of the Plague on
 and return point are on the grace side. The tagged EnemyLocs in
 `m60_49_39_00` and `m60_50_39_00` use Sellia's tier.
 
-`SelliaSeals` sets `1049390200`, `1049390201`, `1050390200` and
-`1050390201` in their owning map constructors when Sellia is selected.
-The third flag mirrors the first brazier's state on the east tile. It is
-set directly because the brazier event skips its flag writes when its
-own flag is already set. The wrapper ships the two seal tiles' EMEVDs
-before applying the flags.
+`SelliaSeals` sets the Nox brazier flag `1049390201` in the
+`m60_49_39_00` constructor when Sellia is selected. Event `1049392301`
+then opens seal `1049391651` in front of the boss fog. The remaining
+braziers still unlock the three chest barriers and the usual path
+to Church of the Plague.
 
 Generate the validation route with `tools/sellia_validate.toml`. Seed
 `20261214` enters through the Nox fog and exits through the waygate.
-Seed `20261217` takes the reverse route. Check the seals, the waygate
-landing and the traversal on a fresh character.
+Seed `20261217` takes the reverse route. On a fresh character, check that
+the Nox seal starts open and the uphill seal opens after lighting its
+brazier.
 
 ## Reference points
 

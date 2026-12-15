@@ -4,27 +4,15 @@ internal static class SelliaSeals
 {
     public const string Zone = "caelid_sellia";
     private const string WestMap = "m60_49_39_00";
-    private const string EastMap = "m60_50_39_00";
+    private const int NoxBrazierFlag = 1049390201;
 
-    public static void Open(string modDir, string vanillaDir, string? mergeDir)
+    public static void OpenNoxSeal(string modDir, string vanillaDir, string? mergeDir)
     {
-        string[] maps = [WestMap, EastMap];
-        // A waygate used only for arrival may leave its tile without an
-        // EMEVD override. Ship both constructors before setting the flags.
-        VanillaMapPinner.Pin(modDir, vanillaDir, maps, mergeDir);
-        foreach (var map in maps)
-        {
-            if (!File.Exists(Path.Combine(modDir, "event", $"{map}.emevd.dcx")))
-                throw new InvalidDataException($"Sellia: cannot open seals without the events for {map}");
-        }
+        VanillaMapPinner.Pin(modDir, vanillaDir, [WestMap], mergeDir);
+        if (!File.Exists(Path.Combine(modDir, "event", $"{WestMap}.emevd.dcx")))
+            throw new InvalidDataException($"Sellia: cannot open the Nox seal without the events for {WestMap}");
 
-        StartupFlagInjector.Inject(modDir,
-        [
-            (WestMap, 1049390200, true),
-            (WestMap, 1049390201, true),
-            // The western brazier also sets 1050390200 for its eastern seals.
-            (EastMap, 1050390200, true),
-            (EastMap, 1050390201, true),
-        ]);
+        // Event 1049392301 uses this brazier flag to open seal 1049391651.
+        StartupFlagInjector.Inject(modDir, [(WestMap, NoxBrazierFlag, true)]);
     }
 }
