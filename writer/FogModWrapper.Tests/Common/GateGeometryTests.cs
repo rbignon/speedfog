@@ -246,8 +246,32 @@ public class GateGeometryTests
     [Fact]
     public void FindGateAsset_WarpWithoutAnchorData_ReturnsNull()
     {
+        // Neither field: the shape of a map-splits arrival such as Ordina's
+        // 1048571960 (the lookup leaves those out).
         var msb = MakeMsb(MakeAsset("AEG099_510_9000", "AEG099_510", 1048571500, Vector3.Zero));
-        Assert.Null(GateGeometry.FindGateAsset(msb, "755894520", NoAnchor));
+        Assert.Null(GateGeometry.FindGateAsset(msb, "1048571960", NoAnchor));
+    }
+
+    [Fact]
+    public void FindGateAsset_NameAndEntityIdComeBeforeTheWarpAnchor()
+    {
+        var anchor = MakeAsset("AEG099_510_9000", "AEG099_510", 1048571500, Vector3.Zero);
+        var warp = new GateGeometry.WarpAnchor(1048571500, null, null, null);
+        var named = MakeAsset("15002600", "AEG099_090", 1, Vector3.One);
+        Assert.Same(named, GateGeometry.FindGateAsset(MakeMsb(anchor, named), "15002600", warp));
+        var byId = MakeAsset("AEG099_065_9000", "AEG099_065", 15002600, Vector3.One);
+        Assert.Same(byId, GateGeometry.FindGateAsset(MakeMsb(anchor, byId), "15002600", warp));
+    }
+
+    [Fact]
+    public void FindGateAsset_MakeFromComesBeforeLocation()
+    {
+        // FogMod builds the MakeFrom asset in place of any Location asset.
+        var pos = new Vector3(22.162f, 160.862f, 123.736f);
+        var location = MakeAsset("AEG099_510_9000", "AEG099_510", 1050391500, Vector3.Zero);
+        var built = MakeAsset("AEG099_510_9500", "AEG099_510", 755890123, pos);
+        var warp = new GateGeometry.WarpAnchor(1050391500, "AEG099_510", pos, null);
+        Assert.Same(built, GateGeometry.FindGateAsset(MakeMsb(location, built), "1050391960", warp));
     }
 
     [Fact]
@@ -292,20 +316,26 @@ public class GateGeometryTests
                 },
                 new()
                 {
-                    Name = "1048571960", ID = 1048571960, Area = "m60_48_57_00", Location = 1048571500,
+                    // Made up: no fog.txt warp but a return portal has a
+                    // CustomWarp today; another warp's is not its front.
+                    Name = "99990000", ID = 99990000, Area = "m30_00_00_00", Location = 30001500,
+                    Tags = "unique",
+                    ASide = new AnnotationData.Side
+                    {
+                        Area = "a", CustomWarp = "m30_00_00_00 1.0 2.0 3.0 45.0",
+                    },
+                    BSide = new AnnotationData.Side { Area = "b" },
+                },
+                new()
+                {
+                    // A map-splits arrival (MapSplitsInjector): no Location, no MakeFrom.
+                    Name = "1048571960", ID = 1048571960, Area = "m60_48_57_00",
                     Tags = "opensplit",
                     ASide = new AnnotationData.Side
                     {
                         Area = "snowfield", CustomWarp = "m60_48_57_00 1.0 2.0 3.0 45.0",
                     },
                     BSide = new AnnotationData.Side { Area = "ordina" },
-                },
-                new()
-                {
-                    Name = "755894520", ID = 755894520, Area = "m30_00_00_00",
-                    Tags = "crawlonly selfwarp dungeon catacomb catacombonly",
-                    ASide = new AnnotationData.Side { Area = "a" },
-                    BSide = new AnnotationData.Side { Area = "b" },
                 },
             },
         };
@@ -330,8 +360,8 @@ public class GateGeometryTests
         // A return portal's CustomWarp yaw is an arrival rotation, which faces
         // away from the arena: the portal's front is that yaw plus 180.
         Assert.Equal(318.458f, lookup["m41_02_00_00_41022890"].FrontYaw!.Value, 3);
-        Assert.Null(lookup["m60_48_57_00_1048571960"].FrontYaw);
-        Assert.False(lookup.ContainsKey("m30_00_00_00_755894520"));
+        Assert.Null(lookup["m30_00_00_00_99990000"].FrontYaw);
+        Assert.False(lookup.ContainsKey("m60_48_57_00_1048571960"));
     }
 
     [Fact]

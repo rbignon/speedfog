@@ -92,7 +92,9 @@ markers (about 18% of all connections over
 
 `GateGeometry.BuildWarpAnchorLookup` reads `Location`, `MakeFrom` and the
 return portal front (below) from `ann.Warps`, after `MapSplitsInjector` added
-its waygates and arrivals. A gate with no anchor logs `Gate asset '<name>' not
+its waygates and arrivals. `DeathMarkerInjector.Inject` builds it only past the
+death flag check, so a seed without markers never parses those fields (a
+malformed one throws). A gate with no anchor logs `Gate asset '<name>' not
 found` and gets no markers.
 
 ### Visibility: SFX, not the asset model
@@ -158,11 +160,14 @@ above FogMod's range, avoiding collisions without needing to scan MSBs.
 
 Maps are processed in parallel (independent MSB/EMEVD files), so entity IDs and
 event IDs are pre-partitioned per map by `PlanAllocations()` in map order: one
-entity ID per spec, one event slot per distinct death flag. Specs skipped at
-injection time (missing gate assets) leave unused gaps in the map's block; the
-IDs stay deterministic regardless of thread scheduling. The event budget
-(`SpeedFogIds.DeathMarkerEvents`) is checked upfront against the summed upper
-bounds.
+entity ID per spec, one event slot per distinct death flag. Within a map, the
+markers take the IDs and part names in spec order, the specs without a warp
+anchor (fog gates) before the others (`CollectExitGatesByMap`), so a map's fog
+gate markers keep the IDs and names they would have without its warp exits.
+Specs skipped at injection time (missing gate assets) leave unused gaps in the
+map's block; the IDs stay deterministic regardless of thread scheduling. The
+event budget (`SpeedFogIds.DeathMarkerEvents`) is checked upfront against the
+summed upper bounds.
 
 ### Position Offsets (ASide/BSide)
 
@@ -212,6 +217,17 @@ Halloween ambient spawns, can reuse them; see
 Bloodstains are spread across a 120-degree arc on the approach side, split into
 3 x 40-degree sectors. Each bloodstain gets a random angle within its sector and
 a random radius (1.5-3m).
+
+Several exits can share one anchor: fog.txt gives an evergaol's entry warp and
+its return the same stone as `Location` (10 evergaols and Ordina's), likewise
+the Fell Twins' and Fortissax's entry and return warps, and the Grand Lift of
+Rold's two destinations one lift. Drawn separately, their markers would land
+on the same three spots. An arc is one anchor asset (position, yaw, seed) and
+one arc center; the n exits sharing one split it into 3n sectors, tier t of
+exit i in sector t*n + i (`DeathMarkerInjector.PlanMarkerPositions`), and a
+lone exit keeps its 3 sectors and its positions. The case is latent today: no
+cluster of `clusters.json` has both warps of such a pair among its exits (only
+Ordina Evergaol's return and the Fell Twins' entry are exits at all).
 
 Offsets are computed in local space (relative to the gate's facing) then rotated
 to world space by the gate's Y rotation. If a gate is not found in the fog.txt

@@ -1,4 +1,5 @@
 using System.Numerics;
+using FogMod;
 using FogModWrapper.Common;
 using FogModWrapper.Models;
 using SoulsFormats;
@@ -60,8 +61,9 @@ public static class DeathMarkerInjector
     /// and warps. Requires deathFlags to be non-empty; returns immediately otherwise.
     /// Each bloodstain is controlled by a per-cluster death flag via a dedicated
     /// EMEVD event. gateSides maps gate FullName to (ASideArea, BSideArea) from
-    /// fog.txt, used to determine which side of the gate the bloodstains are on;
-    /// warpAnchors maps a warp's FullName to where its asset is.
+    /// fog.txt, used to determine which side of the gate the bloodstains are on.
+    /// The warp anchors (where each warp's asset is) are read from ann only
+    /// past the death flag check, so a seed without markers never parses them.
     /// Maps are processed in parallel (independent MSB/EMEVD files); entity and
     /// event IDs are pre-partitioned per map so the output stays deterministic.
     /// </summary>
@@ -71,7 +73,7 @@ public static class DeathMarkerInjector
         Dictionary<string, string> eventMap,
         Dictionary<string, List<int>> deathFlags,
         Dictionary<string, (string ASideArea, string BSideArea)> gateSides,
-        Dictionary<string, GateGeometry.WarpAnchor> warpAnchors)
+        AnnotationData ann)
     {
         if (deathFlags.Count == 0)
         {
@@ -80,6 +82,7 @@ public static class DeathMarkerInjector
         }
 
         Console.WriteLine("Injecting death markers at exit gates...");
+        var warpAnchors = GateGeometry.BuildWarpAnchorLookup(ann);
 
         var specsByMap = CollectExitGatesByMap(connections, eventMap, deathFlags, gateSides, warpAnchors);
         var work = specsByMap.ToList();
@@ -104,6 +107,68 @@ public static class DeathMarkerInjector
         });
 
         Console.WriteLine($"  Placed {totalAssets} bloodstain markers across {totalMaps} maps");
+    }
+
+    /// <summary>
+    /// An exit gate whose anchor asset was found: where its markers go around
+    /// (the asset's position in the exit's map, its yaw, its entity ID as the
+    /// placement seed) and its specs.
+    /// </summary>
+    internal sealed record AnchoredGate(
+        string PartName, Vector3 Position, float Yaw, uint SeedId, IReadOnlyList<BloodstainSpec> Specs);
+
+    // One arc of markers: an anchor asset (position, yaw, seed) and an arc center.
+    private readonly record struct ArcKey(Vector3 Position, float Yaw, uint Seed, float Center);
+
+    /// <summary>
+    /// The position of every spec's marker, per gate and in spec order. An arc
+    /// is one anchor asset (position, yaw and seed) and one arc center, so a
+    /// gate exited from both sides has two; each arc has 3 sectors per exit
+    /// drawn on it: a lone exit keeps the 3 x 40-degree arc, and the n exits
+    /// anchored on one asset (an evergaol's entry warp and its return, the
+    /// Grand Lift of Rold's two destinations) split one arc of 3n sectors, tier
+    /// t of exit i in sector t*n + i, instead of drawing the same three spots.
+    /// </summary>
+    internal static Vector3[][] PlanMarkerPositions(IReadOnlyList<AnchoredGate> gates)
+    {
+        ArcKey Arc(AnchoredGate gate, BloodstainSpec spec) =>
+            new(gate.Position, gate.Yaw, gate.SeedId, GateGeometry.ArcCenterDeg(spec.IsASide, gate.Yaw, spec.Warp));
+
+        var exitsByArc = new Dictionary<ArcKey, List<string>>();
+        foreach (var gate in gates)
+        {
+            foreach (var spec in gate.Specs)
+            {
+                var arc = Arc(gate, spec);
+                if (!exitsByArc.TryGetValue(arc, out var exits))
+                    exitsByArc[arc] = exits = new List<string>();
+                if (!exits.Contains(gate.PartName))
+                    exits.Add(gate.PartName);
+            }
+        }
+
+        var offsetsByArc = new Dictionary<ArcKey, Vector3[]>();
+        var positions = new Vector3[gates.Count][];
+        for (int g = 0; g < gates.Count; g++)
+        {
+            var gate = gates[g];
+            positions[g] = new Vector3[gate.Specs.Count];
+            for (int s = 0; s < gate.Specs.Count; s++)
+            {
+                var arc = Arc(gate, gate.Specs[s]);
+                var exits = exitsByArc[arc];
+                if (!offsetsByArc.TryGetValue(arc, out var offsets))
+                {
+                    offsets = GateGeometry.GenerateArcOffsets(
+                        arc.Seed, arc.Yaw, arc.Center,
+                        BLOODSTAINS_PER_GATE * exits.Count, MIN_RADIUS, MAX_RADIUS, Y_OFFSET);
+                    offsetsByArc[arc] = offsets;
+                }
+                int sector = (gate.Specs[s].TierIndex % BLOODSTAINS_PER_GATE) * exits.Count + exits.IndexOf(gate.PartName);
+                positions[g][s] = gate.Position + offsets[sector];
+            }
+        }
+        return positions;
     }
 
     internal sealed record MapAllocation(string MapId, uint EntityIdBase, int EventOffsetBase);
@@ -144,7 +209,11 @@ public static class DeathMarkerInjector
     /// <summary>
     /// One spec per (exit gate, death flag tier) of the connections whose
     /// destination cluster has death flags, grouped by the exit gate's map.
-    /// A warp exit's spec carries its fog.txt anchor.
+    /// A warp exit's spec carries its fog.txt anchor. Within a map, the specs
+    /// without a warp anchor (fog gates) come before the others (each kind in
+    /// connection order): markers take the map's entity IDs and part names in
+    /// spec order, so the warp markers never renumber the fog gate markers a
+    /// map would have without them.
     /// </summary>
     internal static Dictionary<string, List<BloodstainSpec>> CollectExitGatesByMap(
         List<Connection> connections,
@@ -182,7 +251,8 @@ public static class DeathMarkerInjector
             }
         }
 
-        return result;
+        // OrderBy is stable: each kind keeps its connection order.
+        return result.ToDictionary(kv => kv.Key, kv => kv.Value.OrderBy(s => s.Warp != null).ToList());
     }
 
     /// <summary>
@@ -214,10 +284,10 @@ public static class DeathMarkerInjector
 
         MsbHelper.EnsureAssetModel(msb, BLOODSTAIN_MODEL);
 
-        // Group specs by part name to share the DeepCopy workaround per gate asset
-        var specsByPart = specs.GroupBy(s => s.PartName);
-
-        foreach (var group in specsByPart)
+        // Resolve every exit gate's anchor first: the marker positions of exits
+        // anchored on the same asset depend on each other.
+        var gates = new List<AnchoredGate>();
+        foreach (var group in specs.GroupBy(s => s.PartName))
         {
             var partName = group.Key;
             var partSpecs = group.ToList();
@@ -239,19 +309,19 @@ public static class DeathMarkerInjector
                 log($"  Warning: Gate asset '{partName}' not found in {mapId} MSB, skipping");
                 continue;
             }
+            gates.Add(new AnchoredGate(partName, gatePosition, gateAsset.Rotation.Y, gateAsset.EntityID, partSpecs));
+        }
 
-            var baseAsset = FindNearestVanillaAsset(msb, gatePosition);
+        var positions = PlanMarkerPositions(gates);
+        for (int g = 0; g < gates.Count; g++)
+        {
+            var gate = gates[g];
+            var baseAsset = FindNearestVanillaAsset(msb, gate.Position);
             if (baseAsset == null)
             {
                 log($"  Warning: No vanilla asset to clone from in {mapId} MSB, skipping");
                 continue;
             }
-
-            // Offsets per arc center. A gate exited from both sides in different
-            // connections needs bloodstains on both sides (180 on the ASide, 0 on
-            // the BSide); a warp's arc faces the asset's front. Fog gates compute
-            // the same two arrays as before.
-            var offsetsByCenter = new Dictionary<float, Vector3[]>();
 
             // No save/restore needed around the clone batch: Part.DeepCopy
             // clones EntityGroupIDs, Asset.DeepCopyTo reassigns the SOURCE's
@@ -260,26 +330,16 @@ public static class DeathMarkerInjector
             // referenced by the base), UnkT54PartName is an immutable string
             // reference, and the Unk1 group arrays are detached per clone by
             // DetachVisibilityGroups.
-            foreach (var spec in partSpecs)
+            for (int i = 0; i < gate.Specs.Count; i++)
             {
-                float arcCenter = GateGeometry.ArcCenterDeg(
-                    spec.IsASide, gateAsset.Rotation.Y, spec.Warp);
-                if (!offsetsByCenter.TryGetValue(arcCenter, out var offsets))
-                {
-                    offsets = GateGeometry.GenerateArcOffsets(
-                        gateAsset.EntityID, gateAsset.Rotation.Y, arcCenter,
-                        BLOODSTAINS_PER_GATE, MIN_RADIUS, MAX_RADIUS, Y_OFFSET);
-                    offsetsByCenter[arcCenter] = offsets;
-                }
-                var offset = offsets[spec.TierIndex % 3];
-
+                var spec = gate.Specs[i];
                 var bloodstain = (MSBE.Part.Asset)baseAsset.DeepCopy();
                 MsbHelper.DetachVisibilityGroups(bloodstain);
                 bloodstain.ModelName = BLOODSTAIN_MODEL;
                 bloodstain.Name = MsbHelper.GeneratePartName(
                     msb.Parts.Assets.Select(a => a.Name), BLOODSTAIN_MODEL);
                 MsbHelper.SetNameIdent(bloodstain);
-                bloodstain.Position = gatePosition + offset;
+                bloodstain.Position = positions[g][i];
                 bloodstain.Rotation = new Vector3(0f, 0f, 0f);
                 bloodstain.EntityID = nextEntityId;
                 bloodstain.AssetSfxParamRelativeID = -1;

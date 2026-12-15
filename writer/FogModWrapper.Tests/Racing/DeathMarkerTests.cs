@@ -1,4 +1,5 @@
 using System.Numerics;
+using FogMod;
 using FogModWrapper.Common;
 using FogModWrapper.Models;
 using FogModWrapper.Racing;
@@ -231,5 +232,136 @@ public class DeathMarkerTests
         Assert.Equal(6, map.Count);
         Assert.All(map.Where(s => s.DeathFlag <= 3), s => Assert.True(s.IsASide));
         Assert.All(map.Where(s => s.DeathFlag >= 4), s => Assert.False(s.IsASide));
+    }
+
+    [Fact]
+    public void CollectExitGatesByMap_PutsFogGatesBeforeWarps()
+    {
+        // A map's markers take its entity IDs and part names in spec order:
+        // fog gates first, so a warp exit added to a map never renumbers the
+        // fog gate markers it already had.
+        const string ordinaFog = "m60_48_57_00_AEG099_001_9000";
+        var connections = new List<Connection>
+        {
+            Exit("ordina", OrdinaSendingGate, 100),
+            Exit("ordina", ordinaFog, 101),
+        };
+        var eventMap = new Dictionary<string, string> { ["100"] = "c1", ["101"] = "c2" };
+        var deathFlags = new Dictionary<string, List<int>>
+        {
+            ["c1"] = new() { 1, 2, 3 },
+            ["c2"] = new() { 4, 5, 6 },
+        };
+        var warpAnchors = new Dictionary<string, GateGeometry.WarpAnchor>
+        {
+            [OrdinaSendingGate] = new(1048571500, null, null, null),
+        };
+
+        var specs = DeathMarkerInjector.CollectExitGatesByMap(
+            connections, eventMap, deathFlags, new Dictionary<string, (string, string)>(), warpAnchors);
+
+        Assert.Equal(
+            new[] { "AEG099_001_9000", "AEG099_001_9000", "AEG099_001_9000", "15002600", "15002600", "15002600" },
+            specs["m60_48_57_00"].Select(s => s.PartName));
+        Assert.Equal(new[] { 4, 5, 6, 1, 2, 3 }, specs["m60_48_57_00"].Select(s => s.DeathFlag));
+    }
+
+    // --- Marker positions ---
+
+    private static List<DeathMarkerInjector.BloodstainSpec> Tiers(
+        string partName, int firstFlag, GateGeometry.WarpAnchor? warp, bool isASide = false) =>
+        Enumerable.Range(0, 3)
+            .Select(t => new DeathMarkerInjector.BloodstainSpec(partName, firstFlag + t, t, isASide, warp))
+            .ToList();
+
+    private static IEnumerable<Vector3> LoneArc(Vector3 position, uint seed, float yaw, float center) =>
+        GateGeometry.GenerateArcOffsets(seed, yaw, center, 3, 1.5f, 3.0f, 0.13f).Select(o => position + o);
+
+    [Fact]
+    public void PlanMarkerPositions_LoneGateKeepsItsThreeSectorArc()
+    {
+        var position = new Vector3(10f, 5f, -20f);
+        var gate = new DeathMarkerInjector.AnchoredGate(
+            "AEG099_002_9000", position, 30f, 755890001, Tiers("AEG099_002_9000", 1, null));
+
+        var positions = DeathMarkerInjector.PlanMarkerPositions(new[] { gate });
+
+        // The arc every fog gate had before warps got markers: 3 sectors,
+        // seeded on the gate's entity ID, 1.5-3 m, 0.13 m up.
+        Assert.Equal(LoneArc(position, 755890001, 30f, 0f), positions.Single());
+    }
+
+    [Fact]
+    public void PlanMarkerPositions_GateExitedFromBothSidesKeepsTwoArcs()
+    {
+        // About 15 fog gates per seed are exits from both of their areas: one
+        // arc per side, each the lone 3-sector arc.
+        var position = new Vector3(10f, 5f, -20f);
+        var specs = Tiers("AEG099_002_9000", 1, null, isASide: true)
+            .Concat(Tiers("AEG099_002_9000", 4, null, isASide: false)).ToList();
+        var gate = new DeathMarkerInjector.AnchoredGate("AEG099_002_9000", position, 30f, 755890001, specs);
+
+        var positions = DeathMarkerInjector.PlanMarkerPositions(new[] { gate }).Single();
+
+        Assert.Equal(LoneArc(position, 755890001, 30f, 180f), positions.Take(3));
+        Assert.Equal(LoneArc(position, 755890001, 30f, 0f), positions.Skip(3));
+    }
+
+    [Fact]
+    public void PlanMarkerPositions_DifferentAssetsAtOnePositionKeepTheirOwnArcs()
+    {
+        // Only exits anchored on one asset share an arc: two assets that
+        // happen to sit at the same spot keep their own yaw and seed.
+        var position = new Vector3(1f, 2f, 3f);
+        var first = new DeathMarkerInjector.AnchoredGate(
+            "AEG099_001_9000", position, 0f, 755890001, Tiers("AEG099_001_9000", 1, null));
+        var second = new DeathMarkerInjector.AnchoredGate(
+            "AEG099_001_9001", position, 90f, 755890002, Tiers("AEG099_001_9001", 4, null));
+
+        var positions = DeathMarkerInjector.PlanMarkerPositions(new[] { first, second });
+
+        Assert.Equal(LoneArc(position, 755890001, 0f, 0f), positions[0]);
+        Assert.Equal(LoneArc(position, 755890002, 90f, 0f), positions[1]);
+    }
+
+    [Fact]
+    public void PlanMarkerPositions_ExitsSharingAnAssetSplitTheArc()
+    {
+        // An evergaol's stone is the Location of both its entry warp and its
+        // return: the two exits would draw the same three spots. They split one
+        // arc of six 20-degree sectors instead, tier t of exit i in sector 2t + i.
+        var stone = new GateGeometry.WarpAnchor(1042371805, null, null, null);
+        var entry = new DeathMarkerInjector.AnchoredGate(
+            "1042372805", Vector3.Zero, 0f, 1042371805, Tiers("1042372805", 1, stone));
+        var back = new DeathMarkerInjector.AnchoredGate(
+            "1042372806", Vector3.Zero, 0f, 1042371805, Tiers("1042372806", 4, stone));
+
+        var positions = DeathMarkerInjector.PlanMarkerPositions(new[] { entry, back });
+
+        // Yaw 0 and arc center 0: the arc spans -60 to +60 degrees around +Z.
+        static int Sector(Vector3 p) =>
+            (int)MathF.Floor((MathF.Atan2(p.X, p.Z) * 180f / MathF.PI + 60f) / 20f);
+        Assert.Equal(new[] { 0, 2, 4 }, positions[0].Select(Sector));
+        Assert.Equal(new[] { 1, 3, 5 }, positions[1].Select(Sector));
+    }
+
+    [Fact]
+    public void Inject_WithoutDeathFlags_DoesNotReadWarps()
+    {
+        // The warp anchors are read only for a seed that places markers: a
+        // fog.txt warp the lookup cannot parse must not fail any other seed.
+        var ann = new AnnotationData
+        {
+            Entrances = new List<AnnotationData.Entrance>(),
+            Warps = new List<AnnotationData.Entrance>
+            {
+                new() { Name = "1", ID = 1, Area = "m60_00_00_00", MakeFrom = "AEG099_510 broken" },
+            },
+        };
+        Assert.Throws<InvalidDataException>(() => GateGeometry.BuildWarpAnchorLookup(ann));
+
+        DeathMarkerInjector.Inject(
+            "", "", new List<Connection>(), null!, new Dictionary<string, string>(),
+            new Dictionary<string, List<int>>(), new Dictionary<string, (string, string)>(), ann);
     }
 }
