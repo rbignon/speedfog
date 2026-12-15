@@ -1,5 +1,6 @@
 using System.Numerics;
 using FogModWrapper.Common;
+using FogModWrapper.Models;
 using FogModWrapper.Racing;
 using SoulsFormats;
 using Xunit;
@@ -166,5 +167,69 @@ public class DeathMarkerTests
     {
         Assert.Empty(DeathMarkerInjector.PlanAllocations(
             Array.Empty<(string, int, int)>()));
+    }
+
+    // --- Exit collection (warp exits carry their anchor) ---
+
+    private const string FogGate = "m10_00_00_00_AEG099_002_9000";
+    private const string OrdinaSendingGate = "m60_48_57_00_15002600";
+
+    private static Connection Exit(string exitArea, string exitGate, int flagId) =>
+        new() { ExitArea = exitArea, ExitGate = exitGate, EntranceArea = "next", EntranceGate = "m99_00_00_00_AEG099_001_9000", FlagId = flagId };
+
+    [Fact]
+    public void CollectExitGatesByMap_CarriesWarpAnchorAndSide()
+    {
+        var connections = new List<Connection>
+        {
+            Exit("stormveil", FogGate, 100),
+            Exit("ordina", OrdinaSendingGate, 101),
+        };
+        var eventMap = new Dictionary<string, string> { ["100"] = "c1", ["101"] = "c1" };
+        var deathFlags = new Dictionary<string, List<int>> { ["c1"] = new() { 1, 2, 3 } };
+        var gateSides = new Dictionary<string, (string, string)>
+        {
+            [FogGate] = ("stormveil", "limgrave"),
+            [OrdinaSendingGate] = ("ordina", "haligtree"),
+        };
+        var ordinaAnchor = new GateGeometry.WarpAnchor(1048571500, null, null, null);
+        var warpAnchors = new Dictionary<string, GateGeometry.WarpAnchor> { [OrdinaSendingGate] = ordinaAnchor };
+
+        var specs = DeathMarkerInjector.CollectExitGatesByMap(
+            connections, eventMap, deathFlags, gateSides, warpAnchors);
+
+        var fog = specs["m10_00_00_00"];
+        Assert.Equal(3, fog.Count);
+        Assert.All(fog, s => Assert.Null(s.Warp));
+        Assert.All(fog, s => Assert.True(s.IsASide));
+        var warp = specs["m60_48_57_00"];
+        Assert.Equal(3, warp.Count);
+        Assert.All(warp, s => Assert.Equal("15002600", s.PartName));
+        Assert.All(warp, s => Assert.Equal(ordinaAnchor, s.Warp));
+    }
+
+    [Fact]
+    public void CollectExitGatesByMap_SameGateBothSides_KeepsOwnSide()
+    {
+        var connections = new List<Connection>
+        {
+            Exit("zoneA", FogGate, 100),
+            Exit("zoneB", FogGate, 200),
+        };
+        var eventMap = new Dictionary<string, string> { ["100"] = "c1", ["200"] = "c2" };
+        var deathFlags = new Dictionary<string, List<int>>
+        {
+            ["c1"] = new() { 1, 2, 3 },
+            ["c2"] = new() { 4, 5, 6 },
+        };
+        var gateSides = new Dictionary<string, (string, string)> { [FogGate] = ("zoneA", "zoneB") };
+
+        var specs = DeathMarkerInjector.CollectExitGatesByMap(
+            connections, eventMap, deathFlags, gateSides, new Dictionary<string, GateGeometry.WarpAnchor>());
+
+        var map = specs["m10_00_00_00"];
+        Assert.Equal(6, map.Count);
+        Assert.All(map.Where(s => s.DeathFlag <= 3), s => Assert.True(s.IsASide));
+        Assert.All(map.Where(s => s.DeathFlag >= 4), s => Assert.False(s.IsASide));
     }
 }

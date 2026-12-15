@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Numerics;
 using FogMod;
+using SoulsFormats;
 
 namespace FogModWrapper.Common;
 
@@ -151,6 +153,163 @@ internal static class GateGeometry
         for (int i = 0; i < count; i++)
             yaws[i] = (float)(rng.NextDouble() * 360.0);
         return yaws;
+    }
+
+    /// <summary>
+    /// Where the asset of a fog.txt warp is, for content placed at a warp exit.
+    /// A warp is named after its arrival region, not after its asset: the asset
+    /// is the warp's <c>Location</c> (an entity ID in the warp's map), or, for a
+    /// warp FogMod builds itself, the <c>MakeFrom</c> model that FogMod places
+    /// at the <c>MakeFrom</c> position with an entity ID from its own counter
+    /// (GameDataWriterE.cs L634-676). <c>FrontYaw</c> is set only for a return
+    /// portal whose ASide has a <c>CustomWarp</c>: fog.txt turns those portals'
+    /// arrival, so the asset's rotation is not its front (see
+    /// <see cref="ArcCenterDeg"/>).
+    /// </summary>
+    internal sealed record WarpAnchor(
+        int Location, string? MakeFromModel, Vector3? MakeFromPosition, float? FrontYaw);
+
+    // A MakeFrom asset sits exactly at the parsed fog.txt position (FogMod
+    // writes the same float); the tolerance only absorbs rounding.
+    private const float MakeFromTolerance = 0.05f;
+
+    /// <summary>
+    /// Build a lookup mapping warp FullName ("{Area}_{Name}", as in graph.json
+    /// connections) to its <see cref="WarpAnchor"/>, for every fog.txt warp with
+    /// a <c>Location</c> or a <c>MakeFrom</c> (map-splits waygates included:
+    /// MapSplitsInjector adds them to <c>ann.Warps</c> before this runs).
+    /// </summary>
+    internal static Dictionary<string, WarpAnchor> BuildWarpAnchorLookup(AnnotationData ann)
+    {
+        var lookup = new Dictionary<string, WarpAnchor>();
+        foreach (var e in ann.Warps)
+        {
+            if (e.Location <= 0 && e.MakeFrom == null)
+                continue;
+
+            string? model = null;
+            Vector3? position = null;
+            if (e.MakeFrom != null)
+            {
+                // "<model> <base part> x y z yaw" (6 tokens) or with pitch/roll (8)
+                var tokens = SplitWarpField(e, e.MakeFrom, "MakeFrom");
+                model = tokens[0];
+                position = new Vector3(ParseFloat(tokens[2]), ParseFloat(tokens[3]), ParseFloat(tokens[4]));
+            }
+
+            float? frontYaw = null;
+            if (e.HasTag("backportal") && e.ASide?.CustomWarp != null)
+            {
+                // "<map> x y z yaw". The yaw stands in for FogRando's default
+                // arrival rotation, oppositeRotation(asset) (GameDataWriterE.cs
+                // L698-713), so the front is the opposite of it, as the asset's
+                // own rotation is the front of a portal without one.
+                frontYaw = ParseFloat(SplitWarpField(e, e.ASide.CustomWarp, "CustomWarp")[4]) + 180f;
+            }
+
+            lookup[$"{e.Area}_{e.Name}"] = new WarpAnchor(e.Location, model, position, frontYaw);
+        }
+
+        Console.WriteLine($"Warp anchor lookup: {lookup.Count} entries from fog.txt");
+        return lookup;
+    }
+
+    private static string[] SplitWarpField(AnnotationData.Entrance e, string value, string field)
+    {
+        var tokens = value.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (tokens.Length < 5)
+            throw new InvalidDataException($"Warp {e.Area}_{e.Name}: malformed {field} '{value}'");
+        return tokens;
+    }
+
+    private static float ParseFloat(string s) => float.Parse(s, CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Find the asset a gate's content is placed around: the asset named like
+    /// the gate (fog gates), else the asset whose entity ID is the gate name,
+    /// else, for a warp, its <see cref="WarpAnchor"/> asset (the MakeFrom asset
+    /// first, as FogMod builds one in place of any Location, then Location).
+    /// Null when nothing matches.
+    /// </summary>
+    internal static MSBE.Part.Asset? FindGateAsset(MSBE msb, string partName, WarpAnchor? warp)
+    {
+        var asset = msb.Parts.Assets.Find(a => a.Name == partName);
+        if (asset == null && uint.TryParse(partName, out uint entityId))
+            asset = msb.Parts.Assets.Find(a => a.EntityID == entityId);
+        if (asset != null || warp == null)
+            return asset;
+
+        if (warp.MakeFromPosition is Vector3 position)
+            return msb.Parts.Assets.Find(a =>
+                a.ModelName == warp.MakeFromModel
+                && Vector3.Distance(a.Position, position) < MakeFromTolerance);
+        if (warp.Location > 0)
+            return msb.Parts.Assets.Find(a => a.EntityID == (uint)warp.Location);
+        return null;
+    }
+
+    /// <summary>
+    /// The LOD parents of a small overworld tile (m60/m61, last field 00), in the
+    /// order FogRando searches them for a warp's Location asset: the _01 tile
+    /// (coordinates halved), then the _02 tile (quartered). Some Location assets
+    /// only exist there: Radahn's return portal (m60_52_38_00, asset in
+    /// m60_13_09_02), Fire Giant's warp, Ordina Evergaol's return. FogMod's
+    /// getAssetLocation and parentMap (GameDataWriterE.cs L5366, the former only
+    /// in IL). Empty for any other map.
+    /// </summary>
+    internal static string[] ParentTiles(string mapId)
+    {
+        var (area, x, z, _) = ParseTile(mapId);
+        if ((area != 60 && area != 61) || !mapId.EndsWith("_00", StringComparison.Ordinal))
+            return Array.Empty<string>();
+        return new[] { FormatTile(area, x / 2, z / 2, 1), FormatTile(area, x / 4, z / 4, 2) };
+    }
+
+    /// <summary>
+    /// Offset that moves a position from <paramref name="fromMap"/>'s coordinates
+    /// into <paramref name="toMap"/>'s, for two overworld tiles: FogMod's
+    /// getMapOffset (global origin of fromMap minus global origin of toMap,
+    /// EldenCoordinator.ToGlobalCoords). A tile of level L spans 2^L small tiles
+    /// and is centered 128 m (L=1) or 384 m (L=2) in; heights do not change.
+    /// </summary>
+    internal static Vector3 TileOffset(string fromMap, string toMap) =>
+        TileOrigin(fromMap) - TileOrigin(toMap);
+
+    private static Vector3 TileOrigin(string mapId)
+    {
+        var (_, x, z, level) = ParseTile(mapId);
+        int scale = 1 << level;
+        float center = level switch { 1 => 128f, 2 => 384f, _ => 0f };
+        return new Vector3(center + (x * scale - 16) * 256f, 0f, center + (z * scale - 16) * 256f);
+    }
+
+    private static (int Area, int X, int Z, int Level) ParseTile(string mapId)
+    {
+        var parts = mapId.TrimStart('m').Split('_');
+        if (parts.Length != 4)
+            throw new ArgumentException($"Invalid map id: {mapId}");
+        return (int.Parse(parts[0], CultureInfo.InvariantCulture), int.Parse(parts[1], CultureInfo.InvariantCulture),
+            int.Parse(parts[2], CultureInfo.InvariantCulture), int.Parse(parts[3], CultureInfo.InvariantCulture) % 10);
+    }
+
+    private static string FormatTile(int area, int x, int z, int level) =>
+        $"m{area:D2}_{x:D2}_{z:D2}_{level:D2}";
+
+    /// <summary>
+    /// Center of the arc of content placed around an exit gate, in degrees
+    /// relative to the asset's rotation (the <see cref="GenerateArcOffsets"/>
+    /// convention, FogRando's moveInDirection: yaw 0 is +Z). A fog gate follows
+    /// its side: 180 on the ASide, 0 on the BSide. A warp is used from its
+    /// front: the asset's own rotation (0), or <see cref="WarpAnchor.FrontYaw"/>
+    /// when fog.txt turns it. Survey of the 62 vanilla return portals with a
+    /// boss placed in their map: the boss lies within 90 degrees of that front
+    /// for 51, within 45 for 45 (docs/death-markers.md).
+    /// </summary>
+    internal static float ArcCenterDeg(bool isASide, float assetYaw, WarpAnchor? warp)
+    {
+        if (warp == null)
+            return isASide ? 180f : 0f;
+        return warp.FrontYaw is float front ? front - assetYaw : 0f;
     }
 
     /// <summary>

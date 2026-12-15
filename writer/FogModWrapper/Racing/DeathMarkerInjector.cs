@@ -7,17 +7,19 @@ using SoulsIds;
 namespace FogModWrapper.Racing;
 
 /// <summary>
-/// Places bloodstain visual markers near fog gates that lead to dangerous zones.
+/// Places bloodstain visual markers near the exits that lead to dangerous zones.
 ///
-/// Only exit gates (the fog the player sees before entering a zone) receive
-/// bloodstains, not entrance gates inside the destination zone. This gives a
-/// clear signal: "deaths have occurred beyond this fog gate".
+/// Only exit gates (the fog or warp the player sees before entering a zone)
+/// receive bloodstains, not entrance gates inside the destination zone. This
+/// gives a clear signal: "deaths have occurred beyond this exit". A warp exit
+/// (return portal, sending gate, coffin...) is anchored on its fog.txt asset
+/// through <see cref="GateGeometry.FindGateAsset"/>.
 ///
 /// Requires death flags (from racing mod). When deathFlags is empty, no
 /// bloodstains are placed. Each bloodstain is controlled by a per-cluster
 /// death flag via a dedicated EMEVD event that waits for the flag.
 ///
-/// For each fog gate, up to 3 AEG099_090 anchor assets are placed in a 120-degree
+/// For each exit gate, up to 3 AEG099_090 anchor assets are placed in a 120-degree
 /// arc in front of the gate, with a red glow SFX (DummyPoly 100, SfxID 42).
 /// See docs/death-markers.md for the full design.
 /// </summary>
@@ -34,37 +36,42 @@ public static class DeathMarkerInjector
 
     private static readonly int DEATH_MARKER_EVENT_BASE = SpeedFogIds.DeathMarkerEvents.Base;
 
-    private readonly struct BloodstainSpec
+    internal readonly struct BloodstainSpec
     {
         public readonly string PartName;
         public readonly int DeathFlag;
         public readonly int TierIndex;  // 0=low, 1=med, 2=high
         public readonly bool IsASide;   // true = approach from ASide (gate facing direction)
+        public readonly GateGeometry.WarpAnchor? Warp;  // fog.txt warp exits only
 
-        public BloodstainSpec(string partName, int deathFlag, int tierIndex, bool isASide)
+        public BloodstainSpec(
+            string partName, int deathFlag, int tierIndex, bool isASide, GateGeometry.WarpAnchor? warp)
         {
             PartName = partName;
             DeathFlag = deathFlag;
             TierIndex = tierIndex;
             IsASide = isASide;
+            Warp = warp;
         }
     }
 
     /// <summary>
-    /// Inject bloodstain visual markers at exit fog gates in the DAG.
-    /// Requires deathFlags to be non-empty; returns immediately otherwise.
+    /// Inject bloodstain visual markers at the exit gates of the DAG, fog gates
+    /// and warps. Requires deathFlags to be non-empty; returns immediately otherwise.
     /// Each bloodstain is controlled by a per-cluster death flag via a dedicated
     /// EMEVD event. gateSides maps gate FullName to (ASideArea, BSideArea) from
-    /// fog.txt, used to determine which side of the gate the bloodstains are on.
+    /// fog.txt, used to determine which side of the gate the bloodstains are on;
+    /// warpAnchors maps a warp's FullName to where its asset is.
     /// Maps are processed in parallel (independent MSB/EMEVD files); entity and
     /// event IDs are pre-partitioned per map so the output stays deterministic.
     /// </summary>
-    public static void Inject(
+    internal static void Inject(
         string modDir, string gameDir,
         List<Connection> connections, Events events,
         Dictionary<string, string> eventMap,
         Dictionary<string, List<int>> deathFlags,
-        Dictionary<string, (string ASideArea, string BSideArea)> gateSides)
+        Dictionary<string, (string ASideArea, string BSideArea)> gateSides,
+        Dictionary<string, GateGeometry.WarpAnchor> warpAnchors)
     {
         if (deathFlags.Count == 0)
         {
@@ -72,9 +79,9 @@ public static class DeathMarkerInjector
             return;
         }
 
-        Console.WriteLine("Injecting death markers at fog gates...");
+        Console.WriteLine("Injecting death markers at exit gates...");
 
-        var specsByMap = CollectExitGatesByMap(connections, eventMap, deathFlags, gateSides);
+        var specsByMap = CollectExitGatesByMap(connections, eventMap, deathFlags, gateSides, warpAnchors);
         var work = specsByMap.ToList();
         var plans = PlanAllocations(work.Select(kv =>
             (kv.Key, kv.Value.Count, kv.Value.Select(s => s.DeathFlag).Distinct().Count())));
@@ -134,11 +141,17 @@ public static class DeathMarkerInjector
         return plans;
     }
 
-    private static Dictionary<string, List<BloodstainSpec>> CollectExitGatesByMap(
+    /// <summary>
+    /// One spec per (exit gate, death flag tier) of the connections whose
+    /// destination cluster has death flags, grouped by the exit gate's map.
+    /// A warp exit's spec carries its fog.txt anchor.
+    /// </summary>
+    internal static Dictionary<string, List<BloodstainSpec>> CollectExitGatesByMap(
         List<Connection> connections,
         Dictionary<string, string> eventMap,
         Dictionary<string, List<int>> deathFlags,
-        Dictionary<string, (string ASideArea, string BSideArea)> gateSides)
+        Dictionary<string, (string ASideArea, string BSideArea)> gateSides,
+        Dictionary<string, GateGeometry.WarpAnchor> warpAnchors)
     {
         var result = new Dictionary<string, List<BloodstainSpec>>();
 
@@ -154,6 +167,7 @@ public static class DeathMarkerInjector
             // the destination zone.
             var (mapId, partName) = GateGeometry.ParseGateFullName(conn.ExitGate);
             bool isASide = GateGeometry.ResolveIsASide(conn.ExitGate, conn.ExitArea, gateSides);
+            var warp = warpAnchors.GetValueOrDefault(conn.ExitGate);
 
             if (!result.TryGetValue(mapId, out var specs))
             {
@@ -164,7 +178,7 @@ public static class DeathMarkerInjector
             for (int tier = 0; tier < flags.Count; tier++)
             {
                 if (!specs.Any(s => s.PartName == partName && s.DeathFlag == flags[tier]))
-                    specs.Add(new BloodstainSpec(partName, flags[tier], tier, isASide));
+                    specs.Add(new BloodstainSpec(partName, flags[tier], tier, isASide, warp));
             }
         }
 
@@ -208,31 +222,36 @@ public static class DeathMarkerInjector
             var partName = group.Key;
             var partSpecs = group.ToList();
 
-            var gateAsset = msb.Parts.Assets.Find(a => a.Name == partName);
-            if (gateAsset == null && uint.TryParse(partName, out uint entityIdLookup))
-                gateAsset = msb.Parts.Assets.Find(a => a.EntityID == entityIdLookup);
+            // Every spec of a part comes from the same exit gate FullName, so
+            // they share its warp anchor.
+            var warp = partSpecs[0].Warp;
+            var gateAsset = GateGeometry.FindGateAsset(msb, partName, warp);
+            var gatePosition = gateAsset?.Position ?? Vector3.Zero;
+            if (gateAsset == null && warp is { Location: > 0 }
+                && FindInParentTiles(gameDir, mapId, warp.Location) is { } found)
+            {
+                gateAsset = found.Asset;
+                gatePosition = found.Asset.Position + found.Offset;
+                log($"  Gate '{partName}' anchored on asset {warp.Location} of {found.ParentMap}");
+            }
             if (gateAsset == null)
             {
                 log($"  Warning: Gate asset '{partName}' not found in {mapId} MSB, skipping");
                 continue;
             }
 
-            var baseAsset = FindNearestVanillaAsset(msb, gateAsset.Position);
+            var baseAsset = FindNearestVanillaAsset(msb, gatePosition);
             if (baseAsset == null)
             {
                 log($"  Warning: No vanilla asset to clone from in {mapId} MSB, skipping");
                 continue;
             }
 
-            // Precompute offsets for both sides. A gate used as both entrance and exit
-            // in different connections may need bloodstains on different sides: the exit
-            // connection approaches from one zone, the entrance connection from another.
-            var offsetsASide = GateGeometry.GenerateArcOffsets(
-                gateAsset.EntityID, gateAsset.Rotation.Y, 180f,
-                BLOODSTAINS_PER_GATE, MIN_RADIUS, MAX_RADIUS, Y_OFFSET);
-            var offsetsBSide = GateGeometry.GenerateArcOffsets(
-                gateAsset.EntityID, gateAsset.Rotation.Y, 0f,
-                BLOODSTAINS_PER_GATE, MIN_RADIUS, MAX_RADIUS, Y_OFFSET);
+            // Offsets per arc center. A gate exited from both sides in different
+            // connections needs bloodstains on both sides (180 on the ASide, 0 on
+            // the BSide); a warp's arc faces the asset's front. Fog gates compute
+            // the same two arrays as before.
+            var offsetsByCenter = new Dictionary<float, Vector3[]>();
 
             // No save/restore needed around the clone batch: Part.DeepCopy
             // clones EntityGroupIDs, Asset.DeepCopyTo reassigns the SOURCE's
@@ -243,7 +262,15 @@ public static class DeathMarkerInjector
             // DetachVisibilityGroups.
             foreach (var spec in partSpecs)
             {
-                var offsets = spec.IsASide ? offsetsASide : offsetsBSide;
+                float arcCenter = GateGeometry.ArcCenterDeg(
+                    spec.IsASide, gateAsset.Rotation.Y, spec.Warp);
+                if (!offsetsByCenter.TryGetValue(arcCenter, out var offsets))
+                {
+                    offsets = GateGeometry.GenerateArcOffsets(
+                        gateAsset.EntityID, gateAsset.Rotation.Y, arcCenter,
+                        BLOODSTAINS_PER_GATE, MIN_RADIUS, MAX_RADIUS, Y_OFFSET);
+                    offsetsByCenter[arcCenter] = offsets;
+                }
                 var offset = offsets[spec.TierIndex % 3];
 
                 var bloodstain = (MSBE.Part.Asset)baseAsset.DeepCopy();
@@ -252,7 +279,7 @@ public static class DeathMarkerInjector
                 bloodstain.Name = MsbHelper.GeneratePartName(
                     msb.Parts.Assets.Select(a => a.Name), BLOODSTAIN_MODEL);
                 MsbHelper.SetNameIdent(bloodstain);
-                bloodstain.Position = gateAsset.Position + offset;
+                bloodstain.Position = gatePosition + offset;
                 bloodstain.Rotation = new Vector3(0f, 0f, 0f);
                 bloodstain.EntityID = nextEntityId;
                 bloodstain.AssetSfxParamRelativeID = -1;
@@ -344,6 +371,32 @@ public static class DeathMarkerInjector
     }
 
     // --- Helper methods ---
+
+    /// <summary>
+    /// A warp's Location asset that only exists in an LOD parent tile of the
+    /// warp's small overworld tile (Radahn's return portal, Fire Giant's warp),
+    /// with the offset that moves its position into the small tile's
+    /// coordinates; rotation is shared. FogMod's getAssetLocation does the same
+    /// search, in the same order. Null when no parent holds it.
+    /// Reads the game's copy, never the mod dir's: a parent tile can be another
+    /// map of this pass, written by its own worker at the same time (an
+    /// IOException on m60_13_13_02 with Fire Giant's warp), and the vanilla
+    /// asset's position is all that is needed.
+    /// </summary>
+    private static (MSBE.Part.Asset Asset, string ParentMap, Vector3 Offset)? FindInParentTiles(
+        string gameDir, string mapId, int location)
+    {
+        foreach (var parentMap in GateGeometry.ParentTiles(mapId))
+        {
+            var path = MsbHelper.FindMsbPath(gameDir, $"{parentMap}.msb.dcx");
+            if (path == null)
+                continue;
+            var asset = MSBE.Read(path).Parts.Assets.Find(a => a.EntityID == (uint)location);
+            if (asset != null)
+                return (asset, parentMap, GateGeometry.TileOffset(parentMap, mapId));
+        }
+        return null;
+    }
 
     private static MSBE.Part.Asset? FindNearestVanillaAsset(MSBE msb, Vector3 targetPos) =>
         MsbHelper.FindNearestVanilla(

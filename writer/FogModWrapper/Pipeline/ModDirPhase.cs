@@ -73,11 +73,13 @@ internal static class ModDirPhase
             TextTheme.Apply(theme, ctx.ModDir, ctx.Config.GameDir, ctx.Config.DataDir, bossNameIds);
         }
 
-        // Death markers at fog gates
+        // Death markers at fog gates and warp exits (a warp is anchored on its
+        // fog.txt Location or MakeFrom asset, see GateGeometry.FindGateAsset)
         ctx.GateSides = GateGeometry.BuildGateSideLookup(ctx.Ann);
+        var warpAnchors = GateGeometry.BuildWarpAnchorLookup(ctx.Ann);
         DeathMarkerInjector.Inject(
             ctx.ModDir, ctx.Config.GameDir, ctx.GraphData.Connections, ctx.Events,
-            ctx.GraphData.EventMap, ctx.GraphData.DeathFlags, ctx.GateSides);
+            ctx.GraphData.EventMap, ctx.GraphData.DeathFlags, ctx.GateSides, warpAnchors);
 
         // Plugin hook (Halloween ambient pass: gate decorations, greeters,
         // ambushes, jumpscare actors): MSB edits after the death markers and

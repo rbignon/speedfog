@@ -1,6 +1,9 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.Numerics;
+using FogMod;
 using FogModWrapper.Common;
+using SoulsFormats;
 using Xunit;
 
 namespace FogModWrapper.Tests.Common;
@@ -179,5 +182,208 @@ public class GateGeometryTests
         Assert.True(GateGeometry.ResolveIsASide("m10_00_00_00_AEG099_001_9000", "zoneA", sides));
         Assert.False(GateGeometry.ResolveIsASide("m10_00_00_00_AEG099_001_9000", "zoneB", sides));
         Assert.False(GateGeometry.ResolveIsASide("unknown_gate", "zoneA", sides));
+    }
+
+    // --- Warp anchors (death markers at warp exits) ---
+
+    private const string SelliaMakeFrom = "AEG099_510 AEG004_592_2008 22.162 160.862 123.736 -37.5";
+
+    private static MSBE.Part.Asset MakeAsset(string name, string model, uint entityId, Vector3 position) =>
+        new() { Name = name, ModelName = model, EntityID = entityId, Position = position };
+
+    private static MSBE MakeMsb(params MSBE.Part.Asset[] assets)
+    {
+        var msb = new MSBE();
+        msb.Parts.Assets.AddRange(assets);
+        return msb;
+    }
+
+    private static GateGeometry.WarpAnchor NoAnchor => new(0, null, null, null);
+
+    [Fact]
+    public void FindGateAsset_ByName()
+    {
+        var gate = MakeAsset("AEG099_002_9000", "AEG099_002", 755890001, Vector3.Zero);
+        var msb = MakeMsb(MakeAsset("AEG099_090_9000", "AEG099_090", 1, Vector3.One), gate);
+        Assert.Same(gate, GateGeometry.FindGateAsset(msb, "AEG099_002_9000", null));
+    }
+
+    [Fact]
+    public void FindGateAsset_ByEntityIdEqualToName()
+    {
+        var gate = MakeAsset("AEG099_065_9000", "AEG099_065", 30001800, Vector3.Zero);
+        var msb = MakeMsb(gate);
+        Assert.Same(gate, GateGeometry.FindGateAsset(msb, "30001800", null));
+    }
+
+    [Fact]
+    public void FindGateAsset_ByLocation()
+    {
+        // Ordina's sending gate: the warp is named after its arrival region
+        // (15002600), the asset is fog.txt's Location (1048571500).
+        var gate = MakeAsset("AEG099_510_9000", "AEG099_510", 1048571500, Vector3.Zero);
+        var msb = MakeMsb(gate);
+        var warp = new GateGeometry.WarpAnchor(1048571500, null, null, null);
+        Assert.Same(gate, GateGeometry.FindGateAsset(msb, "15002600", warp));
+        Assert.Null(GateGeometry.FindGateAsset(msb, "15002600", null));
+    }
+
+    [Fact]
+    public void FindGateAsset_ByMakeFromPosition()
+    {
+        // FogMod builds a MakeFrom sending gate with an entity ID from its own
+        // counter: only the model and the position identify it.
+        var pos = new Vector3(22.162f, 160.862f, 123.736f);
+        var gate = MakeAsset("AEG099_510_9500", "AEG099_510", 755890123, pos);
+        var msb = MakeMsb(
+            MakeAsset("AEG099_510_9501", "AEG099_510", 755890124, pos + new Vector3(1f, 0f, 0f)),
+            MakeAsset("AEG099_090_9000", "AEG099_090", 1, pos),
+            gate);
+        var warp = new GateGeometry.WarpAnchor(0, "AEG099_510", pos, null);
+        Assert.Same(gate, GateGeometry.FindGateAsset(msb, "1050391960", warp));
+    }
+
+    [Fact]
+    public void FindGateAsset_WarpWithoutAnchorData_ReturnsNull()
+    {
+        var msb = MakeMsb(MakeAsset("AEG099_510_9000", "AEG099_510", 1048571500, Vector3.Zero));
+        Assert.Null(GateGeometry.FindGateAsset(msb, "755894520", NoAnchor));
+    }
+
+    [Fact]
+    public void FindGateAsset_MakeFromAssetMissing_ReturnsNull()
+    {
+        var msb = MakeMsb(MakeAsset("AEG099_090_9000", "AEG099_090", 1, Vector3.Zero));
+        var warp = new GateGeometry.WarpAnchor(0, "AEG099_510", new Vector3(22.162f, 160.862f, 123.736f), null);
+        Assert.Null(GateGeometry.FindGateAsset(msb, "1050391960", warp));
+    }
+
+    [Fact]
+    public void BuildWarpAnchorLookup_ReadsLocationMakeFromAndBackportalYaw()
+    {
+        var ann = new AnnotationData
+        {
+            Entrances = new List<AnnotationData.Entrance>(),
+            Warps = new List<AnnotationData.Entrance>
+            {
+                new()
+                {
+                    Name = "15002600", ID = 15002600, Area = "m60_48_57_00", Location = 1048571500,
+                    Tags = "unique legacy",
+                    ASide = new AnnotationData.Side { Area = "snowfield" },
+                    BSide = new AnnotationData.Side { Area = "haligtree" },
+                },
+                new()
+                {
+                    Name = "1050391960", ID = 1050391960, Area = "m60_50_38_00", MakeFrom = SelliaMakeFrom,
+                    Tags = "fortressonly selfwarp legacy",
+                    ASide = new AnnotationData.Side { Area = "caelid_sellia" },
+                    BSide = new AnnotationData.Side { Area = "caelid_sellia" },
+                },
+                new()
+                {
+                    Name = "41022890", ID = 41022890, Area = "m41_02_00_00", Location = 41021890,
+                    Tags = "backportal",
+                    ASide = new AnnotationData.Side
+                    {
+                        Area = "charo_gaol_boss", CustomWarp = "m41_02_00_00 157.661 20.095 -20.043 138.458",
+                    },
+                    BSide = new AnnotationData.Side { Area = "charo_gaol" },
+                },
+                new()
+                {
+                    Name = "1048571960", ID = 1048571960, Area = "m60_48_57_00", Location = 1048571500,
+                    Tags = "opensplit",
+                    ASide = new AnnotationData.Side
+                    {
+                        Area = "snowfield", CustomWarp = "m60_48_57_00 1.0 2.0 3.0 45.0",
+                    },
+                    BSide = new AnnotationData.Side { Area = "ordina" },
+                },
+                new()
+                {
+                    Name = "755894520", ID = 755894520, Area = "m30_00_00_00",
+                    Tags = "crawlonly selfwarp dungeon catacomb catacombonly",
+                    ASide = new AnnotationData.Side { Area = "a" },
+                    BSide = new AnnotationData.Side { Area = "b" },
+                },
+            },
+        };
+
+        var saved = CultureInfo.CurrentCulture;
+        Dictionary<string, GateGeometry.WarpAnchor> lookup;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("fr-FR");
+            lookup = GateGeometry.BuildWarpAnchorLookup(ann);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = saved;
+        }
+
+        Assert.Equal(new GateGeometry.WarpAnchor(1048571500, null, null, null), lookup["m60_48_57_00_15002600"]);
+        var sellia = lookup["m60_50_38_00_1050391960"];
+        Assert.Equal("AEG099_510", sellia.MakeFromModel);
+        Assert.Equal(new Vector3(22.162f, 160.862f, 123.736f), sellia.MakeFromPosition);
+        Assert.Null(sellia.FrontYaw);
+        // A return portal's CustomWarp yaw is an arrival rotation, which faces
+        // away from the arena: the portal's front is that yaw plus 180.
+        Assert.Equal(318.458f, lookup["m41_02_00_00_41022890"].FrontYaw!.Value, 3);
+        Assert.Null(lookup["m60_48_57_00_1048571960"].FrontYaw);
+        Assert.False(lookup.ContainsKey("m30_00_00_00_755894520"));
+    }
+
+    [Fact]
+    public void ArcCenterDeg_FogGateFollowsTheSide()
+    {
+        Assert.Equal(180f, GateGeometry.ArcCenterDeg(true, 30f, null));
+        Assert.Equal(0f, GateGeometry.ArcCenterDeg(false, 30f, null));
+    }
+
+    [Fact]
+    public void ArcCenterDeg_WarpFacesTheAssetFrontUnlessGivenOne()
+    {
+        // A warp is used from its asset's front (the arena side of 51 of the 62
+        // vanilla return portals), whichever side its exit area is on.
+        var plain = new GateGeometry.WarpAnchor(30021840, null, null, null);
+        Assert.Equal(0f, GateGeometry.ArcCenterDeg(true, 30f, plain));
+        var turned = new GateGeometry.WarpAnchor(41021890, null, null, 318.458f);
+        Assert.Equal(288.458f, GateGeometry.ArcCenterDeg(true, 30f, turned), 3);
+    }
+
+    // --- Overworld parent tiles (LOD _01/_02 MSBs) ---
+
+    [Fact]
+    public void ParentTiles_SmallOverworldTileHasItsTwoLodParents()
+    {
+        // Radahn's return portal: warp in m60_52_38_00, asset in m60_13_09_02.
+        Assert.Equal(new[] { "m60_26_19_01", "m60_13_09_02" }, GateGeometry.ParentTiles("m60_52_38_00"));
+        Assert.Equal(new[] { "m61_23_22_01", "m61_11_11_02" }, GateGeometry.ParentTiles("m61_46_45_00"));
+    }
+
+    [Fact]
+    public void ParentTiles_NoneOutsideSmallOverworldTiles()
+    {
+        Assert.Empty(GateGeometry.ParentTiles("m30_02_00_00"));
+        Assert.Empty(GateGeometry.ParentTiles("m60_26_19_01"));
+        Assert.Empty(GateGeometry.ParentTiles("m60_13_09_02"));
+        // Alternate small tiles (last field 10) are not searched by FogRando either.
+        Assert.Empty(GateGeometry.ParentTiles("m60_52_38_10"));
+    }
+
+    [Fact]
+    public void TileOffset_MovesParentTileCoordinatesIntoTheSmallTile()
+    {
+        // Fire Giant's grace asset 1054531950 sits in m60_13_13_02 at
+        // (106.23, 1969.47, -149.11); in m60_54_53_00 coordinates the same point
+        // is (-21.77, 1969.47, -21.11), where the small tile's bonfire enemy is.
+        var offset = GateGeometry.TileOffset("m60_13_13_02", "m60_54_53_00");
+        var moved = new Vector3(106.23f, 1969.47f, -149.11f) + offset;
+        Assert.Equal(-21.77f, moved.X, 3);
+        Assert.Equal(1969.47f, moved.Y, 3);
+        Assert.Equal(-21.11f, moved.Z, 3);
+        // _01 parents are centered 128 m in.
+        Assert.Equal(new Vector3(128f, 0f, -128f), GateGeometry.TileOffset("m60_24_28_01", "m60_48_57_00"));
     }
 }

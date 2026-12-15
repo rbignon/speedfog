@@ -136,7 +136,7 @@ speedfog/
 │   │   │   ├── RegulationEditor.cs  # regulation.bin editor: one decrypt, cached params, one encrypt on Save
 │   │   │   ├── ParamCells.cs  # Exact-fit param cell writer (SetExact, checks field names and values against the paramdef), shared by race items and winter gifts
 │   │   │   ├── ItemLotRows.cs  # One-item ItemLotParam_map rows that AwardItemLot gives with the pickup popup (winter gift, stolen talismans)
-│   │   │   └── GateGeometry.cs  # Gate FullName parsing, gate-side resolution and lookup, arc offsets
+│   │   │   └── GateGeometry.cs  # Gate FullName parsing, gate-side resolution and lookup, warp anchors (fog.txt Location/MakeFrom), arc offsets
 │   │   ├── FogGraph/        # FogMod graph setup (connections, opensplit tags, map splits, stake removal)
 │   │   │   ├── ConnectionInjector.cs  # Inject connections into FogMod Graph
 │   │   │   ├── StakeRemover.cs  # Remove vanilla stakes outside DAG
@@ -182,7 +182,7 @@ speedfog/
 │   │   ├── Racing/          # Racing support (zone tracking, run complete banner, death markers, phantom skins)
 │   │   │   ├── ZoneTrackingInjector.cs  # Zone tracking flags for racing
 │   │   │   ├── RunCompleteInjector.cs  # Inject "RUN COMPLETE" message on final boss defeat
-│   │   │   ├── DeathMarkerInjector.cs  # Bloodstain visuals at fog gates
+│   │   │   ├── DeathMarkerInjector.cs  # Bloodstain visuals at exit gates (fog gates and warps)
 │   │   │   └── PhantomCatalogInjector.cs  # Phantom skins catalog baked into params
 │   │   ├── Plugins/         # C# side of the [plugin.<name>] tables (contract: docs/plugins/README.md)
 │   │   │   ├── SpeedFogPlugin.cs  # Plugin base class: no-op hooks the pipeline phases call
@@ -264,7 +264,7 @@ speedfog/
 │   ├── vanilla-warp-removal.md # FogMod warp removal workaround
 │   ├── stake-removal.md     # Vanilla stake removal (RetryPoint softlock prevention)
 │   ├── startup-flag-injection.md # Forcing event flags ON at map load (open gates)
-│   ├── death-markers.md     # Bloodstain visuals at fog gates (DrawGroups, DeepCopy bug)
+│   ├── death-markers.md     # Bloodstain visuals at exit gates (anchor resolution, DrawGroups, DeepCopy bug)
 │   ├── boss-trigger-lock.md # Boss arena exit locking (TrapFlag before warp)
 │   ├── torrent-arena-patcher.md # Re-enable Torrent in selected boss arenas (DisableTorrent flag)
 │   ├── boss-healthbar-names.md  # Healthbar names of relocated enemies (DisplayBossHealthBar nameId repoint)
@@ -314,7 +314,7 @@ speedfog/
 | `docs/vanilla-warp-removal.md` | FogMod vanilla warp removal workaround |
 | `docs/stake-removal.md` | Vanilla stake removal (RetryPoint softlock prevention) |
 | `docs/startup-flag-injection.md` | StartupFlagInjector mechanism + methodology to find new gate flags |
-| `docs/death-markers.md` | Bloodstain visuals at fog gates (DrawGroups, DeepCopy bug, entity IDs) |
+| `docs/death-markers.md` | Bloodstain visuals at exit gates (warp anchors, DrawGroups, DeepCopy bug, entity IDs) |
 | `docs/boss-trigger-lock.md` | Boss arena exit locking (TrapFlag vs BossTrigger, warp patching) |
 | `docs/torrent-arena-patcher.md` | Re-enable Torrent in selected boss arenas (DisableTorrent collision flag) |
 | `docs/boss-healthbar-names.md` | Healthbar names of relocated enemies: when the randomizer keeps the arena's name, graph.json `boss_names`, NpcName resolution + idempotent EMEVD repoint |
@@ -412,8 +412,8 @@ speedfog/
 | `OrdinaEvergaol` | When the `ordina` map-splits zone is in the seed: keeps the vanilla evergaol events FogMod would unlink and clears FogRando's `ordinagate` requirement on the sending gate (`LoadInputsPhase`); pins the parent tile and enables the perimeter wall under its own entity id, turns the four-flame check into "two of four", and rewrites the entrance inscription in every language (`ModDirPhase`, see `docs/map-splits.md` "The Ordina Instance") |
 | `HeavyDoorMessagePatcher` | Suppresses "heavy door" popup (text 4200) in common_func |
 | `IntroCutscenePatcher` | Replaces the new-game intro cutscene (PlayCutsceneToPlayerWithWeatherAndTime 10000040) in event 10010020 of m10_01_00_00 by SetCurrentTime(23:45) + ChangeWeather(Default) (see `docs/chapel-grace.md`) |
-| `DeathMarkerInjector` | Bloodstain markers at fog gates (MSB assets + EMEVD SFX) |
-| `GateGeometry` | Shared gate FullName parsing, ASide/BSide resolution, deterministic arc offset generation (extracted from `DeathMarkerInjector`) |
+| `DeathMarkerInjector` | Bloodstain markers at exit gates, fog gates and warps (MSB assets + EMEVD SFX) |
+| `GateGeometry` | Shared gate FullName parsing, ASide/BSide resolution, warp anchor lookup and asset resolution (a warp's asset is its fog.txt `Location`, in the warp's tile or an LOD parent tile (`ParentTiles`, `TileOffset`), or FogMod's `MakeFrom` asset found by model and position; a warp's arc faces its asset's front, turned by a return portal's `CustomWarp`), deterministic arc offset generation (extracted from `DeathMarkerInjector`) |
 | `BossTriggerInjector` | Locks boss arena exit fog gates by setting TrapFlag before entrance warp |
 | `TorrentArenaPatcher` | Re-enables Torrent in selected boss arenas by flipping `Collision.DisableTorrent`, targets come from `data/game_tweaks.toml` |
 | `WeatherInjector` | Forces a fixed weather and optionally pins the clock hour via a looping common.emevd event (opt-in via `[plugin.weather]`) |

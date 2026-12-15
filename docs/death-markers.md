@@ -1,6 +1,7 @@
-# Death Markers at Fog Gates
+# Death Markers at Exit Gates
 
-Bloodstain visual markers placed near fog gates throughout the DAG.
+Bloodstain visual markers placed near the exit gates of the DAG: fog gates and
+warps (return portals, sending gates, coffins and the other fog.txt `Warps`).
 Implemented in `writer/FogModWrapper/Racing/DeathMarkerInjector.cs`.
 
 ## Configuration
@@ -29,8 +30,8 @@ death counts from other players.
 | high | 5+ deaths | 3 (cumulative)             |
 
 Each death flag controls 1 bloodstain at every **exit gate** leading to the
-cluster (the fog the player sees before entering the dangerous zone). Entrance
-gates inside the destination zone do not receive bloodstains.
+cluster (the fog or warp the player sees before entering the dangerous zone).
+Entrance gates inside the destination zone do not receive bloodstains.
 
 EMEVD events wait for the flag (`IfEventFlag(MAIN, ON, ...)`) then activate assets.
 One event per (flag, map) pair, registered via `InitializeEvent` in event 0.
@@ -38,22 +39,61 @@ Event IDs allocated from base 755862100.
 
 ## Visual
 
-Each exit fog gate gets up to 3 bloodstain markers in a 120-degree arc on the
-approach side (1.5-3m from the gate). The visual is the vanilla bloodstain decal model
+Each exit gate gets up to 3 bloodstain markers in a 120-degree arc on the
+approach side (1.5-3m from the gate's anchor asset). The visual is the vanilla bloodstain decal model
 (`AEG099_090`, an invisible anchor) with `CreateAssetfollowingSFX(entity, 100, 42)`
-for the red glow effect. Positions are deterministic: PRNG seeded on the fog gate's
+for the red glow effect. Positions are deterministic: PRNG seeded on the anchor asset's
 entity ID.
 
 ## Architecture
 
 Two-phase injection per map, running after FogMod's `Write()`:
 
-1. **MSB phase**: clone a nearby vanilla asset per exit fog gate, retarget it
+1. **MSB phase**: clone a nearby vanilla asset per exit gate, retarget it
    to `AEG099_090`, and detach its visibility groups (all-zero, see below)
 2. **EMEVD phase**: dedicated events per (death_flag, map) pair, registered
    via `InitializeEvent` in event 0
 
 ## Key Concepts
+
+### Anchor Resolution
+
+A connection names its exit gate by FullName, `{map}_{name}`. For a fog gate
+the name is the gate asset's part name. For a fog.txt warp the name is the
+warp's ID, which is the entity ID of its **arrival region**, not of an asset:
+Ordina's sending gate is warp 15002600 (a spawn point in the Haligtree) while
+its asset is 1048571500; the Stormfoot Catacombs return portal is warp 30022840
+while its asset is 30021840. Until 2026-12 the injector only looked assets up
+by part name or by an entity ID equal to the name, so no warp exit ever had
+markers (about 18% of all connections over
+75 seeds: return portals, sending gates, coffins, horned remains, gaol returns).
+
+`GateGeometry.FindGateAsset` resolves the anchor in order:
+
+1. the asset whose part name is the gate name (fog gates);
+2. the asset whose entity ID is the gate name;
+3. for a warp built by FogMod (`MakeFrom`: the Caria Manor, Redmane, Shaded
+   Castle and Castle Sol sending gates, and map-splits `[[waygates]]`), the
+   asset of the `MakeFrom` model at the `MakeFrom` position. FogMod gives it
+   an entity ID from its own counter, so only the model and the position
+   identify it (GameDataWriterE.cs L634-676);
+4. for any other warp, the asset whose entity ID is the warp's `Location`.
+   Some overworld `Location` assets only exist in an LOD parent of the warp's
+   small tile: Radahn's return portal (warp in `m60_52_38_00`, asset in
+   `m60_13_09_02`), Fire Giant's "Burning the Erdtree" warp (`m60_13_13_02`),
+   Ordina Evergaol's return (`m60_24_28_01`). When the small tile does not hold
+   it, `DeathMarkerInjector` searches the `_01` then the `_02` parent
+   (`GateGeometry.ParentTiles`), as FogMod's `getAssetLocation` does, and
+   moves the position into the small tile's coordinates
+   (`GateGeometry.TileOffset`: a level L tile spans 2^L small tiles of 256 m
+   and is centered 128 m (`_01`) or 384 m (`_02`) in; heights and rotations do
+   not change). The markers are placed in the small tile, logged as
+   `Gate '<name>' anchored on asset <id> of <parent>`.
+
+`GateGeometry.BuildWarpAnchorLookup` reads `Location`, `MakeFrom` and the
+return portal front (below) from `ann.Warps`, after `MapSplitsInjector` added
+its waygates and arrivals. A gate with no anchor logs `Gate asset '<name>' not
+found` and gets no markers.
 
 ### Visibility: SFX, not the asset model
 
@@ -135,6 +175,31 @@ the connection direction:
   If `exit_area` matches ASide.Area, bloodstains are placed at 180 degrees from
   facing (the ASide player stands opposite the ASide warp region). If BSide.Area,
   at 0 degrees (facing direction).
+- **Warps** do not follow the side rule: a warp is used from its asset's
+  front, so the arc sits at 0 degrees, along the asset's rotation (yaw 0 is +Z,
+  FogRando's `moveInDirection`). The evidence covers two kinds: FogRando puts
+  the arrival of a `MakeFrom` sending gate 2 m along the asset's rotation, and
+  gives a return portal's arrival `oppositeRotation(asset)` (GameDataWriterE.cs
+  L634-662, L698-713), and the survey below backs the return portals. For the
+  other warps (vanilla sending gates `AEG099_510`, coffins `AEG237_018`, horned
+  remains `AEG237_062`, graces `AEG099_060`, shiny items `AEG099_090`) the same
+  front is assumed, not measured; graces and shiny items look the same from
+  every side, and FogRando's one rule for another interactive object, a chest,
+  uses the other side (activation region at `moveInDirection(chest, rot, -0.5)`,
+  GameDataWriterE.cs L2855). The 8 return portals whose ASide has a `CustomWarp`
+  (fog.txt comments "Rotated", "Back from boss"...) replace that arrival
+  rotation by the `CustomWarp` yaw, so their front is that yaw plus 180
+  (`WarpAnchor.FrontYaw`, `GateGeometry.ArcCenterDeg`).
+
+  Offline survey (2026-12-15) of the 62 vanilla return portals whose map holds
+  the boss at entity `{AA}{BB}0800` (vanilla `Location` assets and enemies read
+  with `game_inspect`): the boss lies within 45 degrees of the front for 45,
+  within 90 for 51. The first draft put the arc at 180 degrees (the side rule),
+  which pointed away from the boss for 45 of them. The 9 portals with the boss
+  more than 90 degrees off and more than 6 m away are mostly catacombs, where
+  the boss can start on a far dais while the portal sits mid-arena:
+  `m30_04` (178 deg, 21 m), `m30_16`, `m34_13`, `m30_01`, `m30_11`, `m30_02`,
+  `m30_00`, `m30_03`, `m31_19`.
 
 `GateGeometry.BuildGateSideLookup()` builds a mapping from gate FullName to
 (ASideArea, BSideArea) using `ann.Entrances` and `ann.Warps` from fog.txt. This
@@ -150,7 +215,7 @@ a random radius (1.5-3m).
 
 Offsets are computed in local space (relative to the gate's facing) then rotated
 to world space by the gate's Y rotation. If a gate is not found in the fog.txt
-lookup, the default placement is BSide (180 degrees, legacy behavior).
+lookup, the default placement is BSide (0 degrees, the facing direction).
 
 ## Known Limitations
 
@@ -159,9 +224,15 @@ lookup, the default placement is BSide (180 degrees, legacy behavior).
   DrawGroup value tested produces visible bloodstains. Future work could investigate
   alternative visibility mechanisms for interior maps.
 
-- **Backportal gates** (numeric entity IDs like `30022840`): not found by name or
-  entity ID in the MSB. These are FogMod-created return warps from boss rooms that
-  may use different naming conventions. Bloodstains are skipped for these gates.
+- **Warp exits in game**: the side and the spacing of the markers are still to
+  be checked in game (owed since 2026-12-15) at a sending gate (`AEG099_510` is
+  a large model: the 1.5-3m radius may fall inside it), at a return portal (one
+  survey outlier among them: Stormfoot Catacombs, `m30_02`), at Radahn's
+  return portal (anchored through its LOD parent tile), and at a coffin and a
+  horned remains, whose front is assumed (see Position Offsets).
+  Markers in front of a return portal show as soon as their death flag is set,
+  during the boss fight, before the portal itself appears (the same timing as
+  a boss arena's exit fog).
 
 ## Data Flow (racing integration)
 
