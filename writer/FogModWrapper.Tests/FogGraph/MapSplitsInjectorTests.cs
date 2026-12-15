@@ -658,7 +658,7 @@ public class MapSplitsInjectorTests
         Assert.Equal(1 + splits.Fogs.Count + splits.Barriers.Count, ann.Entrances.Count);
         Assert.Equal("ordina", Assert.Single(ann.Warps, w => w.ID == arrival.Id).BSide.Area);
         Assert.Equal("ordina", Assert.Single(ann.Warps, w => w.Name == "15002600").ASide.Area);
-        Assert.Equal("m60_49_39_00 m60_50_39_00", Assert.Single(ann.Areas, a => a.Name == waygate.Zone).Maps);
+        Assert.Equal("m60_49_39_00 m60_50_39_00 m60_50_38_00", Assert.Single(ann.Areas, a => a.Name == waygate.Zone).Maps);
         Assert.Equal(waygate.Zone, noxFront.ASide.Area);
         Assert.False(noxFront.ASide.HasTag("open"));
         Assert.Null(noxFront.ASide.Cond);
@@ -668,7 +668,7 @@ public class MapSplitsInjectorTests
         Assert.True(selliaWaygate.HasTag("selfwarp"));
         Assert.Equal(waygate.Zone, selliaWaygate.ASide.Area);
         Assert.Equal(waygate.Zone, selliaWaygate.BSide.Area);
-        Assert.Equal("m60_50_39_00", selliaWaygate.BSide.DestinationMap);
+        Assert.Equal("m60_50_38_00", selliaWaygate.BSide.DestinationMap);
         var godrickBack = Assert.Single(ann.Entrances, e => e.Name == "AEG099_002_9104");
         Assert.Equal("stormveil_godrick", godrickBack.ASide.Area);
         Assert.Equal("area", godrickBack.ASide.BossDefeatName);

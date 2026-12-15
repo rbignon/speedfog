@@ -405,8 +405,8 @@ def test_apply_map_splits_exports_sellia_endpoints():
         "caelid_crypt_boss",
     ]
     assert fogs["1050391960"]["zones"] == ["caelid_sellia"]
-    assert fogs["1050391960"]["map"] == "m60_50_39_00"
-    assert fogs["1050391960"]["destination_map"] == "m60_50_39_00"
+    assert fogs["1050391960"]["map"] == "m60_50_38_00"
+    assert fogs["1050391960"]["destination_map"] == "m60_50_38_00"
 
 
 def test_apply_map_splits_missing_file_is_noop(tmp_path):

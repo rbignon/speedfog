@@ -273,7 +273,7 @@ exit_warp = "15002600"
 [[zones]]
 name = "caelid_sellia"
 map = "m60_49_39_00"
-additional_maps = ["m60_50_39_00"]
+additional_maps = ["m60_50_39_00", "m60_50_38_00"]
 display_name = "Sellia, Town of Sorcery"
 split_from = "caelid"
 open_fog = 1049391800  # Town side of the Nox Duo's front fog
@@ -297,9 +297,9 @@ enemies = [
 
 [[waygates]]
 zone = "caelid_sellia"
-map = "m60_50_39_00"
+map = "m60_50_38_00"
 id = 1050391960
 text = "Church of the Plague sending gate"
-make_from = "AEG099_510 AEG004_595_2029 -5.112 159.024 -63.538 -5.5"
+make_from = "AEG099_510 AEG004_592_2008 22.162 160.862 123.736 -37.5"
 exit_text = "using the sending gate at Church of the Plague"
 arrival_text = "arriving at Church of the Plague"

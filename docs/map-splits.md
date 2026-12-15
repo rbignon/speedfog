@@ -1050,20 +1050,20 @@ boss candidate, item randomizer and care package off).
 
 ## The Sellia Instance
 
-The `caelid_sellia` legacy dungeon covers two adjacent tiles. On
+The `caelid_sellia` mini-dungeon covers three adjacent tiles. On
 `m60_49_39_00`, it uses the town side of Nox Duo's existing front fog
 (`AEG099_002_9000`, entity `1049391800`). Nox Duo keeps the arena side.
-On `m60_50_39_00`, Sellia uses the synthetic waygate `1050391960` near
-Church of the Plague, facing north along the path. The tagged EnemyLocs on
-both tiles use Sellia's tier.
+The synthetic waygate `1050391960` sits inside Church of the Plague on
+`m60_50_38_00`, between the Site of Grace and the statue. Its interaction
+and return point are on the grace side. The tagged EnemyLocs in
+`m60_49_39_00` and `m60_50_39_00` use Sellia's tier.
 
 `SelliaSeals` sets `1049390200`, `1049390201`, `1050390200` and
 `1050390201` in their owning map constructors when Sellia is selected.
 The third flag mirrors the first brazier's state on the east tile. It is
 set directly because the brazier event skips its flag writes when its
-own flag is already set. The wrapper ships both tiles' EMEVDs before
-applying the flags, including when FogMod supplies only an arrival on
-one tile.
+own flag is already set. The wrapper ships the two seal tiles' EMEVDs
+before applying the flags.
 
 Generate the validation route with `tools/sellia_validate.toml`. Seed
 `20261214` enters through the Nox fog and exits through the waygate.

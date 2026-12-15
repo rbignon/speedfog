@@ -5072,7 +5072,11 @@ class TestMapSplits:
             "AEG099_002_9104"
         ]
         assert fogs["stormveil_godrick"].entry_fogs == []
-        assert parsed["areas"]["caelid_sellia"].maps == ["m60_49_39_00", "m60_50_39_00"]
+        assert parsed["areas"]["caelid_sellia"].maps == [
+            "m60_49_39_00",
+            "m60_50_39_00",
+            "m60_50_38_00",
+        ]
         for sellia_fogs in (
             fogs["caelid_sellia"].entry_fogs,
             fogs["caelid_sellia"].exit_fogs,

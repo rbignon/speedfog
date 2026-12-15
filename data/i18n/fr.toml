@@ -282,6 +282,7 @@ major_boss = "boss majeur"
 "Castle Ensis" = "le Château d'Ensis"
 "Castle Sol" = "Solcastel"
 "Cave of Knowledge" = "la Grotte du savoir"
+"Church of the Plague" = "l'Église de la putréfaction"
 "Church of Vows" = "l'Église des vœux"
 "Coastal Cave" = "la Grotte marine"
 "Deep Ainsel Well" = "le Puits profond de la rivière Ainsel"
@@ -539,6 +540,7 @@ major_boss = "boss majeur"
 "Enir-Ilim Spiral Rise" = "Tour hélicoïdale d'Enir-Ilim"
 "Fort of Reprimand" = "Fort de la Réprimande"
 "Ordina, Liturgical Town" = "Ordina, cité liturgique"
+"Sellia, Town of Sorcery" = "Sellia, cité de la sorcellerie"
 
 # =============================================================================
 # Post-traitement : règles regex appliquées après substitution de patterns
@@ -659,6 +661,7 @@ replacement = "D'\\1"
 # Portes et arrivées synthétiques (map_splits.toml)
 "Godskin Noble upper lift" = "Noble sanctechair (ascenseur supérieur)"
 "Arrival in Ordina" = "Arrivée à Ordina"
+"Church of the Plague sending gate" = "Portail de l'Église de la putréfaction"
 
 # =============================================================================
 # Overrides : descriptions non-formulaïques (champ side_text)
@@ -863,3 +866,7 @@ replacement = "D'\\1"
 
 # --- Ordina (arrivée synthétique map_splits.toml) ---
 "arriving in Ordina" = "en arrivant à Ordina"
+
+# --- Sellia ---
+"using the sending gate at Church of the Plague" = "en utilisant le portail de l'Église de la putréfaction"
+"before Nox Duo's arena in Sellia Chair-Crypt" = "devant l'arène du Duo Nokrien dans la Crypte de Sellia"
