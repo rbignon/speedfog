@@ -43,7 +43,7 @@ weight = 15
 duration = "zone"
 reveal = "Mulled Wine: slow health regeneration until the next fog gate"
 fr_reveal = "Vin chaud : régénération lente de PV jusqu'au prochain brouillard"
-effect = { id = 1451003, template = 350200, fields = { changeHpPoint = -3 } }
+effect = { id = 1451003, template = 350200, fields = { changeHpPoint = -30 } }
 
 [[gift]]
 key = "gold_coins"
